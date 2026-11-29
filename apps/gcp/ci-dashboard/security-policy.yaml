@@ -9,6 +9,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: ci-dashboard
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ci-dashboard-flaky-read
   csrf: {}
   oidc:
     provider:

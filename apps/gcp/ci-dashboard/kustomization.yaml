@@ -4,6 +4,7 @@ resources:
   - release.yaml
   - external-secret.yaml
   - security-policy.yaml
+  - flaky-read-route.yaml
   - scheduling-policy.yaml
   - cronjobs.yaml
   - jenkins-worker.yaml

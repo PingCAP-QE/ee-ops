@@ -1,0 +1,90 @@
+# Keep these exact GET matches and rewrites in sync with the Dashboard API paths.
+# HEAD and other methods remain on the catch-all route, without retry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ci-dashboard-flaky-read
+  namespace: apps
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames:
+    - prow.tidb.net
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/flaky/top-cases
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/top-cases
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+      timeouts:
+        request: 15s
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/period_comparison
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/period_comparison
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+      timeouts:
+        request: 15s
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/issue_case_rates
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/issue_case_rates
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+      timeouts:
+        request: 15s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: ci-dashboard-flaky-read-retry
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ci-dashboard-flaky-read
+  retry:
+    # Envoy Gateway's translated policy prefers a previously untried endpoint.
+    # The second attempt gets only the time left in the 15s request budget.
+    # The first app may still be waiting on its DB socket; allow only one retry.
+    numRetries: 1
+    perRetry:
+      timeout: 8s
+    retryOn:
+      triggers:
+        # Envoy retries a non-hedged per-try timeout as a gateway error.
+        - gateway-error
+        - retriable-status-codes
+      httpStatusCodes:
+        # PyMySQL dial failure is returned by the app as HTTP 500; at Envoy the
+        # connection to the app succeeded, so this is not a connect-failure trigger.
+        - 500
