@@ -5,24 +5,39 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 check_policy() {
-  local file=$1 namespace=$2 route=$3
+  local file=$1 namespace=$2 route
+  shift 2
+  if (( $# == 0 )); then
+    echo "FAIL: no expected routes specified for $file" >&2
+    return 1
+  fi
   # An empty CSRF policy enforces all mutating requests with no extra origins.
   # Do not replace it with shadow mode or exempt requests based on an unverified
   # Authorization header: these routes also accept ambient OIDC cookies.
-  if ! NAMESPACE="$namespace" ROUTE="$route" yq eval -e '
+  if ! NAMESPACE="$namespace" TARGETS="$#" yq eval -e '
     .kind == "SecurityPolicy" and
     .metadata.namespace == strenv(NAMESPACE) and
     ((.spec.csrf | tag) == "!!map") and
     ((.spec.csrf | length) == 0) and
-    (.spec.targetRefs | length == 1) and
-    .spec.targetRefs[0].group == "gateway.networking.k8s.io" and
-    .spec.targetRefs[0].kind == "HTTPRoute" and
-    .spec.targetRefs[0].name == strenv(ROUTE)
+    (.spec.targetRefs | length == env(TARGETS))
   ' "$repo_root/$file" > /dev/null; then
-    echo "FAIL: $file must enforce CSRF on $namespace/$route" >&2
+    echo "FAIL: $file must enforce CSRF on the expected $namespace routes: $*" >&2
     return 1
   fi
-  echo "PASS: $namespace/$route enforces CSRF"
+  for route in "$@"; do
+    if ! ROUTE="$route" yq eval -e '
+      [.spec.targetRefs[] | select(
+        .group == "gateway.networking.k8s.io" and
+        .kind == "HTTPRoute" and
+        .name == strenv(ROUTE) and
+        (has("sectionName") | not)
+      )] | length == 1
+    ' "$repo_root/$file" > /dev/null; then
+      echo "FAIL: $file must enforce CSRF on the entire $namespace/$route route" >&2
+      return 1
+    fi
+    echo "PASS: $namespace/$route enforces CSRF"
+  done
 }
 
 # The EE Portal is deliberately not exposed through the Gateway: its route
@@ -34,7 +49,7 @@ if [ -f "$repo_root/apps/gcp/ee-portal/security-policy.yaml" ]; then
   check_policy apps/gcp/ee-portal/security-policy.yaml ee-portal ee-portal
 fi
 check_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild v2-tibuild-v2
-check_policy apps/gcp/ci-dashboard/security-policy.yaml apps ci-dashboard
+check_policy apps/gcp/ci-dashboard/security-policy.yaml apps ci-dashboard ci-dashboard-flaky-read
 check_policy apps/gcp/tekton/setup/dashboard-security-policy.yaml tekton-pipelines tekton
 
 # The browser route must stay OIDC-only. A JWT provider with optional: true, or
