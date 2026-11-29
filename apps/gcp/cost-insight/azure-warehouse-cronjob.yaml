@@ -38,7 +38,7 @@ spec:
           containers:
             - name: sync-azure-warehouse-summary
               # Release run 46229145383: verification retry and bounded catch-up.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-1-g50642d9@sha256:3d272b627459b1557e77fc375c00f5609858c7bd450ad9b14aa62d30b5526ee6
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-1-g50642d9
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args:
