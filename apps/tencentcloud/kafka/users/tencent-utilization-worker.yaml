@@ -1,0 +1,22 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: tencent-utilization-worker
+  labels:
+    strimzi.io/cluster: cluster-cd
+spec:
+  authentication:
+    type: scram-sha-512
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: tencent-utilization-tasks
+          patternType: literal
+        operations: [Describe, Read, Write]
+      - resource:
+          type: group
+          name: tencent-utilization-workers
+          patternType: literal
+        operations: [Read]
