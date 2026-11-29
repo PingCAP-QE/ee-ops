@@ -6,3 +6,5 @@ resources:
   - cloudevents-kafka-cred.yaml
   - users/cloudevents-server.yaml
   - topics/cloudevents-server.yaml
+  - topics/tencent-utilization-tasks.yaml
+  - users/tencent-utilization-worker.yaml
