@@ -103,7 +103,12 @@ spec:
   # authorization difference. One policy, one route id, both routes.
   extAuth:
     failOpen: false
-    timeout: 1s
+    # Two seconds, not one: the authorization store is TiDB Cloud in another
+    # cloud, a single Check already costs about half a second, and the client
+    # retries a dropped connection. A one-second filter timeout expired before a
+    # retry could finish, so a recoverable condition became a 503 with no decision
+    # recorded. Success-path latency is unchanged; only a hiccup waits longer.
+    timeout: 2s
     statusOnError: 503
     contextExtensions:
       - name: identity_mode
