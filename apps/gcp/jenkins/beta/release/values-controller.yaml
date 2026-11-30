@@ -8,13 +8,16 @@ controller:
   image:
     registry: "docker.io"
     repository: "jenkins/jenkins"
-    # LTS 2.580.2 (2026-10-28) is the current LTS line and is tested against
-    # JDK 21 and 25; the core version is unchanged here, this only moves the
-    # JVM from 21 to 25 (Java 21 EOS 2027-09, Java 25 EOS 2029-09).
-    # Digest is the manifest list for tag `2.580.2-jdk25` on Docker Hub
-    # (linux/amd64 858a3e9..., linux/arm64 2b3e3b9...). Pinning the digest keeps
+    # LTS 2.580.3 (2026-11-25) is the current LTS line and is tested against
+    # JDK 21 and 25 (Java 21 EOS 2027-09, Java 25 EOS 2029-09). The core
+    # version moves 2.580.2 -> 2.580.3 (dependency updates only) and the JVM
+    # moves 25.0.5+8 -> Temurin 25.0.5.1+2, the out-of-band release that fixes
+    # CVE-2026-114938 (Java4Shell), so the `-XX:-UseBASE64Intrinsics`
+    # workaround is gone.
+    # Digest is the manifest list for tag `2.580.3-jdk25` on Docker Hub
+    # (linux/amd64 61d70798..., linux/arm64 63d481b5...). Pinning the digest keeps
     # the runtime reproducible if the tag is ever repushed.
-    tag: "2.580.2-jdk25@sha256:415ab90d4e3b25148f7191bc04f455a20817d6c4c3b0a98f6c6b0da4877f7081"
+    tag: "2.580.3-jdk25@sha256:4d85f6cf5a8939647921564952d12a5a761f32a3bc520c2f4e5c3cafa7ea660f"
   resources:
     requests:
       cpu: "12"
@@ -25,7 +28,6 @@ controller:
 
   # https://docs.cloudbees.com/docs/admin-resources/latest/jvm-troubleshooting/
   # Set min/max heap here if needed with:
-  # CVE-2026-114938 (Java4Shell) workaround; drop it with the JDK 25.0.5.1 bump.
   javaOpts: >-
     -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0
     -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC -XX:+AlwaysPreTouch
@@ -35,7 +37,6 @@ controller:
     -Xlog:gc*=info,gc+heap=debug,gc+ref*=debug,gc+ergo*=trace,gc+age*=trace:file=/var/jenkins_home/logs/gc-%t.log:utctime,pid,level,tags:filecount=2,filesize=100M
     -Dio.jenkins.plugins.artifact_manager_jclouds.s3.S3BlobStoreConfig.deleteArtifacts=true
     -Dio.jenkins.plugins.artifact_manager_jclouds.s3.S3BlobStoreConfig.deleteStashes=true
-    -XX:-UseBASE64Intrinsics
 
   # Optionally specify additional init-containers
   customInitContainers:
