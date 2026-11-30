@@ -32,15 +32,18 @@ spec:
       app: openfga-mysql
   ingress:
     # Only the OpenFGA server and its migration job, identified by the chart's
-    # labels. There is deliberately no administration selector: a NetworkPolicy
-    # cannot match a service account, so any selector for one-off pods would be
-    # a label that anyone allowed to create a pod in this namespace can forge.
-    # Move data with a temporary policy change instead.
+    # labels, plus the certificate reload job. There is deliberately no generic
+    # administration selector: a NetworkPolicy cannot match a service account, so
+    # any selector for one-off pods would be a label that anyone allowed to create
+    # a pod in this namespace can forge.
     - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: openfga
               app.kubernetes.io/instance: openfga
+        - podSelector:
+            matchLabels:
+              app: openfga-mysql-reload
       ports:
         - port: 3306
 ---

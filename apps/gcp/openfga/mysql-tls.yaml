@@ -1,25 +1,83 @@
-# TLS material for the OpenFGA datastore.
+# TLS material for the OpenFGA datastore, issued by cert-manager.
 #
 # A private CA and a server certificate whose subject alternative names include
 # the pod address OpenFGA dials. Without a SAN Go refuses the certificate at all
 # (the certificate MySQL generates in its data directory has none), which is why
 # the connection could only be encrypted with `tls=skip-verify` before this.
 #
-# The certificate and key live in Secret Manager, never in Git. The CA is the
-# only key OpenFGA needs: it verifies the server and never presents a client
-# certificate, so there is no client certificate to issue or rotate.
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
+# Issuance and renewal are automatic: the CA lives ten years, the server
+# certificate one year and is renewed thirty days before it expires. A renewed
+# certificate only rewrites the Secret; MySQL keeps serving the old one until
+# `ALTER INSTANCE RELOAD TLS` runs, which is what the reload CronJob is for
+# (mysql-reload.yaml). OpenFGA verifies against the CA, so it needs no restart
+# when the leaf changes.
+#
+# One year rather than the ninety days that public certificates use: these names
+# are not reachable from outside, and the leaf key and the CA key sit in the same
+# namespace, so rotating the leaf more often would not narrow anyone's access. A
+# ten-year leaf was the other option and would make renewal - and this whole
+# mechanism - nominal.
+#
+# The CA private key therefore lives in the cluster, in the Secret
+# `openfga-mysql-ca`. That is the price of automation: anyone who can read
+# Secrets in this namespace can mint a certificate OpenFGA would accept, which is
+# why the namespace is restricted to infrastructure administrators.
+apiVersion: cert-manager.io/v1
+kind: Issuer
 metadata:
-  name: openfga-mysql-tls
+  name: openfga-mysql-selfsigned
 spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    name: ee-gcp-sm
-    kind: ClusterSecretStore
-  target:
-    name: openfga-mysql-tls
-    creationPolicy: Owner
-  dataFrom:
-    - extract:
-        key: ee-openfga-mysql-tls
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openfga-mysql-ca
+spec:
+  isCA: true
+  commonName: ee-authz OpenFGA MySQL CA
+  secretName: openfga-mysql-ca
+  duration: 87600h # ten years
+  renewBefore: 8760h
+  privateKey:
+    algorithm: RSA
+    size: 3072
+    # Rotating the CA key would force both sides to restart for no gain.
+    rotationPolicy: Never
+  issuerRef:
+    name: openfga-mysql-selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: openfga-mysql
+spec:
+  ca:
+    secretName: openfga-mysql-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: openfga-mysql-server
+spec:
+  commonName: openfga-mysql
+  secretName: openfga-mysql-server-tls
+  duration: 8760h # one year
+  renewBefore: 720h # thirty days
+  privateKey:
+    algorithm: RSA
+    size: 3072
+    rotationPolicy: Always
+  dnsNames:
+    - openfga-mysql
+    - openfga-mysql.ee-authz
+    - openfga-mysql.ee-authz.svc
+    - openfga-mysql.ee-authz.svc.cluster.local
+    - openfga-mysql-0.openfga-mysql
+    - openfga-mysql-0.openfga-mysql.ee-authz
+    - openfga-mysql-0.openfga-mysql.ee-authz.svc
+    - openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local
+  issuerRef:
+    name: openfga-mysql
+    kind: Issuer

@@ -1,0 +1,63 @@
+# MySQL reads its certificate files at startup. cert-manager renews the server
+# certificate thirty days before it expires by rewriting the Secret, which does
+# nothing for a running server: it keeps presenting the old certificate until
+# something tells it to re-read the files.
+#
+# `ALTER INSTANCE RELOAD TLS` is that something, and it is safe to run when
+# nothing changed - it re-reads the files and fails without touching the running
+# configuration if they are invalid. Daily is far more often than needed (a
+# renewal happens every ninety days) and keeps a renewal from waiting on an
+# incidental pod restart.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openfga-mysql-reload-tls
+spec:
+  schedule: "17 4 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: openfga-mysql-reload
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: reload
+              image: docker.io/library/mysql:8.0.40@sha256:d58ac93387f644e4e040c636b8f50494e78e5afc27ca0a87348b2f577da2b7ff
+              # VERIFY_IDENTITY, not VERIFY_CA: the job should notice a
+              # certificate that is valid but issued for a different name.
+              command:
+                - bash
+                - -c
+                - >-
+                  MYSQL_PWD="$FGA_TLS_RELOAD_PASSWORD"
+                  mysql --host=openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local
+                  --user=fga_tls_reload
+                  --ssl-ca=/etc/mysql/tls/ca.crt
+                  --ssl-mode=VERIFY_IDENTITY
+                  -e 'ALTER INSTANCE RELOAD TLS'
+              env:
+                - name: FGA_TLS_RELOAD_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: openfga-backend
+                      key: mysql_tls_reload_password
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: tls
+                  mountPath: /etc/mysql/tls
+                  readOnly: true
+          volumes:
+            - name: tls
+              secret:
+                secretName: openfga-mysql-server-tls
+                items:
+                  - key: ca.crt
+                    path: ca.crt
