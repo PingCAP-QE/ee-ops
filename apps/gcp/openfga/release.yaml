@@ -45,7 +45,7 @@ spec:
     extraVolumes:
       - name: mysql-tls-ca
         secret:
-          secretName: openfga-mysql-tls
+          secretName: openfga-mysql-server-tls
           items:
             - key: ca.crt
               path: ca.crt
@@ -59,7 +59,7 @@ spec:
       extraVolumes:
         - name: mysql-tls-ca
           secret:
-            secretName: openfga-mysql-tls
+            secretName: openfga-mysql-server-tls
             items:
               - key: ca.crt
                 path: ca.crt

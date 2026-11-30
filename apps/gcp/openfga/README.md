@@ -20,10 +20,12 @@ Prometheus from the private pod port.
 2. Authentication is mandatory and every account has a generated password:
    `root` (local socket only, used by the entrypoint and the probes),
    `fga_migrate` (all privileges on `ee_openfga`, used by the chart's migration
-   job) and `fga_runtime` (select, insert, update and delete on `ee_openfga`,
-   used by the server, so it cannot change the schema). Their passwords live in
-   the Secret Manager JSON secret `ee-openfga-backend` under
-   `mysql_root_password`, `mysql_migrate_password` and `mysql_runtime_password`.
+   job), `fga_runtime` (select, insert, update and delete on `ee_openfga`, used
+   by the server, so it cannot change the schema) and `fga_tls_reload` (the
+   `ALTER INSTANCE` privilege and nothing else, used by the certificate reload
+   job). Their passwords live in the Secret Manager JSON secret
+   `ee-openfga-backend` under `mysql_root_password`, `mysql_migrate_password`,
+   `mysql_runtime_password` and `mysql_tls_reload_password`.
    The entrypoint creates the accounts once, on the first start of an empty
    volume; changing a password in Secret Manager afterwards does not change it
    in the database, so rotate with `ALTER USER` and update the secret after.
@@ -35,11 +37,12 @@ Prometheus from the private pod port.
    other query parameter to the server as a `SET <name>=<value>`, so something
    like `allowPublicKeyRetrieval=true` fails the connection with
    `Unknown system variable`. `parseTime` is required.
-   `tls=true` verifies the server against `ee-openfga-mysql-tls`: a private CA
-   held in Secret Manager and a server certificate (five years) whose subject
-   alternative names cover the pod address above. Go reads its trust roots from
-   a single file, so `SSL_CERT_FILE` points at the mounted CA and the process
-   trusts only that CA. OpenFGA makes no other outbound TLS call today
+   `tls=true` verifies the server against the private CA in `mysql-tls.yaml`,
+   which cert-manager issues and renews: the CA lives ten years, the server
+   certificate one year and is renewed thirty days before expiry, with
+   subject alternative names covering the pod address above. Go reads its trust
+   roots from a single file, so `SSL_CERT_FILE` points at the mounted CA and the
+   process trusts only that CA. OpenFGA makes no other outbound TLS call today
    (playground and tracing are off); if that changes, mount a bundle of the
    image's own roots plus the CA instead of the CA alone. The chart's migration
    job gets the same environment and mount through `extraEnvVars` and
@@ -47,8 +50,13 @@ Prometheus from the private pod port.
    the pre-upgrade hook. `require_secure_transport = ON` in `openfga.cnf` makes
    encryption mandatory. NetworkPolicy decides who may connect; it does not
    encrypt anything.
-   Rotating the server certificate (same CA) needs a MySQL restart or
-   `ALTER INSTANCE RELOAD TLS`; rotating the CA needs both sides restarted.
+   A renewal only rewrites the Secret, so `mysql-reload.yaml` runs
+   `ALTER INSTANCE RELOAD TLS` daily; without it the server would keep presenting
+   the old certificate until the next restart. OpenFGA verifies against the CA
+   and needs no restart when the leaf changes; a CA replacement needs both sides
+   restarted. The CA private key lives in the cluster Secret `openfga-mysql-ca`,
+   which is what makes renewal automatic and why this namespace is restricted to
+   infrastructure administrators.
    Keep database, certificate and API credentials out of Git, and keep Flux on
    chart 0.4.3, whose migration job uses `uri` to create the schema.
 4. From a trusted administration workload labeled `app: openfga-admin` running

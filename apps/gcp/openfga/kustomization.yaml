@@ -8,6 +8,7 @@ resources:
   - check-proxy.yaml
   - mysql.yaml
   - mysql-tls.yaml
+  - mysql-reload.yaml
   - release.yaml
   - external-secret.yaml
 configMapGenerator:
