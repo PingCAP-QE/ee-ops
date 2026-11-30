@@ -30,9 +30,43 @@ spec:
     serviceAccount:
       create: false
       name: openfga
+    # The datastore presents a certificate from the private CA in
+    # ee-openfga-mysql-tls (mysql-tls.yaml). Go reads its trust roots from one
+    # file, so SSL_CERT_FILE points at that CA - which means this process trusts
+    # only that CA. OpenFGA makes no other outbound TLS call today (playground
+    # off, tracing off); if that ever changes, replace this with a bundle of the
+    # image's roots plus the CA.
+    #
+    # Both the server and the chart's migration job need it: they share
+    # extraEnvVars, but the volumes are separate value trees, hence the repeat.
+    extraEnvVars:
+      - name: SSL_CERT_FILE
+        value: /etc/openfga-tls/ca.crt
+    extraVolumes:
+      - name: mysql-tls-ca
+        secret:
+          secretName: openfga-mysql-tls
+          items:
+            - key: ca.crt
+              path: ca.crt
+    extraVolumeMounts:
+      - name: mysql-tls-ca
+        mountPath: /etc/openfga-tls
+        readOnly: true
     migrate:
       annotations:
         helm.sh/hook: pre-install,pre-upgrade
+      extraVolumes:
+        - name: mysql-tls-ca
+          secret:
+            secretName: openfga-mysql-tls
+            items:
+              - key: ca.crt
+                path: ca.crt
+      extraVolumeMounts:
+        - name: mysql-tls-ca
+          mountPath: /etc/openfga-tls
+          readOnly: true
     replicaCount: 2
     datastore:
       # MySQL in this namespace (mysql.yaml). Two credentials, not one: `uri`

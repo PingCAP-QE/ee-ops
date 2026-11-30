@@ -47,6 +47,13 @@ spec:
           image: docker.io/library/mysql:8.0.40@sha256:d58ac93387f644e4e040c636b8f50494e78e5afc27ca0a87348b2f577da2b7ff
           securityContext:
             allowPrivilegeEscalation: false
+          # The server certificate comes from ee-openfga-mysql-tls: a private CA
+          # with subject alternative names for the address OpenFGA dials. The
+          # image would otherwise generate one without any SAN, which Go refuses.
+          args:
+            - --ssl-ca=/etc/mysql/tls/ca.crt
+            - --ssl-cert=/etc/mysql/tls/tls.crt
+            - --ssl-key=/etc/mysql/tls/tls.key
           ports:
             - name: mysql
               containerPort: 3306
@@ -115,6 +122,9 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+            - name: tls
+              mountPath: /etc/mysql/tls
+              readOnly: true
       volumes:
         # Both ConfigMaps are generated with a name hash, so editing the config
         # or the account script rolls this pod instead of leaving a running
@@ -126,6 +136,12 @@ spec:
           configMap:
             name: openfga-mysql-init
             defaultMode: 0555
+        # fsGroup 999 makes the group-readable key readable by the mysql user,
+        # which is the only account that needs it.
+        - name: tls
+          secret:
+            secretName: openfga-mysql-tls
+            defaultMode: 0440
   volumeClaimTemplates:
     - metadata:
         name: data

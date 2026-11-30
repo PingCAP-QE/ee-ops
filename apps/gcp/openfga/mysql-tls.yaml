@@ -1,0 +1,25 @@
+# TLS material for the OpenFGA datastore.
+#
+# A private CA and a server certificate whose subject alternative names include
+# the pod address OpenFGA dials. Without a SAN Go refuses the certificate at all
+# (the certificate MySQL generates in its data directory has none), which is why
+# the connection could only be encrypted with `tls=skip-verify` before this.
+#
+# The certificate and key live in Secret Manager, never in Git. The CA is the
+# only key OpenFGA needs: it verifies the server and never presents a client
+# certificate, so there is no client certificate to issue or rotate.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: openfga-mysql-tls
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: ee-gcp-sm
+    kind: ClusterSecretStore
+  target:
+    name: openfga-mysql-tls
+    creationPolicy: Owner
+  dataFrom:
+    - extract:
+        key: ee-openfga-mysql-tls
