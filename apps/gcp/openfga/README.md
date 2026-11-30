@@ -48,7 +48,10 @@ Prometheus from the private pod port.
    encryption mandatory. NetworkPolicy decides who may connect; it does not
    encrypt anything.
    Rotating the server certificate (same CA) needs a MySQL restart or
-   `ALTER INSTANCE RELOAD TLS`; rotating the CA needs both sides restarted.
+   `ALTER INSTANCE RELOAD TLS`; rotating the CA needs both sides restarted. The
+   CA private key is in the Secret Manager secret `ee-openfga-mysql-ca-key`,
+   which has no ExternalSecret and therefore never enters the cluster; without it
+   a new server certificate cannot be issued.
    Keep database, certificate and API credentials out of Git, and keep Flux on
    chart 0.4.3, whose migration job uses `uri` to create the schema.
 4. From a trusted administration workload labeled `app: openfga-admin` running
