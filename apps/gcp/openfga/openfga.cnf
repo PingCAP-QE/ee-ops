@@ -1,0 +1,14 @@
+[mysqld]
+# OpenFGA stores object and user identifiers that are case-sensitive, so the
+# server and the schema both use a binary collation. utf8mb4 because a subject
+# may contain arbitrary Unicode.
+character-set-server = utf8mb4
+collation-server = utf8mb4_bin
+
+# Authorization traffic is a few checks an hour; this is not a capacity limit,
+# it is a ceiling that keeps a runaway client from exhausting the container.
+max-connections = 100
+
+# The whole dataset is kilobytes. A small pool keeps the server comfortably
+# inside its memory limit and still answers a check without touching disk.
+innodb-buffer-pool-size = 128M

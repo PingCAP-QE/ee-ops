@@ -1,0 +1,153 @@
+# OpenFGA's datastore.
+#
+# It is one MySQL instance with one volume, not a cluster: the store holds a
+# single authorization model and a few dozen relationship tuples, so the value
+# of replication is low and the cost of running a database operator for it is
+# high. What it does need is to be reachable without leaving the cluster - the
+# previous store lived in another cloud and an occasional dropped connection
+# became a client 503 under fail-closed authorization.
+#
+# Authentication is mandatory: root, the migration account and the runtime
+# account all have generated passwords, and the runtime account can only read
+# and write rows in the application schema - it cannot change the schema.
+#
+# The data is reproducible: the model is reviewed in ee-apps and the tuples are
+# reconciled from the reviewed grants file, so losing the volume costs a re-run
+# of the migration and the tuple sync, not a restore from backup.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openfga-mysql
+spec:
+  # A headless governing service gives the pod a stable name to dial instead of
+  # a load-balanced address that would hide a broken replica.
+  serviceName: openfga-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openfga-mysql
+  template:
+    metadata:
+      labels:
+        app: openfga-mysql
+    spec:
+      automountServiceAccountToken: false
+      # The image's entrypoint initializes the data directory as root and then
+      # re-executes itself as the mysql user; fsGroup keeps the volume writable
+      # for that user when it does.
+      securityContext:
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      # mysqld flushes InnoDB and exits on SIGTERM; give it room for that on a
+      # volume that may be slow to acknowledge writes.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: mysql
+          image: docker.io/library/mysql:8.0.40@sha256:d58ac93387f644e4e040c636b8f50494e78e5afc27ca0a87348b2f577da2b7ff
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            # Passwords come from Secret Manager; nothing here is stored in Git.
+            # MYSQL_DATABASE is created by the entrypoint with the server
+            # defaults from openfga.cnf (utf8mb4 / utf8mb4_bin).
+            #
+            # The image defaults MYSQL_ROOT_HOST to '%', which creates a root
+            # account reachable from any pod that can open the port. Nothing
+            # needs one: the entrypoint and the probes use the local socket.
+            - name: MYSQL_ROOT_HOST
+              value: localhost
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openfga-backend
+                  key: mysql_root_password
+            - name: MYSQL_DATABASE
+              value: ee_openfga
+            - name: FGA_MIGRATE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openfga-backend
+                  key: mysql_migrate_password
+            - name: FGA_RUNTIME_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openfga-backend
+                  key: mysql_runtime_password
+          # MYSQL_PWD keeps the password out of the process arguments. Root is
+          # only reachable over the local socket, which is what these probes use.
+          readinessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot -Nse 'SELECT 1'
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            exec:
+              command:
+                - bash
+                - -c
+                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin --protocol=socket -uroot ping --silent
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: config
+              mountPath: /etc/mysql/conf.d
+              readOnly: true
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        # Both ConfigMaps are generated with a name hash, so editing the config
+        # or the account script rolls this pod instead of leaving a running
+        # server on stale settings.
+        - name: config
+          configMap:
+            name: openfga-mysql-config
+        - name: init
+          configMap:
+            name: openfga-mysql-init
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        # A zonal PD is enough for a store this size, and its node affinity pins
+        # the pod to the zone the volume was created in.
+        storageClassName: standard-rwo
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openfga-mysql
+spec:
+  clusterIP: None
+  selector:
+    app: openfga-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql

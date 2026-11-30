@@ -6,9 +6,16 @@ resources:
   - admin-identity.yaml
   - network.yaml
   - check-proxy.yaml
+  - mysql.yaml
   - release.yaml
   - external-secret.yaml
 configMapGenerator:
   - name: openfga-check
     files:
       - default.conf=check.conf
+  - name: openfga-mysql-config
+    files:
+      - openfga.cnf
+  - name: openfga-mysql-init
+    files:
+      - 10-accounts.sh
