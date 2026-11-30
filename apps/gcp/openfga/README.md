@@ -30,21 +30,26 @@ Prometheus from the private pod port.
 3. The same secret carries `uri` (migration account DSN), `runtime_uri` (runtime
    account DSN) and `keys` (a generated OpenFGA API key). Both DSNs are Go MySQL
    driver strings of the form
-   `<account>:<password>@tcp(openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local:3306)/ee_openfga?parseTime=true&tls=skip-verify`.
+   `<account>:<password>@tcp(openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local:3306)/ee_openfga?parseTime=true&tls=true`.
    Only parameters the driver knows belong there: this OpenFGA build hands any
    other query parameter to the server as a `SET <name>=<value>`, so something
    like `allowPublicKeyRetrieval=true` fails the connection with
    `Unknown system variable`. `parseTime` is required.
-   `tls=skip-verify` encrypts the connection without authenticating the server,
-   and `require_secure_transport = ON` in `openfga.cnf` makes that mandatory, so
-   a DSN that loses the parameter fails instead of falling back to plaintext.
-   Authentication would need more than a parameter: the certificate MySQL
-   generates in its data directory has no subject alternative name, and Go
-   refuses such a certificate even when its CA is trusted, so the server
-   certificate would have to be regenerated with SANs and its CA placed in the
-   client's trust store - which, in a distroless image, means an initContainer
-   that builds a bundle. NetworkPolicy decides who may connect; it does not
-   encrypt anything. Keep database and API credentials out of Git. Flux installs
+   `tls=true` verifies the server against `ee-openfga-mysql-tls`: a private CA
+   held in Secret Manager and a server certificate (five years) whose subject
+   alternative names cover the pod address above. Go reads its trust roots from
+   a single file, so `SSL_CERT_FILE` points at the mounted CA and the process
+   trusts only that CA. OpenFGA makes no other outbound TLS call today
+   (playground and tracing are off); if that changes, mount a bundle of the
+   image's own roots plus the CA instead of the CA alone. The chart's migration
+   job gets the same environment and mount through `extraEnvVars` and
+   `migrate.extraVolumeMounts`, because it uses `uri` and would otherwise fail
+   the pre-upgrade hook. `require_secure_transport = ON` in `openfga.cnf` makes
+   encryption mandatory. NetworkPolicy decides who may connect; it does not
+   encrypt anything.
+   Rotating the server certificate (same CA) needs a MySQL restart or
+   `ALTER INSTANCE RELOAD TLS`; rotating the CA needs both sides restarted.
+   Keep database, certificate and API credentials out of Git, and keep Flux on
    chart 0.4.3, whose migration job uses `uri` to create the schema.
 4. From a trusted administration workload labeled `app: openfga-admin` running
    as the `openfga-admin` service account, create a store once and write the
