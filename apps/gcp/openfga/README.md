@@ -49,11 +49,11 @@ Prometheus from the private pod port.
    `AUTHZD_OPENFGA_API_TOKEN` (the API key), `AUTHZD_CREDENTIAL_MODES` (JSON)
    and `registry.json` (reviewed registry JSON). Restart authzd after changing
    configuration supplied via environment variables or the startup registry.
-6. Verify both deployments, the migration job, PDB and external secrets in
-   ee-authz. Check health, readiness and metrics on authzd port 9003 via an
-   administrator port-forward. Verify the collector can scrape, an unrelated
-   namespace cannot reach the services and the reader cannot write tuples.
-   Capture evidence before attaching any route.
+6. Verify both deployments, the migration job, the authzd PodDisruptionBudget
+   and the external secrets in ee-authz. Check health, readiness and metrics on
+   authzd port 9003 via an administrator port-forward. Verify the collector can
+   scrape, an unrelated namespace cannot reach the services and the reader
+   cannot write tuples. Capture evidence before attaching any route.
 
 The store ID and the model ID are pinned in `ee-authzd-config`, so moving the
 data to another database either copies the rows with those IDs intact or updates
