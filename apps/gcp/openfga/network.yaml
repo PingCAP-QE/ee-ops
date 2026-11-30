@@ -25,6 +25,29 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: openfga-mysql
+spec:
+  podSelector:
+    matchLabels:
+      app: openfga-mysql
+  ingress:
+    # The OpenFGA server and its migration job carry the chart's labels. The
+    # third selector is the one-off administration pod used to move data into
+    # or out of the database; it is never part of the running deployment.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openfga
+              app.kubernetes.io/instance: openfga
+        - podSelector:
+            matchLabels:
+              app: openfga-mysql-admin
+      ports:
+        - port: 3306
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: openfga
 spec:
   podSelector:

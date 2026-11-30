@@ -35,6 +35,10 @@ spec:
         helm.sh/hook: pre-install,pre-upgrade
     replicaCount: 2
     datastore:
+      # MySQL in this namespace (mysql.yaml). Two credentials, not one: `uri`
+      # carries the migration account that owns schema changes and is used by
+      # the chart's migration job, while the server reads `runtime_uri` below,
+      # which can only read and write rows.
       engine: mysql
       uriSecret: openfga-backend
       applyMigrations: true
@@ -59,14 +63,22 @@ spec:
                     containers:
                       - name: openfga
                         env:
+                          # Both DSNs point at openfga-mysql-0 in this
+                          # namespace. `runtime_uri` is the read/write account;
+                          # `uri` (the migration account) is used by the
+                          # chart's migration job.
                           - name: OPENFGA_DATASTORE_URI
                             valueFrom:
                               secretKeyRef:
                                 name: openfga-backend
                                 key: runtime_uri
-                          # Check failures surfaced as "sql error: invalid connection":
-                          # the pool held a connection the server had already closed.
-                          # Recycle well inside any idle timeout instead of trusting it.
+                          # Left over from the time the store was in another
+                          # cloud, where Check failed with "sql error: invalid
+                          # connection" because the pool held a connection the
+                          # server had already closed. Against a local server
+                          # this is only belt and braces, and cheap enough to
+                          # keep: a reconnect every minute is nothing at a few
+                          # checks an hour.
                           - name: OPENFGA_DATASTORE_CONN_MAX_LIFETIME
                             value: 1m
                           - name: OPENFGA_DATASTORE_CONN_MAX_IDLE_TIME

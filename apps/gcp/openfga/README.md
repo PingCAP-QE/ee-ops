@@ -9,20 +9,36 @@ Prometheus from the private pod port.
 
 ## Database and bootstrap
 
-1. On the existing GCP TiDB cluster, provision a dedicated database named
-   `ee_openfga` and separate migration and runtime accounts scoped to that database. The OpenFGA
-   migration job needs schema DDL and the server needs DML. Configure TLS with
-   server verification. Confirm the TiDB cluster's backup schedule, retention,
-   and a successful backup before the first migration. Record the restore owner
-   and rehearse restoring to a separate cluster before upgrades.
-2. Create the Secret Manager JSON secret `ee-openfga-backend` with string keys
-   `uri` (Go MySQL DSN for that database, including `parseTime=true&tls=true`)
-   (migration account), `runtime_uri` (DML account), and `keys` (a generated OpenFGA API key). Grant the existing External Secrets
-   controller read access. Keep database and API credentials out of Git.
-3. Flux installs chart 0.4.3, which runs the OpenFGA migration job against TiDB
-   through the MySQL driver. Check the migration Job and HelmRelease Ready
-   condition before publishing a model. Verify migration compatibility on the
-   target TiDB version. An application rollback cannot reverse database DDL.
+1. OpenFGA reads and writes one MySQL instance in this namespace (`mysql.yaml`):
+   one StatefulSet, one 5Gi volume, no operator and no replica. The dataset is a
+   single authorization model and a few dozen tuples, so a lost volume is
+   rebuilt by the migration job plus the tuple sync rather than restored from
+   backup. It stays a single instance because the store's availability problem
+   was distance, not size: the previous store was TiDB Cloud in another cloud,
+   where an occasional dropped connection became a client 503 under fail-closed
+   authorization.
+2. Authentication is mandatory and every account has a generated password:
+   `root` (local socket only, used by the entrypoint and the probes),
+   `fga_migrate` (all privileges on `ee_openfga`, used by the chart's migration
+   job) and `fga_runtime` (select, insert, update and delete on `ee_openfga`,
+   used by the server, so it cannot change the schema). Their passwords live in
+   the Secret Manager JSON secret `ee-openfga-backend` under
+   `mysql_root_password`, `mysql_migrate_password` and `mysql_runtime_password`.
+   The entrypoint creates the accounts once, on the first start of an empty
+   volume; changing a password in Secret Manager afterwards does not change it
+   in the database, so rotate with `ALTER USER` and update the secret after.
+3. The same secret carries `uri` (migration account DSN), `runtime_uri` (runtime
+   account DSN) and `keys` (a generated OpenFGA API key). Both DSNs are Go MySQL
+   driver strings of the form
+   `<account>:<password>@tcp(openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local:3306)/ee_openfga?parseTime=true`.
+   Only parameters the driver knows belong there: this OpenFGA build hands any
+   other query parameter to the server as a `SET <name>=<value>`, so something
+   like `allowPublicKeyRetrieval=true` fails the connection with
+   `Unknown system variable`. `parseTime` is required and the accounts use
+   `caching_sha2_password`, which authenticates over the pod network without TLS
+   (the NetworkPolicy is the boundary; nothing leaves the namespace). Keep
+   database and API credentials out of Git. Flux installs chart 0.4.3, whose
+   migration job uses `uri` to create the schema.
 4. From a trusted administration workload labeled `app: openfga-admin` running
    as the `openfga-admin` service account, create a store once and write the
    reviewed authorization model to it with the OpenFGA CLI. Use the internal
@@ -39,7 +55,9 @@ Prometheus from the private pod port.
    namespace cannot reach the services and the reader cannot write tuples.
    Capture evidence before attaching any route.
 
-For rollback, revert the workload revision, retain the store and pin the
-previous compatible model ID. If a schema migration prevents downgrade,
-restore the pre-upgrade backup to an isolated TiDB cluster, verify the store
-and tuples, and switch the DSN under the database owner's change procedure.
+The store ID and the model ID are pinned in `ee-authzd-config`, so moving the
+data to another database either copies the rows with those IDs intact or updates
+authzd in the same window. Copying rows (data only, no DDL, no migration
+bookkeeping) keeps the IDs and makes the change one secret version; rollback is
+the previous version of `ee-openfga-backend` and a restart, with the old store
+left untouched and still reachable.
