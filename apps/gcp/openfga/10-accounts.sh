@@ -22,11 +22,12 @@ mysql --protocol=socket -uroot <<SQL
 DROP USER IF EXISTS 'root'@'%';
 CREATE USER IF NOT EXISTS 'fga_migrate'@'%' IDENTIFIED BY '${FGA_MIGRATE_PASSWORD}';
 CREATE USER IF NOT EXISTS 'fga_runtime'@'%' IDENTIFIED BY '${FGA_RUNTIME_PASSWORD}';
--- Re-reads the certificate files after cert-manager renews them. This privilege
--- allows nothing else: it cannot read or write any row.
+-- Re-reads the certificate files after cert-manager renews them. MySQL requires
+-- CONNECTION_ADMIN for ALTER INSTANCE RELOAD TLS; it can kill connections and
+-- bypass the connection limit, but it cannot read or write any row.
 CREATE USER IF NOT EXISTS 'fga_tls_reload'@'%' IDENTIFIED BY '${FGA_TLS_RELOAD_PASSWORD}';
 GRANT ALL PRIVILEGES ON \`ee_openfga\`.* TO 'fga_migrate'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON \`ee_openfga\`.* TO 'fga_runtime'@'%';
-GRANT ALTER INSTANCE ON *.* TO 'fga_tls_reload'@'%';
+GRANT CONNECTION_ADMIN ON *.* TO 'fga_tls_reload'@'%';
 FLUSH PRIVILEGES;
 SQL

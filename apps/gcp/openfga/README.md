@@ -21,9 +21,10 @@ Prometheus from the private pod port.
    `root` (local socket only, used by the entrypoint and the probes),
    `fga_migrate` (all privileges on `ee_openfga`, used by the chart's migration
    job), `fga_runtime` (select, insert, update and delete on `ee_openfga`, used
-   by the server, so it cannot change the schema) and `fga_tls_reload` (the
-   `ALTER INSTANCE` privilege and nothing else, used by the certificate reload
-   job). Their passwords live in the Secret Manager JSON secret
+   by the server, so it cannot change the schema) and `fga_tls_reload`
+   (`CONNECTION_ADMIN`, which MySQL requires for `ALTER INSTANCE RELOAD TLS`; it
+   can end connections and ignore the connection limit, but cannot read or write
+   a row - used by the certificate reload job). Their passwords live in the Secret Manager JSON secret
    `ee-openfga-backend` under `mysql_root_password`, `mysql_migrate_password`,
    `mysql_runtime_password` and `mysql_tls_reload_password`.
    The entrypoint creates the accounts once, on the first start of an empty
