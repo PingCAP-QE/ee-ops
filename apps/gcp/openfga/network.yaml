@@ -31,17 +31,16 @@ spec:
     matchLabels:
       app: openfga-mysql
   ingress:
-    # The OpenFGA server and its migration job carry the chart's labels. The
-    # third selector is the one-off administration pod used to move data into
-    # or out of the database; it is never part of the running deployment.
+    # Only the OpenFGA server and its migration job, identified by the chart's
+    # labels. There is deliberately no administration selector: a NetworkPolicy
+    # cannot match a service account, so any selector for one-off pods would be
+    # a label that anyone allowed to create a pod in this namespace can forge.
+    # Move data with a temporary policy change instead.
     - from:
         - podSelector:
             matchLabels:
               app.kubernetes.io/name: openfga
               app.kubernetes.io/instance: openfga
-        - podSelector:
-            matchLabels:
-              app: openfga-mysql-admin
       ports:
         - port: 3306
 ---

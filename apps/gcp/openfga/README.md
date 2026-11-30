@@ -30,15 +30,22 @@ Prometheus from the private pod port.
 3. The same secret carries `uri` (migration account DSN), `runtime_uri` (runtime
    account DSN) and `keys` (a generated OpenFGA API key). Both DSNs are Go MySQL
    driver strings of the form
-   `<account>:<password>@tcp(openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local:3306)/ee_openfga?parseTime=true`.
+   `<account>:<password>@tcp(openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local:3306)/ee_openfga?parseTime=true&tls=skip-verify`.
    Only parameters the driver knows belong there: this OpenFGA build hands any
    other query parameter to the server as a `SET <name>=<value>`, so something
    like `allowPublicKeyRetrieval=true` fails the connection with
-   `Unknown system variable`. `parseTime` is required and the accounts use
-   `caching_sha2_password`, which authenticates over the pod network without TLS
-   (the NetworkPolicy is the boundary; nothing leaves the namespace). Keep
-   database and API credentials out of Git. Flux installs chart 0.4.3, whose
-   migration job uses `uri` to create the schema.
+   `Unknown system variable`. `parseTime` is required.
+   `tls=skip-verify` encrypts the connection without authenticating the server,
+   and `require_secure_transport = ON` in `openfga.cnf` makes that mandatory, so
+   a DSN that loses the parameter fails instead of falling back to plaintext.
+   Authentication would need more than a parameter: the certificate MySQL
+   generates in its data directory has no subject alternative name, and Go
+   refuses such a certificate even when its CA is trusted, so the server
+   certificate would have to be regenerated with SANs and its CA placed in the
+   client's trust store - which, in a distroless image, means an initContainer
+   that builds a bundle. NetworkPolicy decides who may connect; it does not
+   encrypt anything. Keep database and API credentials out of Git. Flux installs
+   chart 0.4.3, whose migration job uses `uri` to create the schema.
 4. From a trusted administration workload labeled `app: openfga-admin` running
    as the `openfga-admin` service account, create a store once and write the
    reviewed authorization model to it with the OpenFGA CLI. Use the internal

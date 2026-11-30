@@ -12,3 +12,13 @@ max-connections = 100
 # The whole dataset is kilobytes. A small pool keeps the server comfortably
 # inside its memory limit and still answers a check without touching disk.
 innodb-buffer-pool-size = 128M
+
+# Every connection must be encrypted. The server uses the certificate it
+# generates in its data directory, and OpenFGA connects with tls=skip-verify:
+# the wire is encrypted, the server is not authenticated (the generated
+# certificate has no SAN, which Go refuses to accept even if its CA were
+# trusted). This setting is the tripwire - a DSN that loses its tls parameter
+# fails loudly instead of silently falling back to plaintext. Connections over
+# the unix socket are treated as secure, so the entrypoint and the probes keep
+# working.
+require_secure_transport = ON
