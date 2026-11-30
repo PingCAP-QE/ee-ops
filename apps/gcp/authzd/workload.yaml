@@ -43,13 +43,15 @@ spec:
               value: http://openfga-check:8080
             - name: AUTHZD_PRIVATE_ADDR
               value: ":9003"
-            # Rolled back to observe on 2026-11-27: enforcing surfaced a datastore
-            # problem in OpenFGA (intermittent "sql error: invalid connection" on
-            # Check), which fail-closed turned into 503s for real TiBuild callers.
-            # Return to enforce only after the connection pool is tuned and a
-            # window shows no dependency errors.
+            # Enforcing. Accepted risk (2026-11-30): OpenFGA's store is TiDB Cloud
+            # in another cloud, so the datastore path occasionally drops a
+            # connection and fail-closed turns that into a 503. The user base is
+            # small and the value of enforcing outweighs the occasional retry.
+            # Mitigations in place: datastore connection recycling, a ~1s client
+            # retry budget, and health probes that exercise the pool every 10s.
+            # Roll back by setting this to observe - one value, no state.
             - name: AUTHZD_DECISION_MODE
-              value: observe
+              value: enforce
             - name: AUTHZD_OPENFGA_STORE_ID
               valueFrom:
                 secretKeyRef:
