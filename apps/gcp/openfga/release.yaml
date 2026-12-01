@@ -30,10 +30,11 @@ spec:
     serviceAccount:
       create: false
       name: openfga
-    # The datastore presents a certificate from the private CA in
-    # ee-openfga-mysql-tls (mysql-tls.yaml). Go reads its trust roots from one
-    # file, so SSL_CERT_FILE points at that CA - which means this process trusts
-    # only that CA. OpenFGA makes no other outbound TLS call today (playground
+    # The datastore presents a certificate from the private CA that
+    # mysql-tls.yaml has cert-manager issue, delivered in
+    # openfga-mysql-server-tls. Go reads its trust roots from one file, so
+    # SSL_CERT_FILE points at that CA - which means this process trusts only that
+    # CA. OpenFGA makes no other outbound TLS call today (playground
     # off, tracing off); if that ever changes, replace this with a bundle of the
     # image's roots plus the CA.
     #
