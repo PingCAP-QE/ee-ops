@@ -16,7 +16,9 @@ resources:
   - policies/restrict-prow-job-pod-credentials.yaml
 
 # `validationActions` is policy-scoped in the CEL policy API, so the old
-# per-rule `failureAction` override is gone. To enforce the org-admin tier
-# before the project tier, split the policy in two (ServiceAccount + org-admin
-# secrets, then project secrets) and put `validationActions: [Audit, Deny]` on
-# the one you want to block. The regression-suite expectations stay valid.
+# per-rule `failureAction` override is gone. This policy enforces both tiers
+# (`[Audit, Deny]`, `failurePolicy: Fail`) because no presubmit or batch job on
+# this cluster names a denied identity; the file itself records how to check
+# that before adding a name. If a tier ever needs to stay Audit while the other
+# blocks, split it in two the way `apps/gcp/prow/post/job-ns/` does. The
+# regression-suite expectations stay valid either way.
