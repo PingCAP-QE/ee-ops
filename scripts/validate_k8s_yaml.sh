@@ -9,7 +9,31 @@ set -o errexit
 
 echo "INFO - Downloading Flux OpenAPI schemas"
 mkdir -p /tmp/flux-crd-schemas/master-standalone-strict
-curl -sL https://github.com/fluxcd/flux2/releases/latest/download/crd-schemas.tar.gz | tar zxf - -C /tmp/flux-crd-schemas/master-standalone-strict
+
+# Three matrix legs run this at the same time, so three anonymous downloads of
+# the same release asset hit github.com within seconds of each other; when one
+# of them comes back as an error page or a cut-off body, `curl | tar` reports
+# `gzip: invalid magic` and the leg fails before anything was validated. Retry
+# the download and the extract together, and say which URL failed.
+schema_archive="$(mktemp)"
+schema_ok=0
+for attempt in 1 2 3 4 5; do
+  if curl --fail --silent --show-error --location \
+    --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 300 \
+    "https://github.com/fluxcd/flux2/releases/latest/download/crd-schemas.tar.gz" \
+    -o "$schema_archive" &&
+    tar -xzf "$schema_archive" -C /tmp/flux-crd-schemas/master-standalone-strict; then
+    schema_ok=1
+    break
+  fi
+  echo "INFO - Flux OpenAPI schema download failed (attempt ${attempt}/5), retrying" >&2
+  sleep $((attempt * 2))
+done
+rm -f "$schema_archive"
+if [[ "$schema_ok" != "1" ]]; then
+  echo "ERROR - could not download the Flux OpenAPI schemas" >&2
+  exit 1
+fi
 
 find . -type f -name '*.yaml' -print0 | while IFS= read -r -d $'\0' file;
   do
