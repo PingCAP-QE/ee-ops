@@ -1,18 +1,22 @@
-# FLA-326 regression suite for the gcp `prow-test-pods` policy.
+# FLA-326 regression suite for the gcp `prow-test-pods` policies.
 #
-# The policy is a CEL `NamespacedValidatingPolicy` with three validations, all
-# Audit, so a result is reported per Pod:
-#   fail = at least one check would deny (the message names which one),
+# The checks are two CEL `NamespacedValidatingPolicy` objects, split by tier:
+# `...-org-admin` (privileged ServiceAccount, org-wide Secrets) and
+# `...-project` (project-scoped Secrets). Both are Audit today, so a result is
+# reported per Pod:
+#   fail = the named validation would deny,
 #   pass = evaluated and allowed,
 #   skip = out of scope (not a PR-authored presubmit/batch Pod).
 # The comment above each case records which validation fires; flipping a
-# validation to Enforce does not change these expectations.
+# validation to Enforce does not change these expectations, and neither does
+# moving one tier to Deny on its own.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
   name: restrict-prow-job-pod-credentials
 policies:
-  - ../../restrict-prow-job-pod-credentials.yaml
+  - ../../restrict-prow-job-pod-credentials-org-admin.yaml
+  - ../../restrict-prow-job-pod-credentials-project.yaml
 resources:
   - resource-presubmit-privileged-sa.yaml
   - resource-batch-org-secret-volume.yaml
@@ -23,47 +27,59 @@ resources:
 results:
 
   # 1. PR-authored presubmit that names a Workload-Identity ServiceAccount
-  #    -> privileged-service-account check.
-  - policy: restrict-prow-job-pod-credentials
+  #    -> org-admin: privileged-service-account check.
+  - policy: restrict-prow-job-pod-credentials-org-admin
     resources:
       - prow-presubmit-privileged-sa
     kind: Pod
     result: fail
 
-  # 2. Batch job that mounts the org bot PAT as a volume -> org-admin secret check.
-  - policy: restrict-prow-job-pod-credentials
+  # 2. Batch job that mounts the org bot PAT as a volume
+  #    -> org-admin: org-wide secret check.
+  - policy: restrict-prow-job-pod-credentials-org-admin
     resources:
       - prow-batch-org-secret-volume
     kind: Pod
     result: fail
 
   # 3. Presubmit that reads project-scoped Secrets through env/envFrom
-  #    -> project secret check.
-  - policy: restrict-prow-job-pod-credentials
+  #    -> project: project-secret check.
+  - policy: restrict-prow-job-pod-credentials-project
     resources:
       - prow-presubmit-org-secret-env
     kind: Pod
     result: fail
 
   # 4. The bot SSH key arrives through a projected volume source, a different
-  #    field than a plain secret volume -> org-admin secret check.
-  - policy: restrict-prow-job-pod-credentials
+  #    field than a plain secret volume -> org-admin: org-wide secret check.
+  - policy: restrict-prow-job-pod-credentials-org-admin
     resources:
       - prow-presubmit-projected-ssh-key
     kind: Pod
     result: fail
 
   # 5. `gcs-credentials` is injected by the decorator into every Pod, so an
-  #    ordinary decorated presubmit must not be reported.
-  - policy: restrict-prow-job-pod-credentials
+  #    ordinary decorated presubmit must not be reported by either tier.
+  - policy: restrict-prow-job-pod-credentials-org-admin
+    resources:
+      - prow-presubmit-decorator-gcs
+    kind: Pod
+    result: pass
+  - policy: restrict-prow-job-pod-credentials-project
     resources:
       - prow-presubmit-decorator-gcs
     kind: Pod
     result: pass
 
   # 6. Same exposure, but a periodic Job is not PR-authored, and a hand-made Pod
-  #    has no `created-by-prow` label: both out of scope.
-  - policy: restrict-prow-job-pod-credentials
+  #    has no `created-by-prow` label: both out of scope for both tiers.
+  - policy: restrict-prow-job-pod-credentials-org-admin
+    resources:
+      - prow-periodic-privileged
+      - plain-pod-privileged
+    kind: Pod
+    result: skip
+  - policy: restrict-prow-job-pod-credentials-project
     resources:
       - prow-periodic-privileged
       - plain-pod-privileged

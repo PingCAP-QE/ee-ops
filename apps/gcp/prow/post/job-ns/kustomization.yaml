@@ -3,12 +3,14 @@ kind: Kustomization
 namespace: ${TEST_PODS_NAMESPACE}
 resources:
   - set-ci-worker-pod-defaults.yaml
-  - restrict-prow-job-pod-credentials.yaml
+  - restrict-prow-job-pod-credentials-org-admin.yaml
+  - restrict-prow-job-pod-credentials-project.yaml
   - rbac.yaml
   - secrets
 
-# `validationActions` is policy-scoped in the CEL policy API, so the old
-# per-rule `failureAction` override is gone. To enforce the org-admin tier
-# before the project tier, split the policy in two (ServiceAccount + org-admin
-# secrets, then project secrets) and put `validationActions: [Audit, Deny]` on
-# the one you want to block. The regression-suite expectations stay valid.
+# `validationActions` is policy-scoped in the CEL policy API, so the two tiers
+# are two policies: `...-org-admin` (privileged ServiceAccounts + org-wide
+# Secrets) and `...-project` (project-scoped Secrets). Each carries its own
+# `validationActions`, so one tier can go to `[Audit, Deny]` without waiting for
+# the other; both are Audit today and the file that has to change says what is
+# still missing before its tier can block.
