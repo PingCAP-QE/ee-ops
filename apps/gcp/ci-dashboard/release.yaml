@@ -60,7 +60,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ci-dashboard
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/ci-dashboard versioning=semver
-      tag: v2026.11.29-2-g26016ea
+      tag: v2026.11.29-21-g03042ddc
     resources:
       requests:
         cpu: "2"
@@ -71,7 +71,7 @@ spec:
     env:
       # Displayed in the dashboard sidebar; update with each dashboard release.
       - name: CI_DASHBOARD_VERSION
-        value: "1.9.27"
+        value: "1.9.28"
       - name: CI_DASHBOARD_LOG_LEVEL
         value: INFO
       - name: CI_DASHBOARD_OIDC_CLIENT_ID
@@ -85,6 +85,13 @@ spec:
         value: "true"
       - name: CI_DASHBOARD_ENABLE_COST_DASHBOARD
         value: "true"
+      - name: CI_DASHBOARD_UTILIZATION_ENABLED
+        value: "true"
+      - name: CI_DASHBOARD_UTILIZATION_ALLOWED_EMAILS
+        valueFrom:
+          secretKeyRef:
+            name: ci-dashboard-utilization-access
+            key: allowed-emails
     serviceAccount:
       annotations:
         iam.gke.io/gcp-service-account: ci-dashboard@pingcap-testing-account.iam.gserviceaccount.com
