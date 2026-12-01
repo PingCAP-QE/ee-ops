@@ -7,7 +7,7 @@ spec:
     spec:
       chart: zot
       # renovate: datasource=helm depName=zot registryUrl=https://zotregistry.dev/helm-charts
-      version: 0.1.127
+      version: 0.1.136
       reconcileStrategy: ChartVersion
       sourceRef:
         kind: HelmRepository
