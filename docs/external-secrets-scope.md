@@ -67,10 +67,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 69 | 50 |
+| `gcp` | 22 | 22 | 0 | 70 | 51 |
 | `tencentcloud` | 17 | 17 | 0 | 42 | 38 |
 | `prod2` | 6 | 6 | 0 | 14 | 26 |
-| **Total** | **45** | **45** | **0** | **125** | **86** |
+| **Total** | **45** | **45** | **0** | **126** | **87** |
 
 ### Consumers by namespace
 
@@ -78,7 +78,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Namespace | Trust domain | ExternalSecrets | GCP secret names |
 | :--- | :--- | ---: | :--- |
-| `apps` | CORE | 3 | `gcp_ci_dashboard_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
+| `apps` | CORE | 4 | `ci-dashboard-utilization-allowed-emails`, `gcp_ci_dashboard_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
 | `chatops-lark` | APP | 1 | `gcp_chatops_lark_json` |
 | `cs` | APP | 2 | `gcp_cloudevents_kafka_password`, `gcp_cloudevents_lark_app_secret`, `gcp_cloudevents_test_case_run_dsn`, `gcp_kafka_cluster_ca` |
 | `dl` | APP | 4 | `gcp_dl_config_json`, `gcp_dl_delivery_policy_json`, `gcp_dl_delivery_tidb_json`, `google-oauth2-client-ee-apps` |
@@ -140,7 +140,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 10 | 10 |
+| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 11 | 11 |
 | CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 25 | 22 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
@@ -168,6 +168,7 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | :--- | :--- | :--- |
 | `arc__org__pingcap-qe__github_app_installation_id` | `tencentcloud` | `arc-runners` |
 | `arc__repo__pingcap__tiup__github_app_installation_id` | `prod2` | `arc-runners` |
+| `ci-dashboard-utilization-allowed-emails` | `gcp` | `apps` |
 | `ci_registry_auth_dockerconfig_json` | `gcp` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` |
 | `ci_registry_auth_dockerconfig_json` | `tencentcloud` | `cache`, `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv`, `prow-test-pods` |
 | `ee-authzd-config` | `gcp` | `ee-authz` |
