@@ -45,6 +45,7 @@ spec:
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
       tag: v2026.11.29-9-g28a45c6b
     server:
+      enabled: false
       debug: false
       config:
         secretName: v2-config
