@@ -3,7 +3,14 @@ kind: Kustomization
 namespace: tirelease
 images:
   - name: hub.pingcap.net/ee/tirelease
-    newTag: 86be254f-dirty-amd64
+    newName: &tirelease-image hub.pingcap.net/ee/tirelease
+    newTag: &tirelease-tag b53c1bbb-dirty-amd64
+  - name: tirelease-webhook
+    newName: *tirelease-image
+    newTag: *tirelease-tag
+  - name: jobs
+    newName: *tirelease-image
+    newTag: *tirelease-tag
 resources:
   - namespace.yaml
   - configmaps.yaml
