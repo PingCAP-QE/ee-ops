@@ -40,3 +40,13 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: prow-job-validation
+---
+# Identity for `auto-trigger-ready-for-review` (PingCAP-QE/ci). It exists only so
+# the GitHub token broker can see a caller it recognises: the job mints one
+# narrow installation token (`pingcap/tidb-operator`, `pull_requests: write`)
+# instead of reading the org bot PAT. No RBAC is bound to it — a token is all it
+# needs — and no pod outside that job should set `serviceAccountName` to it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ti-operator-ready-for-review
