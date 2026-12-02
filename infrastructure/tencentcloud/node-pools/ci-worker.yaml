@@ -40,8 +40,8 @@ spec:
           values:
             - "256" # cap single node at 256Gi
   limits:
-    cpu: "6144" # cap total pool capacity
-    memory: 24576Gi
+    cpu: "10000" # cap total pool capacity
+    memory: 40000Gi
   disruption:
     consolidationPolicy: WhenEmpty
     consolidateAfter: 2m
