@@ -21,6 +21,8 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: eg-internal-healthz
+  annotations:
+    authz.pingcap.net/exempt: "gateway health endpoint used by the load balancer; no application behind it"
   namespace: infra
 spec:
   parentRefs:

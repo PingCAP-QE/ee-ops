@@ -2,6 +2,8 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: controller
+  annotations:
+    authz.pingcap.net/exempt: "TKE cluster has no gateway authentication at all; Jenkins keeps its own login"
   namespace: jenkins
 spec:
   parentRefs:

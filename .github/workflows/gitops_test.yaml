@@ -24,17 +24,13 @@ jobs:
       - name: Verify browser route CSRF policies
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_route_csrf.sh
-      - name: Report authorization policy coverage baseline
+      - name: Verify authorization policy coverage
         if: matrix.path == 'apps'
-        run: |
-          set +e
-          bash scripts/check_authz_policy_coverage.sh
-          status=$?
-          set -e
-          if [ "$status" -gt 1 ]; then exit "$status"; fi
-          if [ "$status" -eq 1 ]; then
-            echo "::warning::Authorization route coverage has gaps; report-only during inventory phase."
-          fi
+        # Blocking, not report-only: a route that reaches an application without a
+        # SecurityPolicy is a gap, and the way out is an annotation on the route
+        # (authz.pingcap.net/exempt for "authorization does not apply here",
+        # authz.pingcap.net/pending for "not implemented yet, owner named").
+        run: bash scripts/check_authz_policy_coverage.sh
       - name: Report authorization security-contract baseline
         if: matrix.path == 'apps'
         run: |
