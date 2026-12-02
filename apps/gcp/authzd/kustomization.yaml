@@ -6,3 +6,11 @@ resources:
   - external-secret.yaml
   - network.yaml
   - reference-grant.yaml
+configMapGenerator:
+  # The registry is configuration, not a secret, so it is reviewed and applied by
+  # Flux like the rest of the manifest. The copy under registry/ is pinned to an
+  # ee-apps revision by registry/SOURCE; scripts/check_authz_registry_pin.sh proves
+  # the copy still matches that revision.
+  - name: authzd-registry
+    files:
+      - registry/registry-v1.json

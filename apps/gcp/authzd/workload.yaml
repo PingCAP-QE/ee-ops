@@ -92,10 +92,10 @@ spec:
               memory: 128Mi
       volumes:
         - name: registry
-          secret:
-            secretName: authzd-config
+          configMap:
+            name: authzd-registry
             items:
-              - key: registry.json
+              - key: registry-v1.json
                 path: registry.json
 ---
 apiVersion: v1
