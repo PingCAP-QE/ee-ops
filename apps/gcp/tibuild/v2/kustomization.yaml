@@ -10,3 +10,4 @@ resources:
   - security-policy.yaml
   - machine-access.yaml
   - privileged-access.yaml
+  - rbac.yaml
