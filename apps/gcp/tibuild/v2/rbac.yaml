@@ -1,0 +1,25 @@
+# TiBuild authenticates in-cluster callers by asking the API server whether their
+# token is real (TokenReview). That is the only permission it needs: the cluster
+# role grants the verb on that one resource and nothing else, instead of binding
+# the built-in system:auth-delegator which also covers SubjectAccessReview.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tibuild-v2-tokenreview
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tibuild-v2-tokenreview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tibuild-v2-tokenreview
+subjects:
+  - kind: ServiceAccount
+    name: v2-tibuild-v2
+    namespace: tibuild

@@ -95,7 +95,10 @@ spec:
           mountPath: /etc/tidbcloud/testplatforms.yaml
           readOnly: true
     serviceAccount:
-      create: false
+      # A dedicated account, because it now needs one permission the default
+      # account should not have: creating TokenReviews (see rbac.yaml).
+      create: true
+      name: v2-tibuild-v2
     worker:
       enabled: true
       replicaCount: 1
