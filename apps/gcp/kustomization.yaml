@@ -19,7 +19,11 @@ resources:
   - authzd
   - github-token-broker
   - mac-builder-operator
-  - ee-portal
+  # ee-portal was retired on 2026-12-02: it is not deployed and its TiBuild
+  # pages were the second authorization plane (its own registry, no Gateway
+  # route). Uncomment to redeploy, and restore the namespace allowance in
+  # apps/gcp/tibuild/v2/networkpolicy.yaml with it.
+  # - ee-portal
   # workloads
   - acr-runners
   - jenkins/beta

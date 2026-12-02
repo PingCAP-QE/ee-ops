@@ -270,8 +270,10 @@ check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 # in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
 # every SecurityPolicy above — the authentication finding this closes.
 # The admitted namespaces are reviewed: infra is the Envoy data plane, tibuild
-# is the release itself, chatops-lark and ee-portal proxy through the in-cluster
-# Service. Adding one here needs a reason it cannot use the Gateway.
+# is the release itself, and chatops-lark proxies through the in-cluster Service
+# (creating devbuilds and hotfix tags). ee-portal was removed on 2026-12-02 with
+# its deployment; adding a namespace here needs a reason it cannot use the
+# Gateway.
 check_tibuild_service_isolation() {
   local directory=apps/gcp/tibuild/v2
   local file=$directory/networkpolicy.yaml
@@ -292,7 +294,7 @@ check_tibuild_service_isolation() {
     (.spec.ingress | length == 1) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
-     == "infra,tibuild,chatops-lark,ee-portal") and
+     == "infra,tibuild,chatops-lark") and
     (.spec.ingress[0].ports | length == 1) and
     .spec.ingress[0].ports[0].port == 80
   ' "$repo_root/$file" > /dev/null; then
