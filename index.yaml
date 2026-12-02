@@ -48,6 +48,22 @@ entries:
   buildbarn:
   - apiVersion: v2
     appVersion: "2023-02-13"
+    created: "2026-12-02T07:49:00.471015937Z"
+    description: Helm chart to deploy [buildbarn](https://github.com/buildbarn), forked
+      from https://github.com/slamdev/helm-charts/tree/master/charts/buildbarn
+    digest: 498d1719484763368dabaa2ae8a27e6743e9ba71e21308f40501c40f88bc6f8d
+    home: https://github.com/slamdev/helm-charts/tree/master/charts/buildbarn
+    icon: https://avatars.githubusercontent.com/u/47299502?s=200&v=4
+    maintainers:
+    - email: wuhuizuo@126.com
+      name: wuhuizuo
+    name: buildbarn
+    type: application
+    urls:
+    - https://github.com/PingCAP-QE/ee-ops/releases/download/buildbarn-0.1.0/buildbarn-0.1.0.tgz
+    version: 0.1.0
+  - apiVersion: v2
+    appVersion: "2023-02-13"
     created: "2025-06-28T10:03:36.077860312Z"
     description: Helm chart to deploy [buildbarn](https://github.com/buildbarn), forked
       from https://github.com/slamdev/helm-charts/tree/master/charts/buildbarn
@@ -1079,4 +1095,4 @@ entries:
     urls:
     - https://github.com/PingCAP-QE/ee-ops/releases/download/prow-crd-0.1.0/prow-crd-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-24T13:16:09.176013052Z"
+generated: "2026-12-02T07:49:00.471142282Z"
