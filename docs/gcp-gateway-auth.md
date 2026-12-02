@@ -91,12 +91,14 @@ Everything else needs OIDC or JWT.
   fail-open policy are service-side checks and cannot be expressed by an HTTP
   SecurityPolicy.
 - **`615a8b6d` client-supplied identity.** `tibuild-v2` read `X-User-*` without
-  the Gateway setting or stripping them. Two of the three layers now close it:
-  the mutating path is JWT-only, where `claimToHeaders` writes the claims Envoy
-  verified, and the API is no longer reachable from other namespaces
-  (`networkpolicy.yaml`). What remains is the browser route's read path, which
-  no longer acts as a person; the normalizer below becomes necessary only when a
-  browser-facing service needs to authorize a person. Object-level ownership
+  the Gateway setting or stripping them. All three layers now close it: the
+  mutating path is JWT-only, where `claimToHeaders` writes the claims Envoy
+  verified; the API is no longer reachable from other namespaces
+  (`networkpolicy.yaml`); and the browser route removes the client's
+  `X-User-Id`/`X-User-Email`/`X-User-Name` before forwarding
+  (`release.yaml`, guarded by `scripts/check_gcp_route_csrf.sh`). The service
+  additionally refuses to treat those headers as a principal
+  (`identity.Policy.TrustHeaders` defaults to false). Object-level ownership
   checks stay in the service (`PingCAP-QE/ee-apps` `tibuild/pkg/authz` and the
   build-ownership rule) so a caller behind the Gateway still cannot touch
   another user's build.
@@ -141,12 +143,14 @@ service code and is therefore the fallback, not the preferred design.
    write rule. The `hd=pingcap.com` fallback is gone from both machine routes
    (this one and the token broker); only the service accounts in their policy are
    allowed.
-4. **Deferred:** the identity normalizer (strip client `X-User-*`, inject verified
-   claims). With the browser route read-only and the Portal unexposed, no
-   browser-facing service currently acts as the user, so nothing consumes it. The
-   machine routes do get verified claims as headers (`claimToHeaders` on the
-   `google` provider); the normalizer becomes relevant again only if a
-   browser-facing service needs to authorize a person.
+4. **Partially done:** the browser route now removes the client-supplied
+   `X-User-*` headers (`RequestHeaderModifier` on every rule). Injecting verified
+   claims from the OIDC session is still deferred: with the browser route
+   read-only and the Portal unexposed, no browser-facing service currently acts
+   as the user. The machine routes do get verified claims as headers
+   (`claimToHeaders` on the `google` provider); the second half of the normalizer
+   becomes relevant again only if a browser-facing service needs to authorize a
+   person.
 5. **Separately:** fix service-side authorization for `chatops-lark`, the token
    broker's fail-open policy, `ci-dashboard` row-level access and `dl` KS3
    allowlists. These are not Gateway policy work.
@@ -156,6 +160,7 @@ service code and is therefore the fallback, not the preferred design.
 `scripts/check_gcp_route_csrf.sh` asserts that the TiBuild browser policy stays
 OIDC-only (no JWT provider, no `passThroughAuthHeader`), that the machine route
 still requires a verified JWT, that the documented privileged prefixes are all on
-the machine route, and that `/tibuild` serves mutating methods there and only
-there. It also fails if an `ee-portal` route reappears. Extend that script when a
+the machine route, that `/tibuild` serves mutating methods there and only there,
+and that every browser rule strips the client's `X-User-*` headers. It also fails
+if an `ee-portal` route reappears. Extend that script when a
 new protected route is added.
