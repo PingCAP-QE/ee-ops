@@ -1,3 +1,20 @@
+# Secure-by-default chart.
+#
+# Every network-facing server below starts with an authentication policy and an
+# authorizer that deny, so an install that does not configure a policy serves
+# nobody. That is deliberate: an open Buildbarn cluster lets any client that can
+# reach the Services schedule remote execution and write the action cache, which
+# substitutes build outputs silently.
+#
+# To use the chart, replace the `common.denyAll*` values in the component's
+# `conf` with a real policy (`allow` only on a trusted network, or better
+# `instance_name_prefix` / `jmespath_expression`). `common.allowAllauthorizerConfiguration`
+# is kept for that opt-in.
+#
+# One exception: the worker's runner socket (`listenPaths: ['/worker/runner']`)
+# stays `allow`. It is a UNIX socket inside the pod, not reachable over the
+# network, and denying it would only break the worker.
+
 # imagePullSecrets -- image pull secret for private images
 imagePullSecrets: []
 # nameOverride -- override name of the chart
@@ -136,7 +153,7 @@ browser:
       blobstore: common.blobstore,
       maximumMessageSizeBytes: common.maximumMessageSizeBytes,
       listenAddress: ':7984',
-      authorizer: common.allowAllauthorizerConfiguration,
+      authorizer: common.denyAllauthorizerConfiguration,
     }
 
 frontend:
@@ -254,7 +271,7 @@ frontend:
       global: common.global,
       grpcServers: [{
         listenAddresses: [':8980'],
-        authenticationPolicy: { allow: {} },
+        authenticationPolicy: common.denyAllAuthenticationPolicy,
       }],
       schedulers: {
         '': {
@@ -269,16 +286,16 @@ frontend:
       maximumMessageSizeBytes: common.maximumMessageSizeBytes,
       contentAddressableStorage: {
         backend: common.blobstore.contentAddressableStorage,
-        getAuthorizer: { allow: {} },
-        putAuthorizer: { allow: {} },
-        findMissingAuthorizer: { allow: {} },
+        getAuthorizer: common.denyAllauthorizerConfiguration,
+        putAuthorizer: common.denyAllauthorizerConfiguration,
+        findMissingAuthorizer: common.denyAllauthorizerConfiguration,
       },
       actionCache: {
         backend: common.blobstore.actionCache,
-        getAuthorizer: { allow: {} },
-        putAuthorizer: { allow: {} },
+        getAuthorizer: common.denyAllauthorizerConfiguration,
+        putAuthorizer: common.denyAllauthorizerConfiguration,
       },
-      executeAuthorizer: { allow: {} },
+      executeAuthorizer: common.denyAllauthorizerConfiguration,
     }
 
 scheduler:
@@ -394,17 +411,17 @@ scheduler:
       adminHttpListenAddress: ':7982',
       clientGrpcServers: [{
         listenAddresses: [':8982'],
-        authenticationPolicy: { allow: {} },
+        authenticationPolicy: common.denyAllAuthenticationPolicy,
       }],
       workerGrpcServers: [{
         listenAddresses: [':8983'],
-        authenticationPolicy: { allow: {} },
+        authenticationPolicy: common.denyAllAuthenticationPolicy,
       }],
       browserUrl: common.browserUrl,
       contentAddressableStorage: common.blobstore.contentAddressableStorage,
       maximumMessageSizeBytes: common.maximumMessageSizeBytes,
       global: common.global,
-      executeAuthorizer: { allow: {} },
+      executeAuthorizer: common.denyAllauthorizerConfiguration,
       actionRouter: {
         simple: {
           platformKeyExtractor: { actionAndCommand: {} },
@@ -708,7 +725,7 @@ storage:
       global: common.global,
       grpcServers: [{
         listenAddresses: [':8981'],
-        authenticationPolicy: common.allowAllauthorizerConfiguration,
+        authenticationPolicy: common.denyAllAuthenticationPolicy,
       }],
       maximumMessageSizeBytes: common.maximumMessageSizeBytes,
       contentAddressableStorage: {
@@ -740,9 +757,9 @@ storage:
             },
           },
         },
-        getAuthorizer: { allow: {} },
-        putAuthorizer: { allow: {} },
-        findMissingAuthorizer: { allow: {} },
+        getAuthorizer: common.denyAllauthorizerConfiguration,
+        putAuthorizer: common.denyAllauthorizerConfiguration,
+        findMissingAuthorizer: common.denyAllauthorizerConfiguration,
       },
       actionCache: {
         backend: {
@@ -773,8 +790,8 @@ storage:
             },
           },
         },
-        getAuthorizer: { allow: {} },
-        putAuthorizer: { allow: {} },
+        getAuthorizer: common.denyAllauthorizerConfiguration,
+        putAuthorizer: common.denyAllauthorizerConfiguration,
       },
     }
 
@@ -784,13 +801,25 @@ commonConf: |-
       diagnosticsHttpServer: {
         listenAddress: ':8080',
         enablePrometheus: true,
-        enablePprof: true,
+        enablePprof: false,
         enableActiveSpans: true,
       },
-      setUmask: { umask: 0 },
+      setUmask: { umask: 18 },  // 0o022: nothing in this chart needs world-writable files
     },
     allowAllauthorizerConfiguration: {
       allow: {},
+    },
+    // Secure defaults. Every network-facing server starts denying so that a
+    // chart installed without an explicit policy serves nobody instead of
+    // serving everybody: an open remote-execution/cache cluster lets any
+    // reachable client poison the action cache and substitute build outputs.
+    // Replace these with an allow / instance_name_prefix / jmespath_expression
+    // policy in the component's conf before deploying.
+    denyAllauthorizerConfiguration: {
+      deny: {},
+    },
+    denyAllAuthenticationPolicy: {
+      deny: 'configure an authenticationPolicy for this component before deploying',
     },
     blobstore: {
       contentAddressableStorage: {
