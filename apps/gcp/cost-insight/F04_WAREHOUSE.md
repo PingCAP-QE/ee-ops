@@ -1,6 +1,25 @@
 # F04 warehouse release and recovery hold
 
-## Release provenance
+## 2026-12-02 budget and failure-alert release
+
+[ee-apps #1014](https://github.com/PingCAP-QE/ee-apps/pull/1014), merge
+`21995494f900e32f4d80c63d04a29c05ffab8c58`, was published by successful
+[release run 46802188673](https://github.com/PingCAP-QE/ee-apps/actions/runs/46802188673)
+as `v2026.11.29-25-g21995494`. All three images (CI Dashboard app/jobs and
+Cost Insight jobs) were independently verified in GHCR as linux/amd64 manifests.
+This supersedes the historical release provenance below for the current images.
+
+Only the dedicated F04 cost worker advances to this release; other Cost Insight
+CronJobs remain pinned. F04's per-query cap becomes **64 GiB**, while ordinary
+AWS/Azure retain 2 GiB. The existing CI Dashboard tag replacements also update
+its freshness CronJob: persisted F04 import failures alert at the next daily
+09:10 Asia/Shanghai check, without waiting for seven-day stale billing data.
+Schedules, workload identity, source scope, failure checkpoints and all other
+cost-writer holds are unchanged. This release does not repair the current gap:
+contiguous recovery from November 25 still requires separate authorization, and
+the normal backlog guard remains enabled. Do not clear the latch to bypass it.
+
+## Original cutover release provenance
 
 This release pairs two separately published application images:
 
@@ -40,7 +59,8 @@ Preserve the exact specialized identity:
 - complete products/SKUs, not an EC2-only or account-wide approximation;
 - separate failure latch `sync_aws_f04_warehouse_daily`, no automatic failed-run replay.
 
-The F04 reader has a **32 GiB per-query** cap, unlike ordinary AWS/Azure's 2 GiB
+The original cutover used a **32 GiB per-query** F04 cap; the current release
+above raises only F04 to **64 GiB**, unlike ordinary AWS/Azure's unchanged 2 GiB
 cap. Complete monthly controls and summary can be billed separately; the cap is
 not a total-run budget. Explicitly accept this application-defined budget before
 enabling recurring writes. The freshness check's budget is not increased.
