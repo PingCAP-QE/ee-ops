@@ -1,0 +1,298 @@
+# GitHub App token broker authorization policy — reviewed copy.
+#
+# The broker denies by default. A caller is identified by BOTH its namespace and
+# its ServiceAccount; each rule then lists the owners and repositories it may
+# mint for, plus a `max_permissions` ceiling. The broker refuses anything above
+# that ceiling, so a caller cannot ask for a broader token than its rule grants.
+#
+# Who may mint what (the rules below are the authority; this table is an index):
+#
+#   caller (namespace / service_account)      may mint for
+#   ee-cd / github-bot                        tidbcloud:* and seven pingcap-inc
+#                                             repos, contents: read
+#   ee-cd / image-releaser                    same scope as github-bot
+#   tibuild / default                         tidbcloud/cloud-storage-engine,
+#                                             pingcap/{tidb,tiflow,tiflash,ticdc,
+#                                             tiproxy,ticse,ng-monitoring,...},
+#                                             tikv/{pd,tikv}, pingcap-inc/{tici,
+#                                             enterprise-plugin} — contents:
+#                                             write + pull_requests: read on its
+#                                             own repos, read elsewhere
+#   chatops-lark / chatops-lark               members: read + administration: read
+#                                             on every org; actions: write on
+#                                             tidbcloud/docker-image-controller;
+#                                             administration: write on ti-chi-bot
+#                                             forks only
+#   jenkins-tidb / default                    read-only: tidbcloud/
+#                                             cloud-storage-engine, pingcap-inc/
+#                                             {tidb,enterprise-extensions,
+#                                             enterprise-plugin}, PingCAP-QE/
+#                                             tidb-test
+#   jenkins-tiflow / default                  read-only: pingcap-inc/{ticdc,
+#                                             tiflow,tiflash-scripts}
+#   jenkins-tiflash / default                 read-only: tidbcloud/
+#                                             cloud-storage-engine (submodule)
+#   apps / ci-dashboard                       issues: write on any repo
+#   mac-builder-operator / mac-builder-operator
+#                                             read-only: pingcap-inc:*
+#   arc-runners / arc-runner-set-pingcap-qe-gha-rs-no-permission
+#                                             read across five orgs; write on
+#                                             PingCAP-QE/gitinsight-data
+#
+# Two wildcard entries exist and are deliberate: `owner: "*"` for
+# `members: read` (organization membership is per-installation, not per-repo)
+# and `repositories: ["*"]` for read-only crawl / checkout scopes. Anything that
+# grants write permissions must name repositories.
+#
+# How this file is applied today: it is mirrored into the GCP Secret Manager
+# secret `github-token-broker-policy` in project `pingcap-testing-account`, which
+# the ExternalSecret in this directory reads. A change is complete only when the
+# PR is merged AND the Secret Manager value is updated; `scripts/check_github_token_broker_policy.sh
+# --live` reports drift between the two.
+#
+# Keep this file free of credentials. It contains only caller names and scopes.
+
+rules:
+  # Tekton: mint read-only installation tokens for any tidbcloud repository.
+  - caller:
+      namespace: ee-cd
+      service_account: github-bot
+    allow:
+      - owner: tidbcloud
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+      - owner: pingcap-inc
+        repositories:
+          - tici
+          - tidb
+          - tiflow
+          - ticdc
+          - enterprise-plugin
+          - enterprise-extensions
+          - tiflash-scripts
+        max_permissions:
+          contents: read
+
+  # Tekton image releaser: same read-only scope.
+  - caller:
+      namespace: ee-cd
+      service_account: image-releaser
+    allow:
+      - owner: tidbcloud
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+      - owner: pingcap-inc
+        repositories:
+          - tici
+          - tidb
+          - tiflow
+          - ticdc
+          - enterprise-plugin
+          - enterprise-extensions
+          - tiflash-scripts
+        max_permissions:
+          contents: read
+
+  # tibuild-v2: push commits and open/update pull requests on its own repos.
+  - caller:
+      namespace: tibuild
+      service_account: default
+    allow:
+      - owner: tidbcloud
+        repositories: ["cloud-storage-engine"]
+        max_permissions:
+          contents: write
+          pull_requests: read
+      - owner: pingcap
+        repositories: ["tidb", "tiflow", "tiflash"]
+        max_permissions:
+          contents: write
+          pull_requests: read
+      - owner: tikv
+        repositories: ["pd", "tikv"]
+        max_permissions:
+          contents: write
+          pull_requests: read
+      # Next-gen tag bump (POST /api/v2/hotfix/bump-tag-for-tidbx) creates an
+      # annotated tag object and its ref, which GitHub classifies as
+      # contents: write. Keep this list equal to tibuild's
+      # hotfix.github_repo_allowlist.
+      - owner: pingcap
+        repositories: ["ticdc", "tiproxy"]
+        max_permissions:
+          contents: write
+          pull_requests: read
+      - owner: pingcap
+        repositories: ["ticse"]   # repository is created soon; tag flow prepared
+        max_permissions:
+          contents: write
+      - owner: pingcap
+        repositories: ["ng-monitoring", "tidb-binlog", "tidb-dashboard", "tidb-operator", "tidb-tools"]
+        max_permissions:
+          contents: read
+          pull_requests: read
+      - owner: tidbcloud
+        repositories: ["tidb-cse", "pd-cse", "tidb-operator-cse", "cassandra-on-mysql", "qdrant-on-tidb"]
+        max_permissions:
+          contents: read
+          pull_requests: read
+      - owner: pingcap-inc
+        repositories: ["tici", "enterprise-plugin"]
+        max_permissions:
+          contents: read
+          pull_requests: read
+
+  # chatops-lark: trigger image builds and read organization membership.
+  - caller:
+      namespace: chatops-lark
+      service_account: chatops-lark
+    allow:
+      - owner: tidbcloud
+        repositories: ["docker-image-controller"]
+        max_permissions:
+          actions: write
+      - owner: "*"
+        repositories: ["*"]
+        max_permissions:
+          members: read
+          # Listing repository collaborators is not covered by members: read;
+          # GitHub answers 403 without administration: read.
+          administration: read
+          # /cherry-pick-invite reads the base repository pull request.
+          pull_requests: read
+      # /cherry-pick-invite invites collaborators only on the bot's own
+      # cherry-pick forks, so administration: write stays out of user repos.
+      - owner: ti-chi-bot
+        repositories: ["*"]
+        max_permissions:
+          administration: write
+
+  # Jenkins agents that run SAML-organization jobs (TKE): checkout via HTTPS or
+  # the git-cdn rewrite, both authenticate with broker-minted tokens.
+  - caller:
+      namespace: jenkins-tidb
+      service_account: default
+    allow:
+      # Only the cloud-storage-engine jobs run in this namespace; the previous
+      # `*` also handed PR build pods read access to every tidbcloud repository.
+      - owner: tidbcloud
+        repositories: ["cloud-storage-engine"]
+        max_permissions:
+          contents: read
+      # The whole pingcap-inc organization is on broker tokens because it
+      # enforces SAML SSO, which rejects the ti-chi-bot PAT:
+      #   tidb                  -> pull_* jobs (main repo)
+      #   enterprise-extensions -> tidb's pkg/extension/enterprise submodule
+      #   enterprise-plugin     -> the pull_build "Test plugin" stage
+      - owner: pingcap-inc
+        repositories: ["tidb", "enterprise-extensions", "enterprise-plugin"]
+        max_permissions:
+          contents: read
+      # PingCAP-QE/tidb-test is private and is checked out by the tidb-test
+      # ghpr_* jobs, which run here and rewrite the URL to the git-cdn. Routing
+      # it through the broker removes the last PAT consumer from the CDN path.
+      - owner: PingCAP-QE
+        repositories: ["tidb-test"]
+        max_permissions:
+          contents: read
+
+  # tiflow / ticdc / tiflash-scripts jobs on the same SAML organization.
+  - caller:
+      namespace: jenkins-tiflow
+      service_account: default
+    allow:
+      - owner: pingcap-inc
+        repositories: ["ticdc", "tiflow", "tiflash-scripts"]
+        max_permissions:
+          contents: read
+
+  # tiflash jobs. The nextgen trains carry tidbcloud/cloud-storage-engine as a
+  # submodule (contrib/cloud-storage-engine and contrib/tiflash-proxy-next-gen),
+  # so their submodule fetch needs a token. Every other tiflash submodule is a
+  # public repository, which git fetches anonymously and which therefore needs
+  # no entry here.
+  - caller:
+      namespace: jenkins-tiflash
+      service_account: default
+    allow:
+      - owner: tidbcloud
+        repositories: ["cloud-storage-engine"]
+        max_permissions:
+          contents: read
+
+  # ci-dashboard: create/update issues in any repository.
+  - caller:
+      namespace: apps
+      service_account: ci-dashboard
+    allow:
+      - owner: "*"
+        repositories: ["*"]
+        max_permissions:
+          issues: write
+          pull_requests: read
+
+  # macOS build operator: mints the per-build tokens it materialises into the
+  # MacBuild's git credential Secret. The Mac itself never talks to the broker --
+  # TokenReview only trusts this ServiceAccount, so a token leaked onto a build
+  # machine cannot be used to mint more.
+  #
+  # `repositories: ["*"]` is deliberate: a public repository can carry a private
+  # submodule anywhere in the installation, and requiring every MacBuild CR to
+  # enumerate them would fail exactly the case this exists for. Read-only keeps
+  # the ceiling at what a checkout needs.
+  - caller:
+      namespace: mac-builder-operator
+      service_account: mac-builder-operator
+    allow:
+      - owner: pingcap-inc
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+  # gitinsight (GitHub Actions, scale set arc-runner-set-pingcap-qe): crawl reads
+  # across the crawled orgs, and write access limited to the data repository.
+  - caller:
+      namespace: arc-runners
+      service_account: arc-runner-set-pingcap-qe-gha-rs-no-permission
+    allow:
+      - owner: pingcap
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+          issues: read
+          metadata: read
+          pull_requests: read
+      - owner: tikv
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+          issues: read
+          metadata: read
+          pull_requests: read
+      - owner: tidbcloud
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+          issues: read
+          metadata: read
+          pull_requests: read
+      - owner: PingCAP-QE
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+          issues: read
+          metadata: read
+          pull_requests: read
+      - owner: pingcap-inc
+        repositories: ["*"]
+        max_permissions:
+          contents: read
+          issues: read
+          metadata: read
+          pull_requests: read
+      - owner: PingCAP-QE
+        repositories: ["gitinsight-data"]
+        max_permissions:
+          contents: write
+          pull_requests: write

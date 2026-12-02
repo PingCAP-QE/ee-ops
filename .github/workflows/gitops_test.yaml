@@ -75,6 +75,9 @@ jobs:
       - name: Self-test TiBuild image_sync guard
         if: matrix.path == 'apps'
         run: bash scripts/check_tibuild_image_sync_regex_test.sh
+      - name: Verify GitHub App token broker policy
+        if: matrix.path == 'apps'
+        run: bash scripts/check_github_token_broker_policy.sh
       - name: Verify Flux API versions
         if: matrix.path == 'clusters'
         run: |
