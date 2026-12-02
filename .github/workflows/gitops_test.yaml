@@ -24,6 +24,12 @@ jobs:
       - name: Verify browser route CSRF policies
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_route_csrf.sh
+      - name: Verify the vendored authz registry matches its pinned revision
+        if: matrix.path == 'apps'
+        # The registry is reviewed in ee-apps and applied from a copy here, so the
+        # copy has to be provably the revision it claims. A change upstream is a
+        # deliberate re-pin, not a silent divergence.
+        run: bash scripts/check_authz_registry_pin.sh
       - name: Verify authorization policy coverage
         if: matrix.path == 'apps'
         # Blocking, not report-only: a route that reaches an application without a
