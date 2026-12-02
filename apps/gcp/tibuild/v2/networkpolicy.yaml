@@ -12,9 +12,10 @@
 #   caller keep working.
 # - `chatops-lark`: creates devbuilds and hotfixes through the in-cluster
 #   `v2-tibuild-v2.tibuild.svc` Service (see clusters/gcp/README.md).
-# - `ee-portal`: the TiBuild pages' in-cluster proxy. The Portal has no Gateway
-#   route and must not gain one without its own authorization model
-#   (scripts/check_gcp_route_csrf.sh guards that).
+# - `ee-portal`: removed on 2026-12-02 with the Portal deployment. It was the
+#   TiBuild pages' in-cluster proxy and judged requests with its own registry
+#   instead of this Gateway; if it is redeployed, re-add its namespace here and
+#   in apps/gcp/kustomization.yaml together.
 #
 # Add a namespace here only together with the reason its caller cannot use the
 # Gateway. Everything else is denied, including Pods in other namespaces that
@@ -48,9 +49,6 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: chatops-lark
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ee-portal
       ports:
         # chart default `service.port`, which is also the container port the
         # server listens on (release.yaml does not override it).
