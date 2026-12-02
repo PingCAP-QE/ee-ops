@@ -238,6 +238,34 @@ check_write_methods() {
 
 check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/v2/release.yaml
 
+# A client must not be able to assert an identity the Gateway did not verify.
+# The browser route installs no claimToHeaders, so stripping `X-User-*` there is
+# lossless; the service records them for audit and refuses to use them as a
+# principal. Machine routes are deliberately excluded: `claimToHeaders` writes
+# the verified claims, and a route-level remove runs after that filter, so
+# stripping there would delete the values Envoy itself vouched for.
+check_browser_strips_identity_headers() {
+  local file=$1 expected="X-User-Id,X-User-Email,X-User-Name"
+  local rules stripped
+  rules=$(yq eval '.spec.values.httpRoute.rules | length' "$repo_root/$file")
+  stripped=$(yq eval '
+    .spec.values.httpRoute.rules[].filters[]
+    | select(.type == "RequestHeaderModifier")
+    | .requestHeaderModifier.remove | join(",")
+  ' "$repo_root/$file" 2>/dev/null || true)
+  if [ -z "$stripped" ] || [ "$(printf '%s\n' "$stripped" | grep -c .)" -ne "$rules" ]; then
+    echo "FAIL: every browser rule in $file must carry one RequestHeaderModifier that strips the identity headers (rules=$rules, strippers=$(printf '%s\n' "$stripped" | grep -c .))" >&2
+    return 1
+  fi
+  if [ "$(printf '%s\n' "$stripped" | grep -cvxF "$expected")" -ne 0 ]; then
+    echo "FAIL: $file must remove exactly X-User-Id, X-User-Email and X-User-Name on every browser rule" >&2
+    return 1
+  fi
+  echo "PASS: browser route strips client-supplied X-User-* headers"
+}
+
+check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
+
 # tibuild cannot authenticate its callers, so the Gateway has to be the only way
 # in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
 # every SecurityPolicy above — the authentication finding this closes.

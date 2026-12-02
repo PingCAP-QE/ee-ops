@@ -123,6 +123,15 @@ spec:
         # One rule per method: the Gateway API only allows a ReplacePrefixMatch
         # URLRewrite when the rule carries exactly one path match, so a single
         # rule with GET/HEAD/OPTIONS matches is rejected by admission.
+        #
+        # Every rule also strips the client's `X-User-*` headers. The service
+        # records these headers for audit and refuses to treat them as a
+        # principal (identity.Policy.TrustHeaders defaults to false), but the
+        # Gateway must not pass a client assertion through to a component that
+        # may one day trust it. The machine routes are deliberately left alone:
+        # there `claimToHeaders` writes the verified claims, and a route-level
+        # remove runs after that filter, so stripping there would delete the
+        # values Envoy itself vouched for.
         - matches:
             - path:
                 type: PathPrefix
@@ -134,6 +143,12 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-User-Id
+                  - X-User-Email
+                  - X-User-Name
         - matches:
             - path:
                 type: PathPrefix
@@ -145,6 +160,12 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-User-Id
+                  - X-User-Email
+                  - X-User-Name
         - matches:
             - path:
                 type: PathPrefix
@@ -156,3 +177,9 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-User-Id
+                  - X-User-Email
+                  - X-User-Name
