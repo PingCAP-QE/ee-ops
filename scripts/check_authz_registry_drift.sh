@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Compare the registry the deployment is serving with the reviewed file.
 #
-# The registry reaches authzd through the `authzd-config` Secret rather than
-# through Flux, so no CI job can prove the two agree: this check needs cluster
-# access and is therefore an operator step, run before and after changing either
-# side.
+# The registry reaches authzd as a ConfigMap applied by Flux, generated from the
+# copy under apps/gcp/authzd/registry/ (see check_authz_registry_pin.sh for the
+# link back to ee-apps). This check answers the remaining question: what the cluster
+# is actually serving, and whether it is the file someone just edited.
 #
 # A differing rule mode matters more than it looks. authzd resolves the effective
 # mode to the weaker of the rule mode and AUTHZD_DECISION_MODE, so a file full of
@@ -17,8 +17,7 @@
 set -euo pipefail
 
 namespace="ee-authz"
-secret_name="authzd-config"
-secret_key="registry.json"
+configmap_key="registry-v1.json"
 registry=""
 
 usage() {
@@ -29,8 +28,7 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --registry) registry=${2:?--registry needs a path}; shift 2 ;;
     --namespace) namespace=${2:?--namespace needs a value}; shift 2 ;;
-    --secret) secret_name=${2:?--secret needs a value}; shift 2 ;;
-    --key) secret_key=${2:?--key needs a value}; shift 2 ;;
+    --key) configmap_key=${2:?--key needs a value}; shift 2 ;;
     -h | --help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -54,21 +52,32 @@ done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if ! kubectl -n "$namespace" get secret "$secret_name" -o json >"$tmp/secret.json" 2>"$tmp/secret.err"; then
-  echo "FAIL: cannot read secret $namespace/$secret_name" >&2
-  sed 's/^/  /' "$tmp/secret.err" >&2
+configmap=$(kubectl -n "$namespace" get deployment authzd \
+  -o jsonpath='{.spec.template.spec.volumes[?(@.name=="registry")].configMap.name}' 2>"$tmp/cm.err") || {
+  echo "FAIL: cannot read deployment $namespace/authzd" >&2
+  sed 's/^/  /' "$tmp/cm.err" >&2
+  exit 2
+}
+if [ -z "$configmap" ]; then
+  echo "FAIL: deployment $namespace/authzd does not mount a registry ConfigMap" >&2
   exit 2
 fi
 
-python3 - "$tmp/secret.json" "$secret_key" >"$tmp/live.json" <<'PY'
-import base64, json, sys
+if ! kubectl -n "$namespace" get configmap "$configmap" -o json >"$tmp/cm.json" 2>"$tmp/cm.err"; then
+  echo "FAIL: cannot read configmap $namespace/$configmap" >&2
+  sed 's/^/  /' "$tmp/cm.err" >&2
+  exit 2
+fi
+
+python3 - "$tmp/cm.json" "$configmap_key" >"$tmp/live.json" <<'PY'
+import json, sys
 
 doc = json.load(open(sys.argv[1]))
 key = sys.argv[2]
 data = doc.get("data") or {}
 if key not in data:
-    sys.exit("secret has no key %r" % key)
-sys.stdout.write(base64.b64decode(data[key]).decode())
+    sys.exit("configmap has no key %r" % key)
+sys.stdout.write(data[key])
 PY
 
 python3 - "$tmp/live.json" "$registry" <<'PY'
