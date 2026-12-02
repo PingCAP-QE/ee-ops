@@ -8,6 +8,8 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: dl-public
+  annotations:
+    authz.pingcap.net/exempt: "anonymous share download by design: the token in the path is the grant (deferred scope)"
 spec:
   parentRefs:
     - kind: Gateway
