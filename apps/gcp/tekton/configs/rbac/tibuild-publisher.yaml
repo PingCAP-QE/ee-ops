@@ -1,0 +1,14 @@
+# The identity the delivery tasks present to TiBuild.
+#
+# The publish API is in another cluster and only accepts mutations from
+# principals it lists. A Tekton task proves itself with its own service account
+# token; TiBuild reviews that token with the API server and matches the
+# principal `serviceaccount:ee-cd:tibuild-publisher`. The account therefore needs
+# no permission and no secret of its own - it exists to be a name.
+#
+# Keep it off the tasks that build and copy artifacts: those run repository code
+# and must not gain the right to enqueue a TiUP delivery.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tibuild-publisher
