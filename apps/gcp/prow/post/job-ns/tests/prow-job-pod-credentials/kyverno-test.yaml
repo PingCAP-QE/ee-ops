@@ -139,7 +139,7 @@ results:
   # 7. The pod-YAML gate's own ServiceAccount is a registered Workload-Identity
   #    grant, so a PR-authored Pod naming it is reported like any other
   #    privileged identity. Losing this case means the identity left the list.
-  - policy: restrict-prow-job-pod-credentials
+  - policy: restrict-prow-job-pod-credentials-org-admin
     resources:
       - prow-presubmit-pod-yaml-reader
     kind: Pod
