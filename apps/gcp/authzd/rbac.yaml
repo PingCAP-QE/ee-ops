@@ -1,0 +1,27 @@
+# authzd verifies ServiceAccount tokens (the "kubernetes" credential mode) by
+# asking the API server with a TokenReview. That is the only permission it needs
+# for it: create on tokenreviews, nothing else.
+#
+# This is the same trust anchor the broker already uses for its callers; the
+# gateway gets to see the same identity instead of a token it cannot read.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: authzd-tokenreview
+rules:
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: authzd-tokenreview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: authzd-tokenreview
+subjects:
+  - kind: ServiceAccount
+    name: authzd
+    namespace: ee-authz
