@@ -45,19 +45,3 @@ spec:
     server:
       secretName: chatops-lark
       configFileSecretKey: config.yaml
-    # TiBuild will require a service account token minted for the "tibuild"
-    # audience. The kubelet's default mount carries no audience binding, so this
-    # is a second, purpose-bound token, kept apart from the default one the
-    # GitHub token broker reads.
-    volumes:
-      - name: tibuild-token
-        projected:
-          sources:
-            - serviceAccountToken:
-                audience: tibuild
-                expirationSeconds: 3600
-                path: token
-    volumeMounts:
-      - name: tibuild-token
-        mountPath: /var/run/secrets/tibuild
-        readOnly: true
