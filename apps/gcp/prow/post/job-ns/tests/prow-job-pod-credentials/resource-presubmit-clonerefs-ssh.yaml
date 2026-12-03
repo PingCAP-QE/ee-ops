@@ -1,0 +1,34 @@
+# The shape decoration produces for `ssh_key_secrets`: the secret is a pod-level
+# volume, and only the `clonerefs` init container mounts it. The build container
+# gets the checkout through `code`, never the key. Must not be reported.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-presubmit-clonerefs-ssh
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+spec:
+  initContainers:
+    - name: clonerefs
+      image: busybox:1.36
+      command: ["true"]
+      volumeMounts:
+        - name: ssh-keys-github-ssh-secret
+          mountPath: /ssh
+        - name: code
+          mountPath: /workspace
+  containers:
+    - name: test
+      image: busybox:1.36
+      command: ["true"]
+      volumeMounts:
+        - name: code
+          mountPath: /workspace
+  volumes:
+    - name: ssh-keys-github-ssh-secret
+      secret:
+        secretName: github-ssh-secret
+    - name: code
+      emptyDir: {}
