@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - github-bot.yaml
   - releaser.yaml
+  - tibuild-publisher.yaml
