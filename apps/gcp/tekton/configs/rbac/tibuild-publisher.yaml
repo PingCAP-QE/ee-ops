@@ -4,42 +4,10 @@
 # proves itself with a service account token; TiBuild reviews that token with
 # the API server and matches `serviceaccount:ee-cd:tibuild-publisher`.
 #
-# The pod's default token is minted for the apiserver's audience, and TiBuild
-# wants a token minted for "tibuild". The account may therefore create a token
-# for itself and nothing else: no secrets, no other resource. The Role below is
-# that single permission; the tasks exchange their default token for a
-# purpose-bound one.
-#
-# Keep it off the tasks that build and copy artifacts: those run repository code
-# and must not gain the right to enqueue a TiUP delivery.
+# The account needs no permission and no secret of its own - it exists to be a
+# name. Keep it off the tasks that build and copy artifacts: those run
+# repository code and must not gain the right to enqueue a TiUP delivery.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: tibuild-publisher
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: tibuild-publisher-token
-  namespace: ee-cd
-rules:
-  # `resourceNames` bounds the verb to this account: the task can mint a token
-  # for tibuild-publisher, not for any other service account in the namespace.
-  - apiGroups: [""]
-    resources: ["serviceaccounts/token"]
-    resourceNames: ["tibuild-publisher"]
-    verbs: ["create"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: tibuild-publisher-token
-  namespace: ee-cd
-subjects:
-  - kind: ServiceAccount
-    name: tibuild-publisher
-    namespace: ee-cd
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: tibuild-publisher-token
