@@ -1,0 +1,91 @@
+# The chatops-lark ServiceAccount is the in-cluster identity TiBuild accepts
+# (`authorization.allow_principals` in apps/gcp/tibuild/v2). A pod that can use
+# it can mutate TiBuild, and this cluster has no network policy (G1), so the
+# account itself has to be guarded.
+#
+# Both rules key on the request identity, not on a label or annotation - a
+# caller who can create the object can also write those. The identities were
+# read from Cloud Audit for this namespace, not assumed:
+#
+#   pods.create          system:serviceaccount:kube-system:replicaset-controller
+#   replicasets.create   system:serviceaccount:kube-system:deployment-controller
+#   deployments.patch    system:serviceaccount:flux-system:helm-controller
+#
+# - Pods may use the account only when the ReplicaSet controller creates them.
+#   This refuses `kubectl run --serviceaccount chatops-lark`, and also pods of
+#   a StatefulSet/DaemonSet/Job/CronJob, whose controllers are not on the list.
+# - Deployments and ReplicaSets may put the account on a pod template only via
+#   Flux, or leave it unchanged. `kubectl rollout restart` only writes an
+#   annotation, so it keeps working, while a new workload - or an edit to an
+#   existing one - cannot acquire the account.
+#
+# If the workload model changes (for example to a StatefulSet), add the owning
+# controller to the pod rule in the same change; otherwise its pods are refused.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: chatops-lark-service-account-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: uses-the-service-account
+      expression: "has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'chatops-lark'"
+  validations:
+    - expression: "request.userInfo.username == 'system:serviceaccount:kube-system:replicaset-controller'"
+      message: "the chatops-lark service account may be used only by pods created by the ReplicaSet controller"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: chatops-lark-service-account-pods
+spec:
+  policyName: chatops-lark-service-account-pods
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: chatops-lark
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: chatops-lark-service-account-workloads
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "replicasets"]
+  matchConditions:
+    - name: template-uses-the-service-account
+      expression: "has(object.spec.template.spec.serviceAccountName) && object.spec.template.spec.serviceAccountName == 'chatops-lark'"
+  validations:
+    - expression: >-
+        (request.operation == 'UPDATE' &&
+         has(oldObject.spec.template.spec.serviceAccountName) &&
+         oldObject.spec.template.spec.serviceAccountName == object.spec.template.spec.serviceAccountName) ||
+        request.userInfo.username == 'system:serviceaccount:flux-system:helm-controller' ||
+        request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller' ||
+        request.userInfo.username == 'system:serviceaccount:kube-system:deployment-controller'
+      message: "only Flux may set the chatops-lark service account on a Deployment or ReplicaSet; other writes must leave it unchanged"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: chatops-lark-service-account-workloads
+spec:
+  policyName: chatops-lark-service-account-workloads
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: chatops-lark
