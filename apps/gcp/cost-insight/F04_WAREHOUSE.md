@@ -11,7 +11,10 @@ This supersedes the historical release provenance below for the current images.
 
 Only the dedicated F04 cost worker advances to this release; other Cost Insight
 CronJobs remain pinned. F04's per-query cap becomes **64 GiB**, while ordinary
-AWS/Azure retain 2 GiB. The existing CI Dashboard tag replacements also update
+AWS/Azure retained 2 GiB at that release. The separate
+[Dec 4 ordinary-AWS release](WAREHOUSE_DAILY.md#ordinary-aws-4-gib-release--2026-12-04)
+raises ordinary AWS to 4 GiB; Azure stays at 2 GiB and F04 at 64 GiB.
+The existing CI Dashboard tag replacements also update
 its freshness CronJob: persisted F04 import failures alert at the next daily
 09:10 Asia/Shanghai check, without waiting for seven-day stale billing data.
 Schedules, workload identity, source scope, failure checkpoints and all other
@@ -60,8 +63,8 @@ Preserve the exact specialized identity:
 - separate failure latch `sync_aws_f04_warehouse_daily`, no automatic failed-run replay.
 
 The original cutover used a **32 GiB per-query** F04 cap; the current release
-above raises only F04 to **64 GiB**, unlike ordinary AWS/Azure's unchanged 2 GiB
-cap. Complete monthly controls and summary can be billed separately; the cap is
+above raises only F04 to **64 GiB**. Ordinary AWS uses 4 GiB after its separate
+Dec 4 release; Azure remains at 2 GiB. Complete monthly controls and summary can be billed separately; the cap is
 not a total-run budget. Explicitly accept this application-defined budget before
 enabling recurring writes. The freshness check's budget is not increased.
 
