@@ -39,7 +39,14 @@ while IFS= read -r -d '' file; do
         (.spec.authorization.defaultAction? == "Allow" or .spec.authorization.defaultAction? == "Deny") and
         (.spec.authorization.rules? | type == "array" and length > 0) and
         all(.spec.authorization.rules[]; .action == "Allow" or .action == "Deny");
-      valid_oidc or valid_jwt or valid_authorization
+      # An extAuth-only policy delegates both authentication and authorization to
+      # authzd. It is a contract when it fails closed, has a backend, and names
+      # the identity mode the backend should use.
+      def valid_extauth:
+        (.spec.extAuth.failOpen? == false) and
+        (.spec.extAuth.grpc.backendRefs? | type == "array" and length > 0) and
+        ([.spec.extAuth.contextExtensions[]? | select(.name == "identity_mode")] | length > 0);
+      valid_oidc or valid_jwt or valid_authorization or valid_extauth
     ' <<<"$policy" >/dev/null; then
       name=$(jq -r '.metadata.name // "<unnamed>"' <<<"$policy")
       echo "FAIL: SecurityPolicy $file ($name) has no structurally valid OIDC, JWT, or authorization contract" >&2

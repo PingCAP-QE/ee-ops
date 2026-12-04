@@ -330,6 +330,21 @@
           "relation": "invoke"
         }
       ]
+    },
+    {
+      "id": "github-token-broker-issue",
+      "host": "github-token-broker-gcp.pingcap.net",
+      "route": "github-token-broker-gateway",
+      "method": "POST",
+      "path": "/v1/token",
+      "priority": 100,
+      "mode": "observe",
+      "checks": [
+        {
+          "object": "capability:github.token",
+          "relation": "invoke"
+        }
+      ]
     }
   ]
 }
