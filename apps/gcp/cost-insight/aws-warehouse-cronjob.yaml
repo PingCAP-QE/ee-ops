@@ -8,15 +8,15 @@ metadata:
     app.kubernetes.io/part-of: cost-insight
   annotations:
     repair.pingcap.com/source: warehouse-f80fbbe8e8.raw_aws_billing.cur_line_items
-    repair.pingcap.com/source-commit: e71fd9245fd3084d198cbfb1b3ea91053da67847
+    repair.pingcap.com/source-commit: 70d6a02d3c5e3998c72e8fd3f97a9affc83d33f1
     repair.pingcap.com/scope: four-ordinary-aws-accounts-only
 spec:
   # Warehouse snapshots arrive after the legacy noon pipeline. Keep this
   # ordinary-CUR route separate from the held split/F04 source routes.
   schedule: "10 15 * * *"
   timeZone: Asia/Shanghai
-  # The same app source passed pre-merge read-only preflight on 2026-10-30.
-  # The main-release image's first normal writer run remains a rollout gate.
+  # Released-image dry-run is read-only; checkpoint recovery and the first
+  # normal writer run still require independent rollout acceptance.
   suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800
@@ -37,12 +37,13 @@ spec:
           serviceAccountName: cost-insight-gcp-billing
           nodeSelector:
             cloud.google.com/compute-class: ee-application
+            kubernetes.io/arch: amd64
           restartPolicy: Never
           terminationGracePeriodSeconds: 60
           containers:
             - name: sync-aws-warehouse-summary
-              # Release run 45576504719: checkpoint recovery (amd64 + arm64).
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.22-27-g19794a3
+              # Release run 47307223703: ordinary AWS 4 GiB/query (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-51-g70d6a02d@sha256:92b6765f32e0b95778f175bdff97be21de78323c24504a68775d8bfe37eb0d4b
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args:

@@ -64,7 +64,7 @@ Both CronJobs use `cost-insight sync-warehouse-billing-summary` from the applica
 image. Query adaptation, validation, scoped replacement, attribution and native
 publication live in `ee-apps/cost-insight`, not an ops ConfigMap.
 
-The following is the initial migration baseline; the Azure-only update is recorded below.
+The following is the initial migration baseline; the Dec 4 ordinary-AWS image update is recorded below.
 
 - Application: [ee-apps #804](https://github.com/PingCAP-QE/ee-apps/pull/804),
   merged on 2026-10-31 as `e71fd9245fd3084d198cbfb1b3ea91053da67847`.
@@ -91,12 +91,42 @@ remain unchanged. The legacy AWS restriction and existing live legacy Azure
 suspension are retained; never resume stale importers to restore coverage.
 
 The application rereads five usage days ending at the latest actual source date
-no later than UTC yesterday. It uses permanent raw sources, a fixed 2 GiB/query
-cap, stable snapshots, canonical aggregation and exact billing-partition/day
-replacement. Empty days and oversized backlogs fail closed. Each day verifies
+no later than UTC yesterday. It uses permanent raw sources, fixed per-query caps
+(4 GiB for ordinary AWS after the Dec 4 release; 2 GiB for Azure), stable snapshots,
+canonical aggregation and exact billing-partition/day replacement. Empty days and oversized backlogs fail closed. Each day verifies
 summary → attribution → active native publication before continuing. Recent dates
 remain provisional; revisions older than five days require a separate repair.
 See the application README for the complete command contract and its tests.
+
+## Ordinary AWS 4 GiB release — 2026-12-04
+
+Only `cost-insight-sync-aws-warehouse-summary` advances to
+[ee-apps #1040](https://github.com/PingCAP-QE/ee-apps/pull/1040), merged as
+`70d6a02d3c5e3998c72e8fd3f97a9affc83d33f1`.
+
+- Successful release: [run 47307223703](https://github.com/PingCAP-QE/ee-apps/actions/runs/47307223703).
+- Verified tag: `v2026.11.29-51-g70d6a02d`.
+- Verified digest: `sha256:92b6765f32e0b95778f175bdff97be21de78323c24504a68775d8bfe37eb0d4b`.
+- This release is `linux/amd64`; the CronJob explicitly selects that architecture
+  alongside the existing `ee-application` compute class.
+- Ordinary AWS queries use **4 GiB per query**, retaining dry-run admission,
+  actual-byte validation, account scope, source snapshots and the five-day window.
+  Azure remains at 2 GiB; F04 remains at its existing 64 GiB. Neither CronJob,
+  the split-account importer, nor the standalone native refresher changes here.
+
+This is a GitOps image upgrade, not authorization to merge this ops PR, repair
+checkpoints or backfill facts. After an authorized merge, confirm the live image
+and run scoped publication/conservation/freshness acceptance; a read-only preflight
+or successful image pull is not proof that a writer completed.
+
+The Dec 4 15:10 CST old-image run failed during shared preflight, with no completed
+account-days and only its first account's window saved. The new per-account
+migration intentionally rejects unattributable legacy preflight failures. Inspect
+that exact state and obtain a guarded recovery plan before starting a new writer;
+do not clear the checkpoint or forge a `current_account_day` to pass migration.
+Migration permanently fences old singleton workers as `account_scoped`: pinning
+`19794a3` back afterward cannot resume imports. Keep all formal schedules enabled;
+do not suspend them or clear the fence as a rollback shortcut.
 
 ## Azure account-default release — 2026-11-09
 
@@ -143,7 +173,7 @@ their existing images, schedules, source identities and suspension/Flux holds.
   Earlier normal runs repaired all five identities through October 29 without a
   separate backfill. No new-image writer or CronJob switch is implied here.
 
-## Switch and recovery
+## Initial migration switch and recovery (historical)
 
 1. The application PR is merged; complete ops review and obtain explicit merge
    authorization before deployment.
@@ -178,6 +208,7 @@ A running/failed state blocks another writer without automatic replay. Inspect
 its exact account/day and uncertain effects before an explicitly approved repair
 or latch release. Retain Job logs and state evidence.
 
-Rollback means suspending only the affected warehouse CronJob while investigating;
-do not undo validated facts, broaden old-source coverage, or clear its latch.
+The historical rollback instruction to suspend the affected warehouse CronJob is
+superseded: keep formal schedules enabled; suspension does not clear the fence or
+latch. Do not undo validated facts, broaden old-source coverage, or clear its latch.
 Simply pinning the old image cannot work: it does not contain the new CLI.
