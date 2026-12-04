@@ -29,16 +29,6 @@ metadata:
   annotations:
     iam.gke.io/gcp-service-account: pod-yaml-reader@pingcap-testing-account.iam.gserviceaccount.com
 ---
-# Kept until the `pull-verify-k8s-pod-yaml` presubmit switches to
-# `pod-yaml-reader`; its Workload Identity binding is removed right after that
-# switch lands.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: gar-reader
-  annotations:
-    iam.gke.io/gcp-service-account: gar-reader@pingcap-testing-account.iam.gserviceaccount.com
----
 # `prow-job-validation` is referenced twice by the pod policies in this
 # directory: it is on the deny list for privileged ServiceAccounts, and it is
 # used by a policy test to prove that PR-authored job pods cannot pick it.
