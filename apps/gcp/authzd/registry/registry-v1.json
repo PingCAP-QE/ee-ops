@@ -338,7 +338,7 @@
       "method": "POST",
       "path": "/v1/token",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
           "object": "capability:github.token",
