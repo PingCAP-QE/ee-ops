@@ -118,5 +118,10 @@ spec:
                             value: 1m
                           - name: OPENFGA_DATASTORE_CONN_MAX_IDLE_TIME
                             value: 30s
+                          # Keep one warm connection so a Check does not pay
+                          # for a fresh handshake, while still capping the
+                          # pool small enough to limit stale connections.
+                          - name: OPENFGA_DATASTORE_MIN_IDLE_CONNS
+                            value: "1"
                           - name: OPENFGA_DATASTORE_MAX_IDLE_CONNS
-                            value: "2"
+                            value: "4"
