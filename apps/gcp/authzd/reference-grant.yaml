@@ -14,6 +14,11 @@ spec:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: tibuild
+    # The GitHub token broker's policy checks capability:github.token#invoke
+    # with the same authzd backend; its callers are ServiceAccount tokens.
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: github-token-broker
   to:
     - group: ""
       kind: Service
