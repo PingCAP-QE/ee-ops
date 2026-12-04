@@ -306,9 +306,12 @@ spec:
         spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: amd64
           containers:
             - name: sync-aws-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-1-g50642d9
+              # Release run 47118071692 publishes linux/amd64 only.
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-45-gfd046d1a
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               # Ordinary CUR accounts use the separate warehouse route.
