@@ -3,6 +3,18 @@ apiVersion: triggers.tekton.dev/v1beta1
 kind: EventListener
 metadata:
   name: notify
+  annotations:
+    # The producer is not in this repository (the CloudEvents are not sent by
+    # tibuild-v2, which does sign its `el-tibuild` events), so neither group can
+    # be authenticated here. Declared so the guard keeps the surface from growing.
+    tekton.pingcap.net/unauthenticated-groups: "notify,request-build"
+    tekton.pingcap.net/unauthenticated-reason: >-
+      The TiBuild notification service is not defined in this repository and does
+      not sign its CloudEvents, so both groups filter on ce-type/body only. A
+      forged event starts the tidbx image-delivery notification TaskRun, or a
+      future request-build trigger, with ee-cd credentials. Closing it needs the
+      producer to sign the body (the same HMAC pattern el-tibuild uses); see
+      docs/tekton-eventlistener-auth.md.
 spec:
   serviceAccountName: tekton-trigger-eventlistener
   triggerGroups:
