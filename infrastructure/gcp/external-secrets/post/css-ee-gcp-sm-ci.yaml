@@ -1,0 +1,53 @@
+# Secret Manager store for the CI trust domain.
+#
+# `ee-gcp-sm` is authenticated with one project-wide credential, so every
+# namespace in its allowlist can read every secret in the GCP project. That is
+# wrong for `prow-test-pods`: it runs pull-request code, and the only reason it
+# is in the allowlist is the eight CI job secrets it pulls
+# (`apps/gcp/prow/post/job-ns/secrets/`).
+#
+# This store exists so that boundary can be a credential instead of a comment:
+#   - `ee-gcp-sm` keeps the production/CORE/APP/JENKINS namespaces;
+#   - `ee-gcp-sm-ci` is backed by `eso-ci`, which PingCAP-QE/ee-infra grants
+#     `roles/secretmanager.secretAccessor` on exactly those eight secrets
+#     (`modules/iam/eso.tf`), through GKE Workload Identity.
+#
+# A namespace that is not listed in `conditions` cannot use this store at all,
+# and a namespace that is listed can only reach what `eso-ci` can read.
+#
+# DEPENDENCY: the `eso-ci` service account, its per-secret bindings and the
+# Workload Identity binding must exist before this store is synced. Merge
+# PingCAP-QE/ee-infra first. Verify with:
+#   kubectl get clustersecretstore ee-gcp-sm-ci   # STATUS: Valid
+#   kubectl -n prow-test-pods get externalsecret  # STATUS: SecretSynced
+# Rollback: point the eight ExternalSecrets back at `ee-gcp-sm` and re-add
+# `prow-test-pods` to its `conditions`.
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: ee-gcp-sm-ci
+spec:
+  conditions:
+    - namespaceSelector:
+        matchExpressions:
+          - key: kubernetes.io/metadata.name
+            operator: In
+            values:
+              # The Prow PR-job namespace (`TEST_PODS_NAMESPACE` in the app
+              # kustomization). Add a namespace here only after granting
+              # `eso-ci` every secret it pulls in ee-infra, otherwise its
+              # ExternalSecrets land in `SyncFailed`.
+              - "prow-test-pods"
+  provider:
+    gcpsm:
+      auth:
+        workloadIdentity:
+          clusterProjectID: pingcap-testing-account
+          clusterLocation: us-central1-c
+          clusterName: prow
+          serviceAccountRef:
+            # Annotated with the GCP account in ksa-eso-ci.yaml; granted
+            # `roles/iam.workloadIdentityUser` in ee-infra.
+            name: eso-ci
+            namespace: infra
+      projectID: pingcap-testing-account

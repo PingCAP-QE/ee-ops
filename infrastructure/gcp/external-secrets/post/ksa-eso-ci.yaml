@@ -1,0 +1,23 @@
+# Kubernetes ServiceAccount the External Secrets Operator impersonates when it
+# talks to GCP Secret Manager for the CI trust domain.
+#
+# Nothing runs as this identity: it exists so that
+# `ClusterSecretStore/ee-gcp-sm-ci` can obtain a Workload Identity token for it
+# (`spec.provider.gcpsm.auth.workloadIdentity.serviceAccountRef` below). The
+# annotation names the GCP service account, and
+# `roles/iam.workloadIdentityUser` for
+# `serviceAccount:pingcap-testing-account.svc.id.goog[infra/eso-ci]` is granted
+# in PingCAP-QE/ee-infra (`modules/iam/eso.tf`).
+#
+# Keep the name and namespace in sync with that binding: a rename here without
+# the matching IAM change leaves the store NotReady and every ExternalSecret that
+# uses it without a secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-ci
+  namespace: infra
+  annotations:
+    iam.gke.io/gcp-service-account: eso-ci@pingcap-testing-account.iam.gserviceaccount.com
+# No pod mounts this account; ESO requests a token through the TokenRequest API.
+automountServiceAccountToken: false
