@@ -1,0 +1,101 @@
+---
+# ee-cd is the GCP Tekton instance: the EventListeners that turn webhooks into
+# release/delivery builds, the TaskRun Pods those builds create, and the
+# credential Secrets they mount (`github-bot-token`, `github-ssh-secret`,
+# `image-release-cred`, `ga-offline-package-s3`, ...). It shipped without any
+# NetworkPolicy at all, which the tenant-isolation finding calls out by name.
+#
+# DECLARATIVE ONLY TODAY. This cluster runs GKE with
+# `addonsConfig.networkPolicyConfig.disabled: true` and no calico/anetd
+# DaemonSet (docs/github-token-broker-https.md:384-407), so nothing below
+# filters traffic yet. The reason to commit it now is that switching
+# enforcement on later must not find this namespace in implicit allow-all.
+#
+# Scope: Ingress only. Egress is deliberately left uncontrolled: build Pods
+# pull from arbitrary hosts (GitHub, GAR, gs://, git-cdn, module proxies), and
+# a default-deny egress written without measuring those would break every job.
+# Egress isolation needs its own inventory first.
+#
+# Verify before enforcement is switched on, from a namespace this file does not
+# list and from each one it does:
+#   kubectl -n prow-test-pods run probe --rm -it --restart=Never \
+#     --image=curlimages/curl -- \
+#     curl -m 3 -s -o /dev/null -w '%{http_code}\n' \
+#     http://el-tibuild.ee-cd.svc:8080
+# Expected after enforcement: unlisted namespace times out; `prow` reaches
+# `el-github`; `tibuild` reaches `el-tibuild`. A 202 means the listener
+# accepted the request (unsigned or unmatched events are still acknowledged),
+# so probe `el-tibuild` with a signed payload to prove the trigger path too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ee-cd-default-deny-ingress
+  namespace: ee-cd
+spec:
+  # Every Pod in the namespace, including the generated TaskRun Pods. They need
+  # no inbound path: Tekton drives them through the Kubernetes API, and the
+  # controller streams logs and sidecar status from the apiserver, not by
+  # connecting to the Pod.
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress: []
+---
+# The EventListeners are the one legitimate inbound surface. Tekton Triggers
+# stamps the generated Deployment and Service with `eventlistener: <name>`
+# (`GenerateLabels` in tektoncd/triggers
+# pkg/reconciler/eventlistener/resources/meta.go), so this selector survives
+# the generated-name churn and does not need to track `el-<name>-<hash>`.
+#
+# Producers wired in this repository:
+# - `prow`: the `prow-tekton` external plugin posts GitHub webhooks to
+#   http://el-github.ee-cd.svc:8080 (docs/TEKTON_MIGRATION.md:39-40).
+# - `tibuild`: tibuild-v2 posts signed CloudEvents to
+#   http://el-tibuild.ee-cd.svc:8080
+#   (apps/gcp/tibuild/v2/external-secret-config.yaml:20).
+# - `infra`: a Gateway route in front of a listener, if one is ever added,
+#   arrives from the Envoy data plane rather than from the client.
+#
+# Not covered here, verify before enforcement:
+# - `el-harbor`'s producer (Harbor) is not defined in this repository. If it
+#   posts through a Gateway it arrives from `infra`; if it posts from a
+#   host-network address, no namespaceSelector can admit it.
+# - `el-notify`'s producer is not referenced anywhere in this repository.
+# Being wrong here drops a trigger silently (the listener is unreachable, the
+# sender logs a timeout), which is why the probes above are part of the
+# enablement checklist rather than optional.
+#
+# Metrics port 9000 is not admitted: nothing in this repository scrapes the
+# EventListener metrics endpoint (no ServiceMonitor, no monitoring namespace).
+# Add it here, not by widening 8080, when that changes.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ee-cd-eventlistener-ingress
+  namespace: ee-cd
+spec:
+  podSelector:
+    matchExpressions:
+      - key: eventlistener
+        operator: In
+        values:
+          - github
+          - harbor
+          - notify
+          - tibuild
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: prow
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tibuild
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+      ports:
+        - protocol: TCP
+          port: 8080
