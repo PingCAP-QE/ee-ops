@@ -64,7 +64,7 @@ Both CronJobs use `cost-insight sync-warehouse-billing-summary` from the applica
 image. Query adaptation, validation, scoped replacement, attribution and native
 publication live in `ee-apps/cost-insight`, not an ops ConfigMap.
 
-The following is the initial migration baseline; the Dec 4 ordinary-AWS image update is recorded below.
+The following is the initial migration baseline; subsequent ordinary-AWS image updates are recorded below.
 
 - Application: [ee-apps #804](https://github.com/PingCAP-QE/ee-apps/pull/804),
   merged on 2026-10-31 as `e71fd9245fd3084d198cbfb1b3ea91053da67847`.
@@ -97,6 +97,30 @@ canonical aggregation and exact billing-partition/day replacement. Empty days an
 summary → attribution → active native publication before continuing. Recent dates
 remain provisional; revisions older than five days require a separate repair.
 See the application README for the complete command contract and its tests.
+
+## Ordinary AWS audit-read retry release — 2026-12-06
+
+Only `cost-insight-sync-aws-warehouse-summary` advances to
+[ee-apps #1042](https://github.com/PingCAP-QE/ee-apps/pull/1042), merged as
+`08d7b54baa164f61c59a72eec48b3bc9a8f547e1`.
+
+- Successful release: [run 47592020996](https://github.com/PingCAP-QE/ee-apps/actions/runs/47592020996).
+- Verified tag: `v2026.12.6-1-g08d7b54b`.
+- Verified digest: `sha256:dccbe5dfd36e64fde27e2bea276899f12f90f0cb51cf2f20f48ec93f55872000`.
+- The image is `linux/amd64`; retain the existing architecture/compute-class selectors.
+- Post-summary and post-native-publication SELECT audits use the existing bounded
+  transport retry (at most three attempts), never replaying the preceding write.
+  Timeouts and failed data checks still fail normally. Failure logs add only
+  account/day, checkpoint phase and file/function/line caller metadata.
+
+Keep the enabled 15:10 Asia/Shanghai schedule, four explicit accounts, ordinary
+AWS 4 GiB/query budget, ownership/checkpoint guards and all other settings unchanged.
+Azure, F04, split AWS and the standalone native refresher retain their own images.
+This image upgrade is not authorization to clear checkpoints, replay a whole
+worker or manually backfill. After an authorized merge and Flux reconciliation,
+verify the live digest; the next formal run still needs publication/conservation
+and freshness acceptance. The image alone is not proof of data recovery or a fix
+for the underlying socket EOF.
 
 ## Ordinary AWS 4 GiB release — 2026-12-04
 
