@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: cost-insight
   annotations:
     repair.pingcap.com/source: warehouse-f80fbbe8e8.raw_aws_billing.cur_line_items
-    repair.pingcap.com/source-commit: 70d6a02d3c5e3998c72e8fd3f97a9affc83d33f1
+    repair.pingcap.com/source-commit: 08d7b54baa164f61c59a72eec48b3bc9a8f547e1
     repair.pingcap.com/scope: four-ordinary-aws-accounts-only
 spec:
   # Warehouse snapshots arrive after the legacy noon pipeline. Keep this
@@ -42,8 +42,8 @@ spec:
           terminationGracePeriodSeconds: 60
           containers:
             - name: sync-aws-warehouse-summary
-              # Release run 47307223703: ordinary AWS 4 GiB/query (linux/amd64).
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-51-g70d6a02d@sha256:92b6765f32e0b95778f175bdff97be21de78323c24504a68775d8bfe37eb0d4b
+              # Release run 47592020996: bounded audit-read replay (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-1-g08d7b54b@sha256:dccbe5dfd36e64fde27e2bea276899f12f90f0cb51cf2f20f48ec93f55872000
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args:
