@@ -5,3 +5,11 @@ resources:
   - redis-secret.yaml
   - redis-release.yaml
   - external-secrets.yaml
+configMapGenerator:
+  - name: zot-config-template
+    files:
+      - config.json=config.json.tmpl
+generatorOptions:
+  # ESO's templateFrom reference is deliberately stable. Values here are only
+  # template source; real credentials are resolved exclusively inside ESO.
+  disableNameSuffixHash: true
