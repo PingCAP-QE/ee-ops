@@ -1,6 +1,6 @@
 # The download proxy is served through Envoy Gateway (eg-internal) so the
 # route-level OIDC SecurityPolicy can protect every /dl path. The GKE gateway
-# forwards prow.tidb.net to eg-internal (see
+# forwards both Prow hostnames to eg-internal (see
 # infrastructure/gcp/gateways/config/route-gke-to-envoy.yaml).
 #
 # Large artifacts are streamed for minutes, so the route disables the Envoy
@@ -16,6 +16,7 @@ spec:
       namespace: infra
   hostnames:
     - prow.tidb.net
+    - prow.pingcap.net
   rules:
     - matches:
         - path:

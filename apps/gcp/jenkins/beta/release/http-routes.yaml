@@ -1,3 +1,6 @@
+# Both hostnames serve the same Jenkins instance. Keep the Google OAuth client
+# registered for each callback URI under /jenkins/securityRealm/finishLogin.
+#
 # HealthCheckPolicy to align GKE load balancer health probes with Jenkins' actual health endpoint
 apiVersion: networking.gke.io/v1
 kind: HealthCheckPolicy
@@ -29,6 +32,7 @@ spec:
       namespace: infra
   hostnames:
     - "${INGRESS_HOST}"
+    - prow.pingcap.net
   rules:
     - backendRefs:
         - name: jenkins

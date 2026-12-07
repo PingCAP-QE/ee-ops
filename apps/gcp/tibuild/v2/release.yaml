@@ -117,6 +117,7 @@ spec:
           namespace: infra
       hostnames:
         - prow.tidb.net
+        - prow.pingcap.net
       rules:
         # Reads only. Every mutating method under /tibuild is served by the
         # machine-only route in privileged-access.yaml; keeping the two method

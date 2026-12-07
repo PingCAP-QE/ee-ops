@@ -12,6 +12,7 @@ spec:
       namespace: infra
   hostnames:
     - prow.tidb.net
+    - prow.pingcap.net
   rules:
     - matches:
         - method: GET

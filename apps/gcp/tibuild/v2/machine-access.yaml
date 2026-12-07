@@ -15,6 +15,7 @@ spec:
       namespace: infra
   hostnames:
     - prow.tidb.net
+    - prow.pingcap.net
   rules:
     # The browser route matches GET too. Matching both the method and Bearer
     # header gives machine reads priority without changing browser OIDC access.
@@ -78,6 +79,7 @@ spec:
           uri: https://www.googleapis.com/oauth2/v3/certs
         audiences:
           - prow.tidb.net
+          - prow.pingcap.net
         # Publish the verified claims as request headers so the service can
         # authorize the caller without parsing tokens itself. Envoy writes these
         # from the claims it validated, and because `optional: false` rejects a
