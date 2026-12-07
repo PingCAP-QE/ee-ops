@@ -136,6 +136,33 @@ check_machine_policy() {
 
 check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine prow.tidb.net
 
+# The machine (write) path must keep the external authorization check attached
+# and fail closed. authzd is the unified authorization service (apps/gcp/authzd,
+# decisions in OpenFGA); detaching extAuth, or flipping failOpen, silently
+# reduces the write path to the JWT service-account allowlist above.
+check_machine_ext_authz() {
+  local file=$1
+  if ! yq eval -e '
+    select(.kind == "SecurityPolicy") |
+    .metadata.name == "tibuild-v2-machine-jwt" and
+    .spec.extAuth.failOpen == false and
+    .spec.extAuth.statusOnError == 503 and
+    (.spec.extAuth.grpc.backendRefs | length == 1) and
+    .spec.extAuth.grpc.backendRefs[0].name == "authzd" and
+    .spec.extAuth.grpc.backendRefs[0].namespace == "ee-authz" and
+    (.spec.extAuth.grpc.backendRefs[0].port == 9002) and
+    (.spec.extAuth.contextExtensions | length == 2) and
+    .spec.extAuth.contextExtensions[0].name == "identity_mode" and
+    .spec.extAuth.contextExtensions[1].name == "route_id"
+  ' "$repo_root/$file" > /dev/null; then
+    echo "FAIL: $file must call authzd for every machine request and fail closed (failOpen: false, statusOnError: 503)" >&2
+    return 1
+  fi
+  echo "PASS: tibuild machine route authorizes through authzd and fails closed"
+}
+
+check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
+
 # Headerless browser fallbacks must remain available to cookie clients.
 for file in apps/gcp/tibuild/v2/release.yaml apps/gcp/ci-dashboard/release.yaml; do
   yq eval -e '
@@ -270,10 +297,11 @@ check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 # in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
 # every SecurityPolicy above — the authentication finding this closes.
 # The admitted namespaces are reviewed: infra is the Envoy data plane, tibuild
-# is the release itself, and chatops-lark proxies through the in-cluster Service
-# (creating devbuilds and hotfix tags). ee-portal was removed on 2026-12-02 with
-# its deployment; adding a namespace here needs a reason it cannot use the
-# Gateway.
+# is the release itself, chatops-lark proxies through the in-cluster Service
+# (creating devbuilds and hotfix tags), and ee-cd runs the Tekton delivery
+# tasks that present a service-account token and therefore cannot use the
+# Gateway. ee-portal was removed on 2026-12-02 with its deployment; adding a
+# namespace here needs a reason it cannot use the Gateway.
 check_tibuild_service_isolation() {
   local directory=apps/gcp/tibuild/v2
   local file=$directory/networkpolicy.yaml
@@ -294,7 +322,7 @@ check_tibuild_service_isolation() {
     (.spec.ingress | length == 1) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
-     == "infra,tibuild,chatops-lark") and
+     == "infra,tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
     .spec.ingress[0].ports[0].port == 80
   ' "$repo_root/$file" > /dev/null; then
