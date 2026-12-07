@@ -7,6 +7,7 @@ resources:
   - external-secret-policy.yaml
   - tls.yaml
   - httproute-gateway.yaml
+  - security-policy.yaml
   - backendtlspolicy.yaml
   - networkpolicy-gateway-https.yaml
   - networkpolicy-arc-https.yaml

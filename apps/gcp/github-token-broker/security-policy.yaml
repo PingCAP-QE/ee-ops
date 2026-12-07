@@ -1,0 +1,35 @@
+# The broker's callers present a ServiceAccount token. authzd verifies it with
+# the API server's TokenReview (`identity_mode: kubernetes`) and checks
+# capability:github.token#invoke. The broker keeps its own TokenReview,
+# repository narrowing and permission ceiling; this only adds the gateway-level
+# capability decision.
+#
+# The route is staged in observe: the registry rule is `observe`, so decisions are
+# recorded and nothing is refused until the caller principals are read. The
+# Authorization header is passed to authzd and kept for the broker's own review.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: github-token-broker-authz
+  namespace: github-token-broker
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: github-token-broker-gateway
+  extAuth:
+    failOpen: false
+    # Same bound as the TiBuild policy: a decision costs the store round trip,
+    # and a recoverable hiccup should not become a 503 before a retry.
+    timeout: 2s
+    statusOnError: 503
+    contextExtensions:
+      - name: identity_mode
+        value: kubernetes
+      - name: route_id
+        value: github-token-broker-gateway
+    grpc:
+      backendRefs:
+        - name: authzd
+          namespace: ee-authz
+          port: 9002

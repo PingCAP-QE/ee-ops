@@ -52,34 +52,3 @@ spec:
             kind: HTTPRoute
         namespaces:
           from: All
-    - name: wildcard-pingcap-cn-https
-      protocol: HTTPS
-      port: 443
-      hostname: "*.pingcap.cn"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: wildcard-pingcap-cn-cert
-      allowedRoutes:
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute
-        namespaces:
-          from: All
-    # Jenkins cbg (prod2): cicd.pingcap.cn — dedicated listener for Blue Ocean %2F.
-    # ClientTrafficPolicy jenkins-keep-escaped-slashes binds only to this section.
-    # Do NOT set KeepUnchanged on wildcard-pingcap-cn-https (would affect hub-cbg etc.).
-    - name: cicd-pingcap-cn-https
-      protocol: HTTPS
-      port: 443
-      hostname: cicd.pingcap.cn
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: wildcard-pingcap-cn-cert
-      allowedRoutes:
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute
-        namespaces:
-          from: All

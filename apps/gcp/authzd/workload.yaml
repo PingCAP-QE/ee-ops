@@ -19,13 +19,17 @@ spec:
         app: authzd
     spec:
       serviceAccountName: authzd
+      # The kubernetes credential mode verifies callers with the API server's
+      # TokenReview, so the pod needs its own token and the cluster CA. The
+      # ServiceAccount defaults to no automount; enable it for this pod only.
+      automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: authzd
-          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.11.29-26-g17bf3c6b@sha256:b54ebf07b4e6eb46b49d302a51d1458c5a225f194f693c62434591396b83878c
+          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.11.29-49-gda5c0403@sha256:de386c60949f3a1d535e08f3972441dace521dc39c2e9f99040840f66a0a391b
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

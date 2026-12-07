@@ -41,7 +41,22 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/chatops-lark
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/chatops-lark versioning=semver
-      tag: v2026.11.29-34-g6d346eb5
+      tag: v2026.11.29-40-gcf0dd64b
     server:
       secretName: chatops-lark
       configFileSecretKey: config.yaml
+    # A purpose-bound token for TiBuild, kept apart from the default mount the
+    # GitHub token broker reads. TiBuild accepts both audiences during the
+    # migration, so this can roll out before the apiserver audience is dropped.
+    volumes:
+      - name: tibuild-token
+        projected:
+          sources:
+            - serviceAccountToken:
+                audience: tibuild
+                expirationSeconds: 3600
+                path: token
+    volumeMounts:
+      - name: tibuild-token
+        mountPath: /var/run/secrets/tibuild
+        readOnly: true

@@ -6,6 +6,7 @@ resources:
   - external-secret.yaml
   - network.yaml
   - reference-grant.yaml
+  - rbac.yaml
 configMapGenerator:
   # The registry is configuration, not a secret, so it is reviewed and applied by
   # Flux like the rest of the manifest. The copy under registry/ is pinned to an

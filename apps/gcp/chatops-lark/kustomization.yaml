@@ -5,3 +5,4 @@ resources:
   - namespace.yaml
   - external-secret.yaml
   - release.yaml
+  - admission-policy.yaml

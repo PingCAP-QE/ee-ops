@@ -25,3 +25,9 @@ Chart.lock
 # Python bytecode from the scripts/*.py checks
 __pycache__/
 *.pyc
+
+# Logs captured from a live cluster must never be committed. A stray `zot.log`
+# carrying employee usernames and pod addresses reached `main` in #2814; it was
+# removed in the next change. Keep the pattern here so the next capture stops at
+# the working tree.
+*.log

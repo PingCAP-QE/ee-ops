@@ -1,3 +1,3 @@
 repo=PingCAP-QE/ee-apps
-ref=5c49d37b412296398871b241a4152a13156d8abe
+ref=1d2a95919d8487e21f912808c56360e8eea33063
 path=authzd/policies/registry-v1.json
