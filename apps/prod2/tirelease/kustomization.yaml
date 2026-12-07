@@ -7,7 +7,7 @@ images:
     newTag: &tirelease-tag 71c848ea-dirty-amd64
   - name: tirelease-webhook
     newName: *tirelease-image
-    newTag: *tirelease-tag
+    newTag: 6725e3c9-dirty-amd64
   - name: jobs
     newName: *tirelease-image
     newTag: *tirelease-tag
