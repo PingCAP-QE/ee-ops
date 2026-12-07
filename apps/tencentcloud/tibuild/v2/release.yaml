@@ -43,7 +43,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.11.29-24-ga258bf53
+      tag: v2026.12.6-3-g185c6b7e
     server:
       enabled: false
       debug: false
