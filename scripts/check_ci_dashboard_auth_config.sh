@@ -58,8 +58,8 @@ require(oidc.get("provider", {}).get("issuer") == "https://accounts.google.com",
 require(oidc.get("clientIDRef", {}).get("name") == "ci-dashboard-oidc"
         and oidc.get("clientSecret", {}).get("name") == "ci-dashboard-oidc",
         "gateway and app must use the existing OIDC client")
-require(oidc.get("redirectURL") == "https://prow.tidb.net/dashboard/oauth2/callback",
-        "retain the Dashboard OIDC callback")
+require(oidc.get("redirectURL") == "https://%REQ(:authority)%/dashboard/oauth2/callback",
+        "use the request authority for the Dashboard OIDC callback")
 require(oidc.get("forwardIDToken") == {"header": "X-CI-Dashboard-ID-Token"},
         "forward the Google ID token in the backend's exact header")
 require(oidc.get("disableTokenEncryption", False) is False,
