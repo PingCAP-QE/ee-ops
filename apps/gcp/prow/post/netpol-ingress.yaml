@@ -24,7 +24,7 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    # Envoy Gateway (`infra/eg-internal`) routes prow.tidb.net into deck, hook,
+    # Envoy Gateway (`infra/eg-internal`) routes both Prow hostnames into deck, hook,
     # the external plugins and tichi-web.
     - from:
         - namespaceSelector:

@@ -12,7 +12,7 @@ spec:
       name: dl-approval-grants
   # No Envoy CSRF filter. It compares the request Origin with the destination
   # origin derived from this plain-HTTP listener (port 80), while the browser
-  # posts from https://prow.tidb.net (443), so every form submit is rejected
+  # posts from either Prow hostname (443), so every form submit is rejected
   # with `Invalid origin` / `csrf_origin_mismatch`. `additionalOrigins` does not
   # help: the policy renders them as a host-only matcher, which never matches
   # the full origin string Envoy compares.
@@ -31,7 +31,7 @@ spec:
       idToken: ee-apps-id-token
     forwardIDToken:
       header: X-Approval-Id-Token
-    redirectURL: https://prow.tidb.net/dl/grants/oauth2/callback
+    redirectURL: "https://%REQ(:authority)%/dl/grants/oauth2/callback"
     logoutPath: /dl/grants/logout
     scopes:
       - openid

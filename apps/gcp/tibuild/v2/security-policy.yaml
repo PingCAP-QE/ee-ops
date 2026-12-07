@@ -1,4 +1,4 @@
-# Authentication for prow.tidb.net/tibuild:
+# Authentication for /tibuild on both Prow hostnames:
 # - Browser route: OIDC (Google) only. Browser users authenticate through a
 #   redirect-based login and carry the OIDC session cookies.
 # - Machine route: Bearer clients select the more-specific route in
@@ -14,9 +14,9 @@
 # Machine clients obtain an ID token, e.g.:
 #   gcloud auth print-identity-token \
 #     --impersonate-service-account=tibuild-v2-api-client@<project>.iam.gserviceaccount.com \
-#     --audiences=prow.tidb.net
+#     --audiences=prow.pingcap.net (or prow.tidb.net during the migration)
 # or via Workload Identity Federation in CI (google-github-actions/auth,
-# token_format: id_token, target_audience: prow.tidb.net).
+# token_format: id_token, target_audience: prow.pingcap.net).
 # Browser writes require same-host Origin/Referer; verified JWT clients do not.
 # See docs/gcp-route-csrf.md for the request contract and rollout checks.
 #
@@ -46,7 +46,7 @@ spec:
     cookieNames:
       accessToken: ee-apps-access-token
       idToken: ee-apps-id-token
-    redirectURL: https://prow.tidb.net/tibuild/oauth2/callback
+    redirectURL: "https://%REQ(:authority)%/tibuild/oauth2/callback"
     scopes:
       - openid
       - email
