@@ -33,25 +33,57 @@ controller:
     # (linux/amd64 61d70798..., linux/arm64 63d481b5...). Pinning the digest keeps
     # the runtime reproducible if the tag is ever repushed.
     tag: "2.580.3-jdk25@sha256:4d85f6cf5a8939647921564952d12a5a761f32a3bc520c2f4e5c3cafa7ea660f"
+
+  # The controller holds the retained build history in memory, so the JVM live
+  # set grows with it (42k builds over 371 jobs at the time of writing, ~10GiB).
+  # With a 16Gi limit and MaxRAMPercentage=70 the heap was pinned at
+  # 11462M of 11472M and G1 fell into back-to-back Full GCs ("Evacuation
+  # Failure: Allocation", 4-6s each); the container then hit the cgroup limit and
+  # was OOMKilled at 2026-12-07T08:29Z.
+  # 22Gi is what this controller can safely take on a BF1.2XLARGE32 node
+  # (27.4Gi allocatable, ~2.4Gi used by the daemonsets on it). Memory requests
+  # stay at 16Gi so node scheduling is unchanged; the pod stays Burstable
+  # because the cpu request (4) is already below the limit (8).
+  # Reducing the retained builds is the real fix; this headroom is the stop-gap.
   resources:
     requests:
       cpu: "4"
       memory: 16Gi
     limits:
       cpu: "8"
-      memory: 16Gi
+      memory: 22Gi
 
   # https://docs.cloudbees.com/docs/admin-resources/latest/jvm-troubleshooting/
   # Set min/max heap here if needed with:
+  #
+  # 65% of the 22Gi limit gives a 14.3GiB heap and leaves ~7.7GiB for everything
+  # outside it (metaspace, thread stacks, Netty direct buffers). The 70% it used
+  # to be left only ~4.8GiB, which is what let the container RSS reach the
+  # cgroup limit while the heap was still below its own ceiling.
   javaOpts: >-
     -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0
-    -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC -XX:+AlwaysPreTouch
+    -XX:MaxRAMPercentage=65.0 -XX:+UseG1GC -XX:+AlwaysPreTouch
     -XX:+UseStringDeduplication -XX:+ParallelRefProcEnabled
     -XX:+DisableExplicitGC -XX:+UnlockExperimentalVMOptions
     -XX:+UnlockDiagnosticVMOptions -XX:+HeapDumpOnOutOfMemoryError
     -Xlog:gc*=info,gc+heap=debug,gc+ref*=debug,gc+ergo*=trace,gc+age*=trace:file=/var/jenkins_home/logs/gc.log:utctime,pid,level,tags:filecount=2,filesize=100M
     -Dio.jenkins.plugins.artifact_manager_jclouds.s3.S3BlobStoreConfig.deleteArtifacts=true
     -Dio.jenkins.plugins.artifact_manager_jclouds.s3.S3BlobStoreConfig.deleteStashes=true
+
+  # The stock probes (5 x 10s liveness, 5s timeout) restart the controller in the
+  # middle of a GC storm. A single Full GC under memory pressure takes 4-6s and
+  # the probe shares the same Jetty thread pool that the storm exhausts
+  # ("Low Resources: Server low on threads: 200, idleThreads:0"), so a stall of
+  # ~50s is enough to kill a controller that would have recovered.
+  # Give liveness a 3 minute / 10s-timeout budget and startup 5 minutes (a bigger
+  # heap makes the first boot slower). Readiness is left at the chart default so
+  # a stalled controller still leaves the endpoints within 30s.
+  probes:
+    startupProbe:
+      failureThreshold: 30
+    livenessProbe:
+      timeoutSeconds: 10
+      failureThreshold: 18
 
   # Optionally specify additional init-containers
   customInitContainers:
