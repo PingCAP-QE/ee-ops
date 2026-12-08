@@ -22,9 +22,13 @@ filled from the existing `personalUsers` Secret input.
 
 The deployment uses pinned, existing BusyBox `1.37.0-musl` and yq `4.54.3`
 images to stage static tools in an emptyDir. These two init containers cannot
-read input Secrets or registry data. One restartable init sidecar uses **the same
-zot image digest as the main container**, plus the staged tools. There is no
-runtime package installation or new image release pipeline.
+read input Secrets or registry data. A third, one-shot `config-init` container
+runs `merge-config.sh --once`; only after it succeeds do zot and the ordinary
+`config-merge` sidecar start. The sidecar is declared through the chart's
+`extraContainers` and runs the same script with `--watch`. Both merger containers
+use **the same zot image digest as the main container**, plus the staged tools.
+There is no native-sidecar feature dependency, runtime package installation or
+new image release pipeline.
 
 From the repository root, with Python 3.8+, yq **4.54.3** and Kustomize:
 
@@ -76,19 +80,22 @@ mounted. Existing SecretStore/RBAC administration is outside this change.
 
 ## Startup, updates and failure behavior
 
-Kubernetes native sidecars require Kubernetes 1.29+ with the feature enabled
-(stable in 1.33; the target TKE cluster is 1.34). The main zot container cannot
-start until the merger's startup probe finds its first verified config.
-Missing or invalid initial inputs leave it gated. A failed later update never
-replaces the last valid file; rejected candidates and snapshots are removed.
-The watcher retries every five seconds, with a 30-second verifier timeout.
-Generic success/rejection messages contain no config values.
+The three ordinary init containers run in order: stage BusyBox, stage yq, then
+merge and verify the initial configuration. `config-init --once` must exit
+successfully before Kubernetes starts either zot or `config-merge --watch`.
+Missing or invalid initial inputs cause init retries and leave both regular
+containers gated. No readiness probe is used to enforce startup ordering.
+A failed later update never replaces the last valid file; rejected candidates
+and snapshots are removed. The watcher retries every five seconds, with a
+30-second verifier timeout. Generic success/rejection messages contain no config
+values.
 
 ESO normally refreshes hourly; Kubelet projection adds its own propagation
 delay. A ConfigMap or raw Secret update does not itself prove server application.
 Script and deployment changes should receive an authorized Pod rollout.
-The startup probe tests an existing valid output, so restarting only the sidecar
-does not discard the last valid file or gate an already-running server.
+The sidecar's readiness probe checks that a valid output exists; it does not
+assert that the latest input revision was accepted. Restarting only the sidecar
+retains the last valid file and does not rerun `config-init` or restart zot.
 
 zot reloads only a subset of configuration. ACL and Sync changes must be verified
 against the running instance, not just the generated file. Storage, COS/Redis
@@ -104,7 +111,8 @@ Before initial rollout:
 2. Keep the previous `Secret/zot-config` and its ExternalSecret intact.
 3. Arrange a maintenance window: this is one replica with an RWO PVC, so the
    deployment change may briefly interrupt service.
-4. After the approved PR merge, check native-sidecar startup, Pod Ready and
+4. After the approved PR merge, check `config-init` completed, both regular
+   containers are running, Pod Ready and
    sanitized merger/server logs. Do not dump runtime config or Secret data.
 5. Check `/v2/` authentication, allowed and denied image operations, OIDC/API-key
    login, representative mirror pulls and COS/Redis connectivity.

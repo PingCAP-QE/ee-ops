@@ -200,13 +200,25 @@ class YamlMergeTests(unittest.TestCase):
         values = release["spec"]["values"]
         digest = values["image"]["tag"].split("@")[1]
         init = values["initContainers"]
-        sidecar = init[-1]
-        self.assertEqual(sidecar["restartPolicy"], "Always")
-        self.assertEqual(sidecar["image"].split("@")[1], digest)
+        self.assertEqual([c["name"] for c in init],
+                         ["config-busybox", "config-yq", "config-init"])
+        bootstrap = init[-1]
+        self.assertEqual([c["name"] for c in values["extraContainers"]], ["config-merge"])
+        sidecar = values["extraContainers"][0]
+        self.assertEqual(bootstrap["command"],
+                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--once"])
+        self.assertEqual(sidecar["command"],
+                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--watch"])
+        for container in (bootstrap, sidecar):
+            self.assertNotIn("restartPolicy", container)
+            self.assertNotIn("startupProbe", container)
+            self.assertEqual(container["image"].split("@")[1], digest)
+        for field in ("env", "volumeMounts", "securityContext", "resources"):
+            self.assertEqual(bootstrap[field], sidecar[field])
         self.assertEqual(values["extraArgs"], ["serve", "/run/zot/config.yaml"])
-        self.assertEqual(sidecar["startupProbe"]["exec"]["command"],
-                         ["/tools/test", "-s", "/run/zot/config.yaml"])
-        self.assertTrue(all("@sha256:" in c["image"] for c in init))
+        self.assertEqual(sidecar["readinessProbe"]["exec"]["command"],
+                          ["/tools/test", "-s", "/run/zot/config.yaml"])
+        self.assertTrue(all("@sha256:" in c["image"] for c in init + values["extraContainers"]))
         for container in init[:-1]:
             self.assertEqual([v["name"] for v in container["volumeMounts"]], ["config-tools"])
         mounts = values["extraVolumeMounts"]
