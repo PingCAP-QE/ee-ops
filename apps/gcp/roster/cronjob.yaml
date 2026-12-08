@@ -39,6 +39,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: ROSTER_TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: ROSTER_LOG_LEVEL
                   value: "INFO"
               resources:
@@ -91,6 +93,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: ROSTER_TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: ROSTER_LOG_LEVEL
                   value: "INFO"
                 - name: ROSTER_LARK_NOTIFY_OPEN_ID

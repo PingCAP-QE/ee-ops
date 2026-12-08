@@ -41,6 +41,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -161,6 +163,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -251,6 +255,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -322,6 +328,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -393,6 +401,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -484,6 +494,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: GOOGLE_CLOUD_PROJECT
@@ -584,6 +596,8 @@ spec:
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"
+                - name: TIDB_SSL_CA
+                  value: /etc/ssl/certs/ca-certificates.crt
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: COST_INSIGHT_TENCENT_ACCOUNT_ID
