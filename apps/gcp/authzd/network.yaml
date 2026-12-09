@@ -33,8 +33,8 @@ spec:
       ports:
         - port: 9002
           protocol: TCP
-    # TiBuild queries the same authzd capability for canCreate and for browser
-    # create requests that could also reach its ClusterIP directly.
+    # TiBuild checks authzd when handling a browser create request, including
+    # requests that reach its ClusterIP directly.
     - from:
         - namespaceSelector:
             matchLabels:
