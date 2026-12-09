@@ -3,6 +3,18 @@ apiVersion: triggers.tekton.dev/v1beta1
 kind: EventListener
 metadata:
   name: harbor
+  annotations:
+    # Harbor cannot sign the body, so this group is the one unauthenticated way
+    # into ee-cd that this repository cannot close on its own. The guard
+    # `scripts/check_ee_cd_eventlistener_auth.sh` fails if another one appears.
+    tekton.pingcap.net/unauthenticated-groups: "harbor-image-pushed"
+    tekton.pingcap.net/unauthenticated-reason: >-
+      Harbor sends this webhook and has no way to sign it, so the trigger relies
+      on the CEL allowlist over resource_url/repo_full_name/tag. A forged
+      PUSH_ARTIFACT for one of the allow-listed ctl components therefore starts
+      that package build with ee-cd credentials. Closing it needs a producer
+      change (Harbor behind the Gateway with authentication, or an HMAC-capable
+      sender); see docs/tekton-eventlistener-auth.md.
 spec:
   serviceAccountName: tekton-trigger-eventlistener
   triggerGroups:

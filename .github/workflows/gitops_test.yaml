@@ -75,6 +75,15 @@ jobs:
       - name: Self-test Jenkins route guard
         if: matrix.path == 'apps'
         run: bash scripts/check_jenkins_route_security_headers_test.sh
+      - name: Verify every ee-cd EventListener verifies its sender
+        if: matrix.path == 'apps'
+        # Report-and-block: the two groups that cannot be authenticated today are
+        # declared in their own manifests with a reason, and this fails when a new
+        # unauthenticated one appears or a declaration goes stale.
+        run: bash scripts/check_ee_cd_eventlistener_auth.sh
+      - name: Self-test ee-cd EventListener guard
+        if: matrix.path == 'apps'
+        run: bash scripts/check_ee_cd_eventlistener_auth_test.sh
       - name: Self-test authorization shadow probe
         if: matrix.path == 'apps'
         run: bash scripts/check_authz_shadow_probe_test.sh
