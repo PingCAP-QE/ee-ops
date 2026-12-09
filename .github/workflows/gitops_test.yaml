@@ -63,9 +63,22 @@ jobs:
       - name: Self-test authorization inventory scripts
         if: matrix.path == 'apps'
         run: bash scripts/check_authz_inventory_test.sh
+      - name: Setup pinned Flux for offline Dashboard policy checks
+        if: matrix.path == 'apps'
+        run: |
+          mkdir -p "$RUNNER_TEMP/dashboard-flux"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/fluxcd/flux2/releases/download/v2.8.1/flux_2.8.1_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/dashboard-flux.tar.gz"
+          echo "15d96c2246e129903c7bdaeb9a5cd3074c774763523601526e1c31f7b1513f08  $RUNNER_TEMP/dashboard-flux.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/dashboard-flux.tar.gz" -C "$RUNNER_TEMP/dashboard-flux" flux
+          "$RUNNER_TEMP/dashboard-flux/flux" --version
+          echo "$RUNNER_TEMP/dashboard-flux" >> "$GITHUB_PATH"
       - name: Verify Dashboard backend identity configuration
         if: matrix.path == 'apps'
-        run: bash scripts/check_ci_dashboard_auth_config.sh
+        run: |
+          bash scripts/check_ci_dashboard_auth_config.sh
+          python3 -m unittest discover -s scripts/tests -p test_ci_dashboard_auth_config.py -v
       - name: Verify RBAC for Group system:authenticated
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_rbac_system_authenticated.sh

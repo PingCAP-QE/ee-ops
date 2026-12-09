@@ -81,6 +81,13 @@ spec:
             key: client-id
       - name: CI_DASHBOARD_OIDC_HOSTED_DOMAINS
         value: pingcap.com
+      # PREPARE ONLY: supporting backend release + actual synced hash config required.
+      # Do not merge/apply until docs/credential-rotation/dashboard-api-key.md gates pass.
+      - name: CI_DASHBOARD_API_CLIENTS_JSON
+        valueFrom:
+          secretKeyRef:
+            name: ci-dashboard-api-clients
+            key: clients.json
       - name: CI_DASHBOARD_ENABLE_RUNTIME_INSIGHTS
         value: "true"
       - name: CI_DASHBOARD_ENABLE_COST_DASHBOARD

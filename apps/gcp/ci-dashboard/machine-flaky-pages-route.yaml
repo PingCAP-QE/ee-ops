@@ -1,0 +1,145 @@
+# PREPARE ONLY: do not merge/apply before the backend/config activation gates in
+# docs/credential-rotation/dashboard-api-key.md. Existing image is NOT upgraded here.
+# HTTPRoute permits at most 16 rules: keep these 9 page GETs separate from the 8 direct APIs.
+# Backend independently verifies API keys; no prefixes, browser policy or automatic retry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ci-dashboard-machine-flaky-pages
+  namespace: apps
+  annotations:
+    authz.pingcap.net/exempt: "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access"
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames:
+    - prow.tidb.net
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/distinct_flaky_case_counts
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/distinct_flaky_case_counts
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/issue_sections
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/issue_sections
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/issue_case_rates
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/issue_case_rates
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/chart_sections
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/chart_sections
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/top_jobs
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/top_jobs
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/failure_category_share
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/failure_category_share
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/failure_category_trend
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/failure_category_trend
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/pages/flaky/period_comparison
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/period_comparison
+      backendRefs:
+        - name: ci-dashboard
+          port: 80

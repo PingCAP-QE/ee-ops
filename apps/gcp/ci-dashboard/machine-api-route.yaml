@@ -1,0 +1,132 @@
+# PREPARE ONLY: do not merge/apply before the backend/config activation gates in
+# docs/credential-rotation/dashboard-api-key.md. Existing image is NOT upgraded here.
+# HTTPRoute permits at most 16 rules: keep these 8 direct GETs separate from the 9 page APIs.
+# Backend API-key verification is the complete authentication/authorization boundary.
+# No prefixes, browser session policy or automatic retry.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ci-dashboard-machine-api
+  namespace: apps
+  annotations:
+    authz.pingcap.net/exempt: "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access"
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames:
+    - prow.tidb.net
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/trend
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/trend
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/composition
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/composition
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/distinct-case-counts
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/distinct-case-counts
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/case-flow-v2
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/case-flow-v2
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/issue-weekly-rates
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/issue-weekly-rates
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/top-cases
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/top-cases
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/top-jobs
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/top-jobs
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard-api/v1/flaky/period-comparison
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/flaky/period-comparison
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
