@@ -1,0 +1,37 @@
+extensions:
+  sync:
+    enable: true
+    downloadDir: /tmp/zot
+    credentialsFile: /secret/sync_auth.json
+    registries:
+      - urls: [https://us-docker.pkg.dev]
+        preserveDigest: true
+        content:
+          - prefix: /pingcap-testing-account/dev/**
+            destination: /mirrors/dev
+            stripPrefix: true
+          - prefix: /pingcap-testing-account/tidbx/**
+            destination: /mirrors/tidbx
+            stripPrefix: true
+          - prefix: /pingcap-testing-account/hub/**
+            destination: /mirrors/hub
+            stripPrefix: true
+          - prefix: /pingcap-testing-account/internal/**
+            destination: /mirrors/internal
+            stripPrefix: true
+        onDemand: true
+        tlsVerify: true
+      - urls: [https://ghcr.io]
+        preserveDigest: true
+        content:
+          - prefix: "**"
+            destination: /mirrors/ghcr
+        onDemand: true
+        tlsVerify: true
+      - urls: [https://registry.gitlab.com]
+        preserveDigest: true
+        content:
+          - prefix: "**"
+            destination: /mirrors/registry.gitlab.com
+        onDemand: true
+        tlsVerify: true
