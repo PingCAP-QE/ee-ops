@@ -199,7 +199,14 @@ an observed production failure.
    exact source commit. `scripts/check_authz_registry_pin.sh` must pass before
    merging the GitOps change. The resulting registry has 45 rules: 22 per
    TiBuild hostname and the unchanged GitHub token broker rule.
-2. Let Flux reconcile the GCP authzd change. Its generated ConfigMap name
+2. Deploy an authzd image that supports JWT audience lists together with
+   `apps/gcp/authzd/credential-modes.json`. Its machine mode must accept both
+   `prow.tidb.net` and `prow.pingcap.net`; the browser audience remains separate.
+   The Gateway and TiBuild service already accept both, but authzd validates
+   the token independently. A hostname rule alone cannot make a new-audience
+   token pass. Credential modes are public trust configuration in a generated
+   ConfigMap; the OpenFGA API credential remains in `authzd-config`.
+   Let Flux reconcile the GCP authzd change. Its generated ConfigMap name
    includes a content hash, so the changed volume reference rolls the
    deployment. authzd parses the registry at process startup; a ConfigMap
    comparison alone does not prove both processes loaded it. Require the
@@ -219,12 +226,19 @@ an observed production failure.
    diff -u <(jq -S . apps/gcp/authzd/registry/registry-v1.json) \
      <(authz_kubectl get configmap "$registry_cm" -o json |
        jq -r '.data["registry-v1.json"]' | jq -S .)
-   authz_kubectl get pods -l app=authzd -o json | jq -e --arg cm "$registry_cm" '
+   credential_cm=$(authz_kubectl get deployment authzd -o json |
+     jq -r '.spec.template.spec.containers[] | .env[] | select(.name == "AUTHZD_CREDENTIAL_MODES") | .valueFrom.configMapKeyRef.name')
+   authz_kubectl get configmap "$credential_cm" -o json | jq -e '
+     .data["credential-modes.json"] | fromjson |
+     .machine.audiences == ["prow.tidb.net", "prow.pingcap.net"]'
+   authz_kubectl get pods -l app=authzd -o json | jq -e --arg cm "$registry_cm" --arg credentials "$credential_cm" '
      [.items[] | select(.metadata.deletionTimestamp == null)] |
      length == 2 and all(.[];
        .status.phase == "Running" and
        any(.status.conditions[]?; .type == "Ready" and .status == "True") and
-       any(.spec.volumes[]; .name == "registry" and .configMap.name == $cm))'
+       any(.spec.volumes[]; .name == "registry" and .configMap.name == $cm) and
+       any(.spec.containers[].env[]?;
+         .name == "AUTHZD_CREDENTIAL_MODES" and .valueFrom.configMapKeyRef.name == $credentials))'
    ```
 
    Stop if any check fails. Keep `AUTHZD_DECISION_MODE=enforce`; readiness
