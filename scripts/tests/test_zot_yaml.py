@@ -232,6 +232,13 @@ class YamlMergeTests(unittest.TestCase):
         self.assertNotIn("template", external["spec"]["target"])
         self.assertEqual({d["secretKey"] for d in external["spec"]["data"]}, set(self.values))
 
+    def test_legacy_full_config_external_secrets_are_removed(self):
+        external = (ROOT / "apps/tencentcloud/zot/pre/external-secrets.yaml").read_text()
+        self.assertIn("name: zot-secret", external)
+        self.assertNotIn("name: zot-config-secrets", external)
+        self.assertNotIn("name: zot-config\n", external)
+        self.assertNotIn("config.json:", external)
+
     def test_merge_script_is_not_post_build_substituted(self):
         kustomization = self.read_yaml(PARTS / "kustomization.yaml")
         generators = {g["name"]: g for g in kustomization["configMapGenerator"]}
