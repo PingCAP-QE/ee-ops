@@ -183,6 +183,88 @@ service code and is therefore the fallback, not the preferred design.
    broker's fail-open policy, `ci-dashboard` row-level access and `dl` KS3
    allowlists. These are not Gateway policy work.
 
+## TiRelease hostname cutover
+
+Keep Prod2 TiRelease on `prow.tidb.net` until all gates below pass. The
+Gateway accepting the `prow.pingcap.net` JWT audience does not establish that
+authzd authorizes that hostname: registry matching requires the exact host,
+route, method and path. This is a configuration/code finding, not evidence of
+an observed production failure.
+
+1. Add aliases for all 22 TiBuild machine rules in
+   `PingCAP-QE/ee-apps/authzd/policies/registry-v1.json`, preserving the old
+   rules. Only the alias ID and host change; checks, mode, route, method, path
+   and priority stay identical. Merge that source change first, then copy the
+   reviewed registry here and update `apps/gcp/authzd/registry/SOURCE` to the
+   exact source commit. `scripts/check_authz_registry_pin.sh` must pass before
+   merging the GitOps change. The resulting registry has 45 rules: 22 per
+   TiBuild hostname and the unchanged GitHub token broker rule.
+2. Let Flux reconcile the GCP authzd change. Its generated ConfigMap name
+   includes a content hash, so the changed volume reference rolls the
+   deployment. authzd parses the registry at process startup; a ConfigMap
+   comparison alone does not prove both processes loaded it. Require the
+   rollout, both ready replicas, and their mounted ConfigMap to match:
+
+   ```bash
+   gcp_context=gke_pingcap-testing-account_us-central1-c_prow
+   authz_kubectl() { kubectl --context "$gcp_context" -n ee-authz "$@"; }
+   authz_kubectl rollout status deployment/authzd --timeout=120s
+   authz_kubectl get deployment authzd -o json | jq -e '
+     .status.observedGeneration >= .metadata.generation and
+     .spec.replicas == 2 and .status.replicas == 2 and
+     .status.updatedReplicas == 2 and .status.readyReplicas == 2 and
+     .status.availableReplicas == 2'
+   registry_cm=$(authz_kubectl get deployment authzd -o json |
+     jq -r '.spec.template.spec.volumes[] | select(.name == "registry") | .configMap.name')
+   diff -u <(jq -S . apps/gcp/authzd/registry/registry-v1.json) \
+     <(authz_kubectl get configmap "$registry_cm" -o json |
+       jq -r '.data["registry-v1.json"]' | jq -S .)
+   authz_kubectl get pods -l app=authzd -o json | jq -e --arg cm "$registry_cm" '
+     [.items[] | select(.metadata.deletionTimestamp == null)] |
+     length == 2 and all(.[];
+       .status.phase == "Running" and
+       any(.status.conditions[]?; .type == "Ready" and .status == "True") and
+       any(.spec.volumes[]; .name == "registry" and .configMap.name == $cm))'
+   ```
+
+   Stop if any check fails. Keep `AUTHZD_DECISION_MODE=enforce`; readiness
+   alone does not verify a caller's JWT configuration or OpenFGA grant.
+3. Use TiRelease's existing service account
+   `tirelease-tibuild-client@pingcap-testing-account.iam.gserviceaccount.com`.
+   Select a read that this identity already succeeds at on the old domain,
+   such as `GET /tibuild/api/v2/devbuilds/<TiRelease-owned-build-id>`. Mint an
+   ID token with the matching audience for each host using the existing
+   identity, and require HTTP 200 on both domains without following redirects.
+   If existing impersonation access is available, for example:
+
+   ```bash
+   # Substitute an existing build that TiRelease may read; do not create a build.
+   read_path='/tibuild/api/v2/devbuilds/<TiRelease-owned-build-id>'
+   for host in prow.tidb.net prow.pingcap.net; do
+     token=$(gcloud auth print-identity-token \
+       --impersonate-service-account=tirelease-tibuild-client@pingcap-testing-account.iam.gserviceaccount.com \
+       --audiences="$host" --include-email) || break
+     status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+       curl --config - --silent --show-error --max-time 30 \
+         --output /dev/null --write-out '%{http_code}' "https://$host$read_path")
+     unset token
+     printf '%s: HTTP %s\n' "$host" "$status"
+     [ "$status" = 200 ] || break
+   done
+   ```
+
+   Require both successes, then correlate the probe window with authzd
+   decisions for the same principal and capability: `outcome=allow`,
+   `reason_code=authorized`, and `would_deny=false`. A 401/403/404, redirect,
+   missing decision, or decision from a different identity does not pass this
+   gate. Check authzd's own JWT audience configuration as well as the Gateway
+   if the new audience fails. Do not add grants to make a probe pass.
+4. Only after recording that evidence, change the main and webhook TiRelease
+   `baseURL`, `audience` and `ociFileserverURL` in a separate Prod2 cutover.
+   The OCI fileserver has its own authorization path, so verify an existing
+   TiRelease artifact download on its new URL as well. Retain the old-host
+   rules for rollback; revert the client URLs and audience if cutover fails.
+
 ## Regression guard
 
 `scripts/check_gcp_route_csrf.sh` asserts that the TiBuild browser policy stays
