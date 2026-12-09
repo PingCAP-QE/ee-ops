@@ -216,6 +216,43 @@ check_machine_ext_authz() {
 
 check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 
+# The same browser policy preserves the OIDC session and checks creation with
+# authzd. Keep the forwarded token header aligned with the dedicated verifier.
+check_browser_ext_authz() {
+  local policy="$repo_root/apps/gcp/tibuild/v2/security-policy.yaml"
+  local credentials="$repo_root/apps/gcp/authzd/credential-modes.json"
+  yq eval -e '
+    .spec.oidc.forwardIDToken.header == "X-Tibuild-Id-Token" and
+    .spec.extAuth.failOpen == false and
+    .spec.extAuth.statusOnError == 503 and
+    (.spec.extAuth.grpc.backendRefs | length == 1) and
+    .spec.extAuth.grpc.backendRefs[0].name == "authzd" and
+    .spec.extAuth.grpc.backendRefs[0].namespace == "ee-authz" and
+    .spec.extAuth.grpc.backendRefs[0].port == 9002 and
+    (.spec.extAuth.contextExtensions | length == 2) and
+    .spec.extAuth.contextExtensions[0].name == "identity_mode" and
+    .spec.extAuth.contextExtensions[0].value == "tibuild-browser" and
+    .spec.extAuth.contextExtensions[1].name == "route_id" and
+    .spec.extAuth.contextExtensions[1].value == "tibuild-v2-browser"
+  ' "$policy" > /dev/null
+  yq eval -e '
+    [
+      [ (."tibuild-browser".header == "x-tibuild-id-token"),
+        (."tibuild-browser".issuer == "https://accounts.google.com"),
+        (."tibuild-browser".principal_prefix == "user:google/sub/"),
+        (."tibuild-browser".subject_claim == "sub"),
+        (."tibuild-browser".audience != .browser.audience),
+        (."tibuild-browser".audience != .machine.audiences[0]),
+        (."tibuild-browser".audience != .machine.audiences[1]),
+        (."tibuild-browser".audience != null)
+      ] | .[] | select(. != true)
+    ] | length == 0
+  ' "$credentials" > /dev/null
+  echo "PASS: tibuild browser route authorizes through authzd with a separate browser audience"
+}
+
+check_browser_ext_authz
+
 # Headerless browser fallbacks must remain available to cookie clients.
 yq eval -e '
   [.spec.values.httpRoute.rules[].matches[] | select(has("headers"))] | length == 0

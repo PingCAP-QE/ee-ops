@@ -675,6 +675,756 @@
           "relation": "invoke"
         }
       ]
+    },
+    {
+      "id": "tibuild-browser-create",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-get",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-head",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-options",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-create-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-web-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/web",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-assets-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/assets/{asset}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-account-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/me",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-capabilities-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds/capabilities",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/api/v2/devbuilds/{id}",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-callback-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/oauth2/callback",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-get-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-head-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "HEAD",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-logout-options-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "OPTIONS",
+      "path": "/tibuild/logout",
+      "priority": 100,
+      "mode": "off",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.read",
+          "relation": "read"
+        }
+      ]
     }
   ]
 }

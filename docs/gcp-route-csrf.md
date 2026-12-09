@@ -19,7 +19,10 @@ No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
 alias) is removed from this repo. The TiBuild browser route accepts reads and
 `POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The API verifies
-the forwarded browser ID token and applies the browser create policy.
+the forwarded browser ID token and validates the build inputs. Gateway and
+TiBuild use the same authzd rule for browser creation. The shared OIDC
+SecurityPolicy calls authzd on browser traffic, with registered reads passing
+after OIDC without consulting OpenFGA.
 The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
 no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
 skip the OIDC login. Bearer clients must use the machine route below.
@@ -69,8 +72,12 @@ pinned Envoy Gateway v1.9.0-rc.1 CRD. In a non-production environment, verify:
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
-Keep `devbuild.browser_create.enabled` false while deploying the TiBuild image
-and the exact browser rule. Enable it after checking the policy and route status.
+Keep `devbuild.browser_create.enabled` false while deploying the TiBuild image,
+authzd credential mode and registry, and the browser policy. Provision the
+reviewed OpenFGA caller grants for `capability:tibuild.devbuild.create` and
+verify the policy and route status before enabling. Verify that authorized
+users see New build and ungranted users cannot submit. The browser policy
+fails closed when authzd is unavailable, including on registered reads.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the

@@ -52,7 +52,7 @@ separately.
 | `prow.tidb.net/` (`prow` HTTPRoute) | Public allowlist | Prow Deck UI; upstream parity |
 | `prow.tidb.net/hook` | Public + Prow HMAC | GitHub webhook |
 | `prow.tidb.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
-| `prow.tidb.net/tibuild` (browser) | OIDC + CSRF | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web` |
+| `prow.tidb.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The POST requires `tibuild.devbuild.create` in OpenFGA. Registered reads retain the existing OIDC policy. |
 | `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
 | `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
 | `prow.tidb.net/dashboard/` | OIDC + CSRF | CI Dashboard |
@@ -152,14 +152,19 @@ service code and is therefore the fallback, not the preferred design.
    it authorized any OIDC employee with no principal allowlist. It is not coming
    back: the Portal is reachable only in-cluster, and a browser deployment would
    need its own authorization model first.
-3. **Done:** browser `GET/HEAD/OPTIONS` and marked DevBuild creation use the
-   OIDC route. The exact create path has precedence over the machine write
-   prefix. Other writes and the privileged prefixes
+3. Browser `GET/HEAD/OPTIONS` and marked DevBuild creation share the OIDC
+   SecurityPolicy and OAuth session. Its authzd route ID is
+   `tibuild-v2-browser`. The registry leaves registered reads to OIDC, and
+   the exact create POST requires an enforced OpenFGA capability. The create
+   path has precedence over the machine write prefix. Other writes and the privileged prefixes
    (`/api/v2/publish|hotfix|artifact|tidbcloud`) use the JWT-only route.
 4. **Done:** the browser route strips client-supplied `X-User-*` headers on
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
-   verified email as the creator. The machine routes use JWT claims and
-   `authzd`.
+   verified email as the creator. TiBuild calls the same authzd check for the
+   `canCreate` UI state and to require authorization on its ClusterIP. A
+   refused or unavailable check hides the button and denies browser writes.
+   Machine routes use JWT claims and `authzd`, and existing service accounts
+   retain their in-service policy.
 5. **Done for the TiBuild write path:** the machine and privileged routes call
    the unified authorization service (`extAuth` → `authzd`, `ee-authz`
    namespace) with `AUTHZD_DECISION_MODE=enforce`, `failOpen: false` and a
