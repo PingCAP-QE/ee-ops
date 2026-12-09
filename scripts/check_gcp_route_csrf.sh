@@ -154,6 +154,41 @@ check_machine_policy() {
 
 check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine prow.tidb.net prow.pingcap.net
 
+# Gateway JWT acceptance alone does not make a token valid at authzd. Keep its
+# independent verifier on the same two machine audiences and ensure this public
+# configuration is actually supplied to the deployment through GitOps.
+check_authzd_machine_audiences() {
+  local directory="$repo_root/apps/gcp/authzd"
+  if ! yq eval -e '
+    .machine.issuer == "https://accounts.google.com" and
+    .machine.jwks_url == "https://www.googleapis.com/oauth2/v3/certs" and
+    .machine.header == "authorization" and
+    (.machine | has("audience") | not) and
+    (.machine.audiences | length == 2) and
+    .machine.audiences[0] == "prow.tidb.net" and
+    .machine.audiences[1] == "prow.pingcap.net" and
+    .browser.audience != .machine.audiences[0] and
+    .browser.audience != .machine.audiences[1] and
+    .browser.header != .machine.header
+  ' "$directory/credential-modes.json" > /dev/null; then
+    echo "FAIL: authzd must accept both TiBuild machine audiences, separately from the browser audience" >&2
+    return 1
+  fi
+  yq eval -e '
+    .configMapGenerator[] | select(.name == "authzd-credentials") |
+    .files[0] == "credential-modes.json"
+  ' "$directory/kustomization.yaml" > /dev/null
+  yq eval -e '
+    select(.kind == "Deployment") |
+    [.spec.template.spec.containers[].env[] | select(.name == "AUTHZD_CREDENTIAL_MODES") |
+     select(.valueFrom.configMapKeyRef.name == "authzd-credentials" and
+            .valueFrom.configMapKeyRef.key == "credential-modes.json")] | length == 1
+  ' "$directory/workload.yaml" > /dev/null
+  echo "PASS: authzd accepts both machine audiences from reviewed GitOps configuration"
+}
+
+check_authzd_machine_audiences
+
 # The machine (write) path must keep the external authorization check attached
 # and fail closed. authzd is the unified authorization service (apps/gcp/authzd,
 # decisions in OpenFGA); detaching extAuth, or flipping failOpen, silently

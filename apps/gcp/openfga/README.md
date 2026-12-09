@@ -67,9 +67,13 @@ Prometheus from the private pod port.
    immutable model ID and reviewed model revision. Reuse the store on upgrade.
 5. Populate `ee-authzd-config` in GCP Secret Manager. Provide string properties
    `AUTHZD_OPENFGA_STORE_ID`, `AUTHZD_OPENFGA_MODEL_ID`,
-   `AUTHZD_OPENFGA_API_TOKEN` (the API key), `AUTHZD_CREDENTIAL_MODES` (JSON)
-   and `registry.json` (reviewed registry JSON). Restart authzd after changing
-   configuration supplied via environment variables or the startup registry.
+   `AUTHZD_OPENFGA_API_TOKEN` (the API key). The public JWT credential-mode
+   parameters live in `../authzd/credential-modes.json`, and the reviewed route
+   registry lives in `../authzd/registry/registry-v1.json`. Kustomize generates
+   separate hashed ConfigMaps for them, so Flux rolls authzd when either
+   changes. Legacy secret properties for these files are no longer consumed.
+   Keep both TiBuild machine audiences during the hostname migration. Restart
+   authzd after changing secret values supplied via environment variables.
 6. Verify both deployments, the migration job, the authzd PodDisruptionBudget
    and the external secrets in ee-authz. Check health, readiness and metrics on
    authzd port 9003 via an administrator port-forward. Verify the collector can

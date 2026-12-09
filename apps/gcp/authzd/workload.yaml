@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: authzd
-          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.11.29-49-gda5c0403@sha256:de386c60949f3a1d535e08f3972441dace521dc39c2e9f99040840f66a0a391b
+          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.6-15-gce396773@sha256:1b6c67552ed47d4e15ae2cbc13fcae0c74a9f7d034f538e79434adb07af29017
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -73,9 +73,9 @@ spec:
                   key: AUTHZD_OPENFGA_API_TOKEN
             - name: AUTHZD_CREDENTIAL_MODES
               valueFrom:
-                secretKeyRef:
-                  name: authzd-config
-                  key: AUTHZD_CREDENTIAL_MODES
+                configMapKeyRef:
+                  name: authzd-credentials
+                  key: credential-modes.json
           volumeMounts:
             - name: registry
               mountPath: /etc/authzd
