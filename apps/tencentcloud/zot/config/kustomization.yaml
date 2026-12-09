@@ -10,6 +10,13 @@ configMapGenerator:
   - name: zot-config-merge
     files:
       - merge-config.sh
+    options:
+      # Flux post-build substitution runs envsubst over every manifest and would
+      # rewrite the script's POSIX `${VAR:-default}` expansions, e.g. the
+      # `${1:---watch}` dispatch default becomes `--watch`. The init container's
+      # `--once` is then ignored and the script recurses forever. Ship it verbatim.
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
 generatorOptions:
   # Stable names let projected directories update without rolling the Pod.
   disableNameSuffixHash: true
