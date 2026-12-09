@@ -10,9 +10,9 @@ every authenticated employee** (see [Read vs write](#read-vs-write)).
 | Where | What |
 |---|---|
 | GCP SM secret `tencentcloud_zot_personal_users` | JSON array of emails, e.g. `["alice@pingcap.com"]` |
-| ExternalSecret `zot-config-secrets` | exposes it as key `PERSONAL_USERS` (template variable `personalUsers`) |
-| ExternalSecret `zot-config` (`apps/tencentcloud/zot/pre/external-secrets.yaml`) | renders `config.json` from that template into Secret `zot-config` |
-| Secret `zot-config` | `http.accessControl.repositories["personal/**"]` = users `{{ .personalUsers }}` + CEL condition |
+| ExternalSecret `zot-config-inputs` (`apps/tencentcloud/zot/pre/inputs-secret.yaml`) | exposes it as the raw `personalUsers` JSON key |
+| `config/access-control.yaml` + `config/merge-config.sh` | places the raw users into `http.accessControl.repositories["personal/**"]` and verifies the merged runtime YAML |
+| Secret `zot-config-inputs` | is projected only to the merger; credentials and the full runtime config are not stored in a ConfigMap |
 
 The CEL condition keeps a user inside their own namespace even if the list is wrong:
 
@@ -118,14 +118,16 @@ employee.
 
 1. Append the email to `tencentcloud_zot_personal_users` in GCP Secret Manager
    (`pingcap-testing-account`), creating a new version.
-2. Wait for the ExternalSecret refresh (≤1h) and let Flux re-render `zot-config`:
+2. Wait for the ExternalSecret refresh (≤1h), or reconcile
+   `ExternalSecret/zot-config-inputs`:
 
    ```bash
-   flux --context tke-cls-9zpon9y1 reconcile externalsecret zot-config-secrets -n zot
-   flux --context tke-cls-9zpon9y1 reconcile kustomization zot-pre
-   kubectl --context tke-cls-9zpon9y1 -n zot get secret zot-config \
-     -o jsonpath='{.data.config\.json}' | base64 -d | jq '.http.accessControl.repositories["personal/**"]'
+   flux --context tke-cls-9zpon9y1 reconcile externalsecret zot-config-inputs -n zot
+   kubectl --context tke-cls-9zpon9y1 -n zot get externalsecret zot-config-inputs
+   kubectl --context tke-cls-9zpon9y1 -n zot logs zot-0 -c config-merge --since=10m
    ```
+
+   Do not dump the projected Secret or the generated runtime config.
 
 3. **Restart zot** — the access-control config is only read at startup:
 
@@ -137,7 +139,7 @@ employee.
 4. Verify the identity that zot actually attributes the requests to:
 
    ```bash
-   kubectl --context tke-cls-9zpon9y1 -n zot logs zot-0 --since=10m \
+   kubectl --context tke-cls-9zpon9y1 -n zot logs zot-0 -c zot --since=10m \
      | jq -c 'select(.path|tostring|startswith("/v2/personal")) | {time,username,method,path,statusCode}'
    ```
 
@@ -145,8 +147,8 @@ employee.
 
 - 403 on push **plus** `username` correct in the logs **plus** no `reason` detail ⇒ the
   authorizing policy did not match (wrong `users`/`groups`), not a credential problem.
-  Re-check the rendered Secret (`kubectl -n zot get secret zot-config
-  -o jsonpath='{.data.config\.json}' | base64 -d`), not the repo file.
+  Re-check the raw input ExternalSecret and the sanitized `config-merge` logs,
+  not a rendered Secret or runtime config dump.
 - 401 instead of 403 ⇒ the API key is unknown/expired, or the `-u` username does not
   match the identity stored with the key.
 - A push rejected with a custom message from a condition ⇒ authn and policy matching are

@@ -111,39 +111,32 @@ restart. Authentication helper Secret changes also require explicit checking;
 do not assume a file projection refresh reloads all consumers.
 **SIGHUP shuts zot down; it is not a reload request.**
 
-Before initial rollout:
+## Operational acceptance and changes
 
-1. Wait for `zot-pre`, both source ConfigMaps and
-   `ExternalSecret/zot-config-inputs` / `zot-secret` to be Ready.
-2. Keep the previous `Secret/zot-config` and its ExternalSecret intact.
-3. Arrange a maintenance window: this is one replica with an RWO PVC, so the
-   deployment change may briefly interrupt service.
-4. After the approved PR merge, check `config-init` completed, both regular
-   containers are running, Pod Ready and
-   sanitized merger/server logs. Do not dump runtime config or Secret data.
-5. Check `/v2/` authentication, allowed and denied image operations, OIDC/API-key
+1. Before changing a source, confirm `zot-config-inputs` and `zot-secret` are
+   Ready. Do not put credentials in ConfigMaps, Helm values, Git, logs or CI
+   artifacts.
+2. After a rollout, check `config-init` completed, both regular containers are
+   running, Pod Ready and sanitized merger/server logs. Do not dump runtime
+   config or Secret data.
+3. Check `/v2/` authentication, allowed and denied image operations, OIDC/API-key
    login, representative mirror pulls and COS/Redis connectivity.
-6. For subsequent changes, confirm projection, successful publication **and**
+4. For subsequent changes, confirm projection, successful publication **and**
    effective server behavior. Restart only with operator authorization where
    required; do not inject invalid configurations into production for testing.
 
-## Migration compatibility and rollback
+## Cleanup and rollback
 
-`pre/external-secrets.yaml` intentionally retains the **legacy Secret-backed**
-full-config template and compatibility Secret during migration. They do not feed
-the sidecar. The plain YAML files are the new maintenance sources; do not keep
-editing both paths. Before accepting further policy changes, either complete
-the post-rollout cleanup or explicitly port required changes to the rollback
-configuration. This compatibility window is temporary.
+The legacy full-config `ExternalSecret/zot-config` and its intermediate
+`ExternalSecret/zot-config-secrets` have been removed after production
+acceptance. The plain YAML files are now the only configuration sources. The
+authentication helper `ExternalSecret/zot-secret`, registry data and PVC remain
+in use.
 
-For rollback, revert this PR through GitOps. That restores the previous
-Secret-backed full-config mount and removes the new merger wiring. Confirm the
-legacy `ExternalSecret/zot-config` is Ready before the authorized rollback
-rollout. Never roll back to historical ConfigMap credential substitution.
-Do not delete the PVC, registry data or authentication Secret. Recheck
-authentication, allowed/denied operations, mirror pulls and COS/Redis afterward.
-
-After successful production acceptance, a follow-up PR should remove the
-legacy full-config ESO resource/template and unused compatibility Secret,
-retaining authentication helper Secrets and registry data. Production rollout
-and cleanup are not authorized merely by local or isolated test success.
+Rollback to the pre-split deployment requires a coordinated GitOps change that
+restores the legacy ExternalSecrets and the old Secret-backed chart wiring; do
+not revert only one half. Confirm `ExternalSecret/zot-config` is Ready before
+the authorized rollback rollout. Never roll back to historical ConfigMap
+credential substitution. Do not delete the PVC, registry data or authentication
+Secret. Recheck authentication, allowed/denied operations, mirror pulls and
+COS/Redis afterward.
