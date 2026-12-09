@@ -15,3 +15,9 @@ configMapGenerator:
   - name: authzd-registry
     files:
       - registry/registry-v1.json
+  # Issuers, JWKS URLs, audience values and principal prefixes are public trust
+  # configuration. Version them here rather than in an opaque runtime secret;
+  # changing this generated name restarts both replicas with the new contract.
+  - name: authzd-credentials
+    files:
+      - credential-modes.json
