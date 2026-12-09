@@ -217,11 +217,12 @@ check_machine_ext_authz() {
 check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 
 # Headerless browser fallbacks must remain available to cookie clients.
-for file in apps/gcp/tibuild/v2/release.yaml apps/gcp/ci-dashboard/release.yaml; do
-  yq eval -e '
-    [.spec.values.httpRoute.rules[].matches[] | select((.method != "POST") and has("headers"))] | length == 0
-  ' "$repo_root/$file" > /dev/null
-done
+yq eval -e '
+  [.spec.values.httpRoute.rules[].matches[] | select(has("headers"))] | length == 0
+' "$repo_root/apps/gcp/ci-dashboard/release.yaml" > /dev/null
+yq eval -e '
+  [.spec.values.httpRoute.rules[].matches[] | select(.method != "POST") | select(has("headers"))] | length == 0
+' "$repo_root/apps/gcp/tibuild/v2/release.yaml" > /dev/null
 # The Portal must stay unrouted. It is reached with a port-forward; exposing it
 # again needs its own authorization model, and this check is what makes that a
 # deliberate change rather than an accident.
@@ -285,19 +286,21 @@ check_write_methods() {
     .spec.values.httpRoute.rules as $rules |
     [$rules[].matches[] | select(.method != "GET") | select(.method != "HEAD") | select(.method != "OPTIONS")] as $writes |
     [
-      (($writes | length) == 1),
-      ($writes[0].method == "POST"),
-      ($writes[0].path.type == "Exact"),
-      ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
-      (($writes[0].headers | length) == 1),
-      ($writes[0].headers[0].name == "X-Tibuild-Client"),
-      ($writes[0].headers[0].type == "Exact"),
-      ($writes[0].headers[0].value == "web"),
-      (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
-        | .filters[] | select(.type == "URLRewrite")
-        | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
-      ] | length) == 1)
-    ] | all
+      [
+        (($writes | length) == 1),
+        ($writes[0].method == "POST"),
+        ($writes[0].path.type == "Exact"),
+        ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
+        (($writes[0].headers | length) == 1),
+        ($writes[0].headers[0].name == "X-Tibuild-Client"),
+        ($writes[0].headers[0].type == "Exact"),
+        ($writes[0].headers[0].value == "web"),
+        (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
+          | .filters[] | select(.type == "URLRewrite")
+          | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
+        ] | length) == 1)
+      ] | .[] | select(. != true)
+    ] | length == 0
   ' "$repo_root/$browser_file" > /dev/null; then
     echo "FAIL: $browser_file must allow only the exact marked DevBuild create write" >&2
     return 1
