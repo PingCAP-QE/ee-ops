@@ -30,6 +30,13 @@ use **the same zot image digest as the main container**, plus the staged tools.
 There is no native-sidecar feature dependency, runtime package installation or
 new image release pipeline.
 
+The `config/zot-config-merge` ConfigMap carries
+`kustomize.toolkit.fluxcd.io/substitute: disabled`. Flux post-build substitution
+runs `envsubst` over every manifest in the Kustomization, and it resolves POSIX
+parameter expansions in the script: `${YQ_BINARY:-yq}` becomes `yq` and
+`${1:---watch}` becomes the literal `--watch`, so a `--once` run ignores its
+argument and recurses instead of finishing. Never template this script.
+
 From the repository root, with Python 3.8+, yq **4.54.3** and Kustomize:
 
 ```bash

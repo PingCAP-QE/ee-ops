@@ -232,6 +232,18 @@ class YamlMergeTests(unittest.TestCase):
         self.assertNotIn("template", external["spec"]["target"])
         self.assertEqual({d["secretKey"] for d in external["spec"]["data"]}, set(self.values))
 
+    def test_merge_script_is_not_post_build_substituted(self):
+        kustomization = self.read_yaml(PARTS / "kustomization.yaml")
+        generators = {g["name"]: g for g in kustomization["configMapGenerator"]}
+        annotations = generators["zot-config-merge"]["options"]["annotations"]
+        self.assertEqual(
+            annotations.get("kustomize.toolkit.fluxcd.io/substitute"), "disabled",
+            "Flux post-build substitution must stay disabled for the merge script: "
+            "envsubst resolves the script's POSIX ${VAR:-default} expansions, e.g. "
+            '${1:---watch} is written as the literal --watch, so the init container\'s '
+            "--once is ignored and the script recurses instead of finishing.",
+        )
+
     def test_secret_characters_are_not_templates_or_yaml_syntax(self):
         value = 'test- "\\\n\t&%/+?@ {{ no-template }}'
         for key in ("accessSecret", "clientSecret", "redisPassword"):
