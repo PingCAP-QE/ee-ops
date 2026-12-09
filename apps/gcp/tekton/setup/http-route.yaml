@@ -1,6 +1,6 @@
 # The dashboard is served through Envoy Gateway (eg-internal) instead of the GKE
 # gateway so that the route-level OIDC SecurityPolicy can protect it. The GKE
-# gateway forwards prow.tidb.net to eg-internal (see
+# gateway forwards both Prow hostnames to eg-internal (see
 # infrastructure/gcp/gateways/config/route-gke-to-envoy.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -14,6 +14,7 @@ spec:
       namespace: infra
   hostnames:
     - prow.tidb.net
+    - prow.pingcap.net
   rules:
     - matches:
         - path:

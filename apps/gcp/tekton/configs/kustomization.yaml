@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - 0-namespace.yaml
   - policies.yaml
+  - networkpolicy.yaml
   - secrets
   - rbac
   - tasks/config.yaml

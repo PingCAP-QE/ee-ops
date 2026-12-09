@@ -28,22 +28,128 @@ spec:
       strategy: uninstall
       retries: 1
       remediateLastFailure: true
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: StatefulSet
+              name: zot
+            patch: |
+              - op: add
+                path: /spec/template/spec/automountServiceAccountToken
+                value: false
   values:
     mountSecret: true
     secretFiles: false # We are in charge of managing it(the secret `zot-secret`)
-    # The config is rendered by External Secrets into the Secret `zot-config`
-    # (see pre/external-secrets.yaml) and mounted below.
+    # Same image for serving and verification; no custom merger image is built.
+    image:
+      tag: v2.1.22@sha256:96cda11459ce6f8c60da3b03f03e9f67fd11b3ae2d82c4c04c92b3c608996080
+    extraArgs: [serve, /run/zot/config.yaml]
     mountConfig: false
     configFiles: false
     extraVolumes:
-      - name: zot-config
-        secret:
-          secretName: zot-config
+      - name: config-tools
+        emptyDir:
+          medium: Memory
+          sizeLimit: 32Mi
+      - name: runtime-config
+        emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
+      - name: config-inputs
+        projected:
+          defaultMode: 0400
+          sources:
+            - configMap:
+                name: zot-config-parts
+            - secret:
+                name: zot-config-inputs
+      - name: config-script
+        configMap:
+          name: zot-config-merge
+          defaultMode: 0444
     extraVolumeMounts:
-      - name: zot-config
-        mountPath: /etc/zot/config.json
-        subPath: config.json
+      - name: runtime-config
+        mountPath: /run/zot
         readOnly: true
+    initContainers:
+      # Copy existing static tools once; neither init mounts credentials or data.
+      - name: config-busybox
+        image: docker.io/library/busybox:1.37.0-musl@sha256:5624bb6777cf469b1fb50ae3f981b15d2715ee2fffaf20b9998cfb7843726835
+        command: [/bin/sh, -ec]
+        args:
+          - cp /bin/busybox /tools/busybox; chmod 0555 /tools/busybox; /tools/busybox --install -s /tools
+        securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 50m, memory: 32Mi}
+          limits: {cpu: 50m, memory: 32Mi}
+        volumeMounts:
+          - {name: config-tools, mountPath: /tools}
+      - name: config-yq
+        image: docker.io/mikefarah/yq:4.54.3@sha256:729b025841f0a6f55c7977482d5da4e0684376176d820a5f665e7a34770050aa
+        command: [/bin/sh, -ec]
+        args: [cp /usr/bin/yq /tools/yq; chmod 0555 /tools/yq]
+        securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {cpu: 100m, memory: 128Mi}
+        volumeMounts:
+          - {name: config-tools, mountPath: /tools}
+      # A failed first merge blocks all regular containers until inputs recover.
+      - name: config-init
+        image: ghcr.io/project-zot/zot:v2.1.22@sha256:96cda11459ce6f8c60da3b03f03e9f67fd11b3ae2d82c4c04c92b3c608996080
+        command: [/tools/busybox, sh, /config/merge-config.sh, --once]
+        env:
+          - {name: PATH, value: /tools:/usr/local/bin:/usr/bin:/bin}
+          - {name: YQ_BINARY, value: /tools/yq}
+          - {name: SH_BINARY, value: /tools/sh}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: 100m, memory: 256Mi}
+        volumeMounts:
+          - {name: config-tools, mountPath: /tools, readOnly: true}
+          - {name: config-inputs, mountPath: /inputs, readOnly: true}
+          - {name: config-script, mountPath: /config, readOnly: true}
+          - {name: zot-secret, mountPath: /secret, readOnly: true}
+          - {name: runtime-config, mountPath: /run/zot}
+    extraContainers:
+      # The ordinary sidecar watches for changes after config-init succeeds.
+      - name: config-merge
+        image: ghcr.io/project-zot/zot:v2.1.22@sha256:96cda11459ce6f8c60da3b03f03e9f67fd11b3ae2d82c4c04c92b3c608996080
+        command: [/tools/busybox, sh, /config/merge-config.sh, --watch]
+        env:
+          - {name: PATH, value: /tools:/usr/local/bin:/usr/bin:/bin}
+          - {name: YQ_BINARY, value: /tools/yq}
+          - {name: SH_BINARY, value: /tools/sh}
+        readinessProbe:
+          exec:
+            command: [/tools/test, -s, /run/zot/config.yaml]
+          periodSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: 100m, memory: 256Mi}
+        volumeMounts:
+          - {name: config-tools, mountPath: /tools, readOnly: true}
+          - {name: config-inputs, mountPath: /inputs, readOnly: true}
+          - {name: config-script, mountPath: /config, readOnly: true}
+          - {name: zot-secret, mountPath: /secret, readOnly: true}
+          - {name: runtime-config, mountPath: /run/zot}
     httproute:
       enabled: true
       parentRefs:

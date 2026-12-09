@@ -1,4 +1,4 @@
-# Authentication for prow.tidb.net/dashboard/ through Google OIDC.
+# Authentication for the CI dashboard on both Prow hostnames through Google OIDC.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -22,7 +22,7 @@ spec:
       name: ci-dashboard-oidc
     forwardIDToken:
       header: X-CI-Dashboard-ID-Token
-    redirectURL: https://prow.tidb.net/dashboard/oauth2/callback
+    redirectURL: "https://%REQ(:authority)%/dashboard/oauth2/callback"
     scopes:
       - openid
       - email

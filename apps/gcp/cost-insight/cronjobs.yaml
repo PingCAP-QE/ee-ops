@@ -533,54 +533,10 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-tencent-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.22-51-gad68c57
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-12-g0a6ff40a
               imagePullPolicy: Always
-              command:
-                - /bin/sh
-                - -ec
-              args:
-                - |
-                  summary_json_path=/tmp/summary.json
-                  cost-insight sync-tencent-billing-summary > "${summary_json_path}"
-                  cat "${summary_json_path}"
-                  python - <<'PY'
-                  import json
-                  from datetime import date
-
-                  from cost_insight.common.config import get_settings
-                  from cost_insight.common.db import build_engine
-                  from cost_insight.jobs.allocate_tencent_ci_cost import (
-                      run_allocate_tencent_ci_cost,
-                  )
-
-                  with open("/tmp/summary.json", encoding="utf-8") as f:
-                      payload = json.load(f)
-                  dates = sorted(
-                      date.fromisoformat(value)
-                      for value in payload.get("touched_usage_dates") or []
-                  )
-                  if not dates:
-                      print("No Tencent usage dates changed; skip CI allocation.")
-                      raise SystemExit(0)
-
-                  engine = build_engine(get_settings())
-                  try:
-                      for usage_date in dates:
-                          try:
-                              result = run_allocate_tencent_ci_cost(
-                                  engine,
-                                  start_date=usage_date,
-                                  end_date=usage_date,
-                              )
-                          except ValueError as exc:
-                              if "lacks __tencent_product_code; reimport first" not in str(exc):
-                                  raise
-                              print(f"Skip Tencent CI allocation for {usage_date}: {exc}")
-                          else:
-                              print(result)
-                  finally:
-                      engine.dispose()
-                  PY
+              command: [cost-insight]
+              args: [sync-tencent-billing-summary, --daily-attribution]
               env:
                 - name: PYTHONUNBUFFERED
                   value: "1"

@@ -2,16 +2,17 @@
 
 `cr.pingcap.net` is the zot registry in the tencentcloud (TKE) cluster, deployed with
 Flux from `apps/tencentcloud/zot/`. Each listed employee gets a scratch namespace
-`personal/<email-local-part>/**` that only they can read/write.
+`personal/<email-local-part>/**` that only they can **write**; **reads are open to
+every authenticated employee** (see [Read vs write](#read-vs-write)).
 
 ## How it is wired
 
 | Where | What |
 |---|---|
 | GCP SM secret `tencentcloud_zot_personal_users` | JSON array of emails, e.g. `["alice@pingcap.com"]` |
-| `apps/tencentcloud/zot/pre/external-secrets.yaml` | ExternalSecret → Secret `zot-config-secrets`, key `PERSONAL_USERS` |
-| `apps/tencentcloud/zot/config.yaml` | Flux `postBuild.substituteFrom` that secret; substitutes `${PERSONAL_USERS}` into the config |
-| `apps/tencentcloud/zot/config/config.json` | `http.accessControl.repositories["personal/**"]` = users `${PERSONAL_USERS}` + CEL condition |
+| ExternalSecret `zot-config-secrets` | exposes it as key `PERSONAL_USERS` (template variable `personalUsers`) |
+| ExternalSecret `zot-config` (`apps/tencentcloud/zot/pre/external-secrets.yaml`) | renders `config.json` from that template into Secret `zot-config` |
+| Secret `zot-config` | `http.accessControl.repositories["personal/**"]` = users `{{ .personalUsers }}` + CEL condition |
 
 The CEL condition keeps a user inside their own namespace even if the list is wrong:
 
@@ -89,9 +90,29 @@ A `403` that carries the `reason` detail means the policy matched and the condit
 rejected it; a `403` without `reason` means no policy matched (the bug this document
 describes).
 
-`personal/**` keeps `defaultPolicy: ["read"]`, so reads (and kubelet/CI pulls of
-`personal/<user>/<image>`, e.g. `personal/wuhui.zuo/git_cdn`) stay available to any
-authenticated identity — write isolation does not depend on it.
+## Read vs write
+
+Write isolation is what the section above enforces; reads are deliberately wider.
+
+`personal/**` keeps `defaultPolicy: ["read"]`, so **any authenticated employee can read
+any namespace** — that is what lets a kubelet or a CI job pull
+`personal/wuhui.zuo/git_cdn` without being on `PERSONAL_USERS`. Only writes
+(`create` / `update` / `delete`) are owner-scoped.
+
+A failed CEL condition does not stop the evaluation: `isPermitted` in
+`pkg/api/authz.go` falls through to `defaultPolicy` after a denied user/group policy, so
+a listed user reading *another* listed user's namespace is allowed by
+`defaultPolicy: ["read"]` rather than rejected by the condition. A condition denial is
+only surfaced as `403 <message>` for actions `defaultPolicy` does not grant — i.e.
+writes. Anonymous access is empty, so the reader still has to be an authenticated
+employee.
+
+| operation | who |
+|---|---|
+| write `personal/<own>/**` | that employee only |
+| write someone else's `personal/**` | nobody |
+| read any `personal/**` | any authenticated employee |
+| anything, anonymous | `401` |
 
 ## Adding a user
 
@@ -101,9 +122,9 @@ authenticated identity — write isolation does not depend on it.
 
    ```bash
    flux --context tke-cls-9zpon9y1 reconcile externalsecret zot-config-secrets -n zot
-   flux --context tke-cls-9zpon9y1 reconcile kustomization zot-config -n zot
-   kubectl --context tke-cls-9zpon9y1 -n zot get cm zot-config \
-     -o jsonpath='{.data.config\.json}' | jq '.http.accessControl.repositories["personal/**"]'
+   flux --context tke-cls-9zpon9y1 reconcile kustomization zot-pre
+   kubectl --context tke-cls-9zpon9y1 -n zot get secret zot-config \
+     -o jsonpath='{.data.config\.json}' | base64 -d | jq '.http.accessControl.repositories["personal/**"]'
    ```
 
 3. **Restart zot** — the access-control config is only read at startup:
@@ -124,7 +145,8 @@ authenticated identity — write isolation does not depend on it.
 
 - 403 on push **plus** `username` correct in the logs **plus** no `reason` detail ⇒ the
   authorizing policy did not match (wrong `users`/`groups`), not a credential problem.
-  Re-check the rendered ConfigMap, not the repo file.
+  Re-check the rendered Secret (`kubectl -n zot get secret zot-config
+  -o jsonpath='{.data.config\.json}' | base64 -d`), not the repo file.
 - 401 instead of 403 ⇒ the API key is unknown/expired, or the `-u` username does not
   match the identity stored with the key.
 - A push rejected with a custom message from a condition ⇒ authn and policy matching are

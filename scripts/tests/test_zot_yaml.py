@@ -1,0 +1,275 @@
+"""Contracts for plain YAML + yq merging; no production credentials."""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+PARTS = ROOT / "apps/tencentcloud/zot/config"
+SCRIPT = PARTS / "merge-config.sh"
+
+
+class YamlMergeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        assert SCRIPT.is_file(), "YAML merge script is not implemented"
+        cls.yq = os.environ.get("YQ_BINARY", "yq")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="zot-yaml-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.inputs, self.output = self.root / "inputs", self.root / "output"
+        self.inputs.mkdir()
+        self.output.mkdir()
+        for name in ("base", "access-control", "sync"):
+            shutil.copyfile(PARTS / (name + ".yaml"), self.inputs / (name + ".yaml"))
+        self.values = {
+            "region": "test-region", "bucket": "test-bucket",
+            "accessKey": "test-access-key", "accessSecret": "test-access-secret",
+            "redisPassword": "test-redis-password", "clientId": "test-client-id",
+            "clientSecret": "test-client-secret", "personalUsers": '["alice@pingcap.com"]',
+        }
+        for key, value in self.values.items():
+            (self.inputs / key).write_text(value)
+        self.validator = self.root / "verify"
+        self.validator.write_text(
+            '#!/bin/sh\n'
+            '[ "$1" = verify ] && [ -s "$2" ] || exit 2\n'
+            'printf "called\\n" >> "$VERIFY_CALLS"\n'
+            '[ "${VERIFY_REJECT:-0}" = 0 ] || exit 17\n'
+        )
+        self.validator.chmod(0o700)
+        self.env = {
+            **os.environ, "YQ_BINARY": self.yq, "ZOT_BINARY": str(self.validator),
+            "INPUT_DIR": str(self.inputs), "OUTPUT_DIR": str(self.output),
+            "VERIFY_CALLS": str(self.root / "calls"), "SH_BINARY": "/bin/sh",
+        }
+
+    def read_yaml(self, path):
+        result = subprocess.run([self.yq, "-o=json", ".", str(path)],
+                                capture_output=True, text=True, check=True)
+        return json.loads(result.stdout)
+
+    def write_yaml(self, path, value):
+        result = subprocess.run([self.yq, "-P", ".", "-"], input=json.dumps(value),
+                                capture_output=True, text=True, check=True)
+        path.write_text(result.stdout)
+
+    def merge(self, success=True):
+        result = subprocess.run(["/bin/sh", str(SCRIPT), "--once"], env=self.env,
+                                capture_output=True, text=True, timeout=30)
+        if success:
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return self.read_yaml(self.output / "config.yaml")
+        self.assertNotEqual(result.returncode, 0)
+        for value in self.values.values():
+            self.assertNotIn(value, result.stdout + result.stderr)
+
+    def test_baseline_semantics_and_plain_yaml(self):
+        config = self.merge()
+        canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
+        self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
+                         "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
+        for name in ("base", "access-control", "sync"):
+            source = (self.inputs / (name + ".yaml")).read_text()
+            self.assertNotIn("{{", source)
+            self.assertNotIn("$input", source)
+            self.assertFalse(source.lstrip().startswith("{"))
+        self.assertEqual((self.output / "config.yaml").stat().st_mode & 0o777, 0o600)
+
+    def test_independent_parts(self):
+        baseline = self.merge()
+        cases = [
+            ("base", ("log", "level"), "debug", ("log",)),
+            ("access-control", ("http", "accessControl", "adminPolicy", "users"),
+             ["test-admin"], ("http", "accessControl")),
+            ("sync", ("extensions", "sync", "downloadDir"), "/tmp/test-sync",
+             ("extensions", "sync")),
+        ]
+        for name, path, value, changed_root in cases:
+            with self.subTest(source=name):
+                source = self.inputs / (name + ".yaml")
+                before = source.read_text()
+                part = self.read_yaml(source)
+                node = part
+                for key in path[:-1]:
+                    node = node[key]
+                node[path[-1]] = value
+                self.write_yaml(source, part)
+                actual, expected = self.merge(), copy.deepcopy(baseline)
+                left, right = actual, expected
+                for key in changed_root[:-1]:
+                    left, right = left[key], right[key]
+                self.assertNotEqual(left[changed_root[-1]], right[changed_root[-1]])
+                del left[changed_root[-1]], right[changed_root[-1]]
+                self.assertEqual(actual, expected)
+                source.write_text(before)
+
+    def test_unchanged_does_not_republish_or_reverify(self):
+        self.merge()
+        path = self.output / "config.yaml"
+        before = path.stat()
+        self.merge()
+        after = path.stat()
+        self.assertEqual((before.st_ino, before.st_mtime_ns),
+                         (after.st_ino, after.st_mtime_ns))
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["called"])
+
+    def test_validator_rejection_preserves_previous_output(self):
+        self.merge()
+        before = (self.output / "config.yaml").read_bytes()
+        path = self.inputs / "base.yaml"
+        part = self.read_yaml(path)
+        part["log"]["level"] = "debug"
+        self.write_yaml(path, part)
+        self.env["VERIFY_REJECT"] = "1"
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+        self.assertEqual(sorted(p.name for p in self.output.iterdir()), ["config.yaml"])
+
+    def test_missing_input_never_creates_output(self):
+        for name in (*self.values, "base.yaml", "access-control.yaml", "sync.yaml"):
+            with self.subTest(input=name):
+                path = self.inputs / name
+                value = path.read_bytes()
+                path.unlink()
+                self.merge(success=False)
+                self.assertFalse((self.output / "config.yaml").exists())
+                path.write_bytes(value)
+
+    def test_duplicate_keys_and_ownership_conflicts(self):
+        path = self.inputs / "base.yaml"
+        before = path.read_text()
+        for suffix in ("\nhttp: {}\n", "\nhttp:\n  accessControl: {}\n"):
+            path.write_text(before + suffix)
+            self.merge(success=False)
+        path.write_text(before)
+        for name, mutation in [
+            ("base", lambda p: p["http"].update(accessControl={})),
+            ("base", lambda p: p["storage"]["storageDriver"].update(secretkey="forbidden")),
+            ("access-control", lambda p: p.update(storage={})),
+            ("sync", lambda p: p["extensions"].update(ui={})),
+        ]:
+            with self.subTest(source=name):
+                target = self.inputs / (name + ".yaml")
+                old = target.read_text()
+                value = self.read_yaml(target)
+                mutation(value)
+                self.write_yaml(target, value)
+                self.merge(success=False)
+                target.write_text(old)
+
+    def test_multiple_documents_and_invalid_yaml(self):
+        path = self.inputs / "base.yaml"
+        before = path.read_text()
+        for suffix in ("\n---\n{}\n", "\nmalformed: [\n",
+                       "\nnested:\n  key: one\n  key: two\n"):
+            with self.subTest(suffix=suffix):
+                path.write_text(before + suffix)
+                self.merge(success=False)
+                self.assertFalse((self.output / "config.yaml").exists())
+
+    def test_invalid_personal_users_and_empty_required_value(self):
+        path = self.inputs / "personalUsers"
+        for invalid in ("null", "{}", "[42]", '[""]', "[invalid", ""):
+            with self.subTest(value=invalid):
+                path.write_text(invalid)
+                self.merge(success=False)
+        path.write_text("[]")
+        config = self.merge()
+        self.assertEqual(config["http"]["accessControl"]["repositories"]["personal/**"]["policies"][0]["users"], [])
+        before = (self.output / "config.yaml").read_bytes()
+        for name in self.values:
+            with self.subTest(empty_input=name):
+                target = self.inputs / name
+                old = target.read_bytes()
+                target.write_text("")
+                self.merge(success=False)
+                self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+                target.write_bytes(old)
+
+    def test_deployment_wiring(self):
+        release = self.read_yaml(ROOT / "apps/tencentcloud/zot/release.yaml")
+        values = release["spec"]["values"]
+        digest = values["image"]["tag"].split("@")[1]
+        init = values["initContainers"]
+        self.assertEqual([c["name"] for c in init],
+                         ["config-busybox", "config-yq", "config-init"])
+        bootstrap = init[-1]
+        self.assertEqual([c["name"] for c in values["extraContainers"]], ["config-merge"])
+        sidecar = values["extraContainers"][0]
+        self.assertEqual(bootstrap["command"],
+                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--once"])
+        self.assertEqual(sidecar["command"],
+                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--watch"])
+        for container in (bootstrap, sidecar):
+            self.assertNotIn("restartPolicy", container)
+            self.assertNotIn("startupProbe", container)
+            self.assertEqual(container["image"].split("@")[1], digest)
+        for field in ("env", "volumeMounts", "securityContext", "resources"):
+            self.assertEqual(bootstrap[field], sidecar[field])
+        self.assertEqual(values["extraArgs"], ["serve", "/run/zot/config.yaml"])
+        self.assertEqual(sidecar["readinessProbe"]["exec"]["command"],
+                          ["/tools/test", "-s", "/run/zot/config.yaml"])
+        self.assertTrue(all("@sha256:" in c["image"] for c in init + values["extraContainers"]))
+        for container in init[:-1]:
+            self.assertEqual([v["name"] for v in container["volumeMounts"]], ["config-tools"])
+        mounts = values["extraVolumeMounts"]
+        self.assertEqual(mounts, [{"name": "runtime-config", "mountPath": "/run/zot", "readOnly": True}])
+        volumes = {v["name"]: v for v in values["extraVolumes"]}
+        self.assertEqual(volumes["runtime-config"]["emptyDir"]["medium"], "Memory")
+        sources = volumes["config-inputs"]["projected"]["sources"]
+        self.assertIn({"secret": {"name": "zot-config-inputs"}}, sources)
+        self.assertIn("automountServiceAccountToken", release["spec"]["postRenderers"][0]["kustomize"]["patches"][0]["patch"])
+        external = self.read_yaml(ROOT / "apps/tencentcloud/zot/pre/inputs-secret.yaml")
+        self.assertNotIn("template", external["spec"]["target"])
+        self.assertEqual({d["secretKey"] for d in external["spec"]["data"]}, set(self.values))
+
+    def test_merge_script_is_not_post_build_substituted(self):
+        kustomization = self.read_yaml(PARTS / "kustomization.yaml")
+        generators = {g["name"]: g for g in kustomization["configMapGenerator"]}
+        annotations = generators["zot-config-merge"]["options"]["annotations"]
+        self.assertEqual(
+            annotations.get("kustomize.toolkit.fluxcd.io/substitute"), "disabled",
+            "Flux post-build substitution must stay disabled for the merge script: "
+            "envsubst resolves the script's POSIX ${VAR:-default} expansions, e.g. "
+            '${1:---watch} is written as the literal --watch, so the init container\'s '
+            "--once is ignored and the script recurses instead of finishing.",
+        )
+
+    def test_secret_characters_are_not_templates_or_yaml_syntax(self):
+        value = 'test- "\\\n\t&%/+?@ {{ no-template }}'
+        for key in ("accessSecret", "clientSecret", "redisPassword"):
+            (self.inputs / key).write_text(value)
+        config = self.merge()
+        self.assertEqual(config["storage"]["storageDriver"]["secretkey"], value)
+        self.assertEqual(config["http"]["auth"]["openid"]["providers"]["google"]["clientsecret"], value)
+        self.assertEqual(unquote(urlsplit(config["storage"]["cacheDriver"]["url"]).password), value)
+
+    def test_projected_directory_replacement_is_observed(self):
+        revision = self.root / "revision-1"
+        self.inputs.rename(revision)
+        self.inputs.mkdir()
+        (self.inputs / "..data").symlink_to(revision, target_is_directory=True)
+        first = self.merge()
+        second = self.root / "revision-2"
+        shutil.copytree(revision, second)
+        part = self.read_yaml(second / "base.yaml")
+        part["log"]["level"] = "debug"
+        self.write_yaml(second / "base.yaml", part)
+        (self.inputs / "..next").symlink_to(second, target_is_directory=True)
+        os.replace(self.inputs / "..next", self.inputs / "..data")
+        updated = self.merge()
+        self.assertEqual(first["log"]["level"], "info")
+        self.assertEqual(updated["log"]["level"], "debug")
+
+
+if __name__ == "__main__":
+    unittest.main()

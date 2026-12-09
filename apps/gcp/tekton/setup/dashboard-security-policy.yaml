@@ -1,4 +1,4 @@
-# Google OIDC login for the Tekton Dashboard (https://prow.tidb.net/tekton).
+# Google OIDC login for the Tekton Dashboard on both Prow hostnames.
 #
 # The pingcap.com domain restriction is enforced by the Google OAuth client:
 # it is an "Internal" Web application, so only PingCAP Workspace accounts can
@@ -25,7 +25,7 @@ spec:
       name: tekton-dashboard-oidc
     clientSecret:
       name: tekton-dashboard-oidc
-    redirectURL: https://prow.tidb.net/tekton/oauth2/callback
+    redirectURL: "https://%REQ(:authority)%/tekton/oauth2/callback"
     logoutPath: /tekton/logout
     scopes:
       - openid

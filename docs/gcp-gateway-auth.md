@@ -16,8 +16,11 @@ separately.
    browser traffic and Google ID tokens (JWT) for machine traffic in
    `SecurityPolicy`. Do not add OIDC/JWT validation middleware to each service.
 2. **Authorization is layered.** The Gateway enforces route-level principal
-   allowlists. A service enforces object-level ownership, tenant isolation and
-   business roles that the Gateway cannot see.
+   allowlists; the unified authorization service (`authzd` + OpenFGA,
+   `apps/gcp/authzd`) decides what a machine caller may do on a given path and
+   capability; and the service enforces object-level ownership, tenant
+   isolation and business roles that neither of the other two can see.
+   Removing one layer must not leave the next one failing open.
 3. **Two credential modes, never mixed.** A browser route is OIDC-only. A
    machine route is JWT-only and selected by an `Authorization: Bearer ...`
    header match. Do not put optional JWT or `passThroughAuthHeader` on a
@@ -35,7 +38,12 @@ separately.
    its ingress to the Gateway and to the consumers named with a reason —
    otherwise any Pod in the cluster can skip every `SecurityPolicy` with a
    ClusterIP request. `tibuild`'s API is the reference implementation
-   (`apps/gcp/tibuild/v2/networkpolicy.yaml`).
+   (`apps/gcp/tibuild/v2/networkpolicy.yaml`). The GKE cluster currently runs
+   with `networkPolicyConfig.disabled: true` (see
+   `docs/github-token-broker-https.md`), so these policies are committed but do
+   not filter traffic yet: until enforcement is switched on, the service's own
+   authorization is what refuses a direct ClusterIP caller, and it has to fail
+   closed on its own.
 
 ## Current inventory (GCP)
 
@@ -45,8 +53,8 @@ separately.
 | `prow.tidb.net/hook` | Public + Prow HMAC | GitHub webhook |
 | `prow.tidb.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
 | `prow.tidb.net/tibuild` (browser) | OIDC + CSRF | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. **Reads only** (`GET/HEAD/OPTIONS`); every mutating method is served by the machine route |
-| `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist | `tibuild-v2-machine-jwt`; service accounts only |
-| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-portal`; no other Pod can bypass the Gateway |
+| `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
+| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
 | `prow.tidb.net/dashboard/` | OIDC + CSRF | CI Dashboard |
 | `prow.tidb.net/tekton` | OIDC + CSRF | Tekton Dashboard |
 | `prow.tidb.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
@@ -60,12 +68,14 @@ No public HTTPRoute exists for `publisher` (removed), `ee-portal`,
 services are ClusterIP-only; Gateway policy does not apply. If one is exposed
 later, add a route and a policy in the same change.
 
-`ee-portal` is the newest of these and is **not expected back**: its route
-authorized any OIDC employee with no principal allowlist, and its TiBuild pages
-only called `/tibuild/api/v2`. It is used through a port-forward now; a browser
-deployment would need its own authorization model before a route is added. It is
-one of the namespaces `tibuild`'s NetworkPolicy admits by name, because its
-server proxies those pages to the in-cluster Service.
+`ee-portal` is **not expected back**: its route authorized any OIDC employee
+with no principal allowlist, and its TiBuild pages only called
+`/tibuild/api/v2`. It was removed on 2026-12-02 together with its deployment and
+its namespace entry in the `tibuild` NetworkPolicy; a browser deployment would
+need its own authorization model before a route is added.
+
+`authzd` itself is internal: it is reached only over gRPC from the `eg-internal`
+data plane (`apps/gcp/authzd/network.yaml`) and has no HTTP route.
 
 ## Public allowlist
 
@@ -86,10 +96,10 @@ Everything else needs OIDC or JWT.
 - **`b8720cf0` privileged operations.** Done at the Gateway:
   `tibuild-v2` publish/hotfix/artifact/tidbcloud paths and every mutating method
   under `/tibuild` are served by the JWT-only route allowlisted to the
-  automation service accounts (`privileged-access.yaml`); the browser route is
-  reads only. `chatops-lark` sender authorization and the token broker's
-  fail-open policy are service-side checks and cannot be expressed by an HTTP
-  SecurityPolicy.
+  automation service accounts (`privileged-access.yaml`), and that policy calls
+  `authzd` for the per-path capability check; the browser route is reads only.
+  `chatops-lark` sender authorization and the token broker's fail-open policy
+  are service-side checks and cannot be expressed by an HTTP SecurityPolicy.
 - **`615a8b6d` client-supplied identity.** `tibuild-v2` read `X-User-*` without
   the Gateway setting or stripping them. All three layers now close it: the
   mutating path is JWT-only, where `claimToHeaders` writes the claims Envoy
@@ -105,6 +115,15 @@ Everything else needs OIDC or JWT.
 - **`ci-dashboard` row-level authorization.** The Gateway verifies the user, but
   which repositories/jobs/spend rows a user may see is application
   authorization.
+- **`tibuild` in-service authorization.** The Gateway and `authzd` decide what a
+  machine caller may do on a path; the service keeps the per-build ownership
+  rule and the `authorization.mode` gate. Deployed modes are `enforce`
+  (`apps/gcp/tibuild/v2/external-secret-config.yaml` and
+  `apps/gcp/authzd/workload.yaml`), but an unset or misspelled mode used to be
+  read as "allow every mutation" (`PingCAP-QE/ee-apps` `tibuild/pkg/authz`).
+  That is being fixed to fail closed; until the fix ships, the configuration is
+  the only thing holding the ClusterIP path, because the NetworkPolicy above
+  does not filter yet.
 - **`dl` KS3/OCI/GCS target scope.** The Gateway can require authentication, but
   bucket/registry allowlists remain in `dl` (and are already enforced for OCI
   and GCS).
@@ -151,16 +170,122 @@ service code and is therefore the fallback, not the preferred design.
    (`claimToHeaders` on the `google` provider); the second half of the normalizer
    becomes relevant again only if a browser-facing service needs to authorize a
    person.
-5. **Separately:** fix service-side authorization for `chatops-lark`, the token
+5. **Done for the TiBuild write path:** the machine and privileged routes call
+   the unified authorization service (`extAuth` → `authzd`, `ee-authz`
+   namespace) with `AUTHZD_DECISION_MODE=enforce`, `failOpen: false` and a
+   per-path capability check from the registry. The vendored copy under
+   `apps/gcp/authzd/registry/` is pinned to a `PingCAP-QE/ee-apps` revision
+   (`registry/SOURCE`, checked by `scripts/check_authz_registry_pin.sh`), so a
+   route that is not registered is denied rather than silently allowed. Other
+   services and the surfaces deliberately left to their own model are recorded
+   in `PingCAP-QE/ee-apps` `docs/authz/deferred-scope.md`.
+6. **Separately:** fix service-side authorization for `chatops-lark`, the token
    broker's fail-open policy, `ci-dashboard` row-level access and `dl` KS3
    allowlists. These are not Gateway policy work.
+
+## TiRelease hostname cutover
+
+Keep Prod2 TiRelease on `prow.tidb.net` until all gates below pass. The
+Gateway accepting the `prow.pingcap.net` JWT audience does not establish that
+authzd authorizes that hostname: registry matching requires the exact host,
+route, method and path. This is a configuration/code finding, not evidence of
+an observed production failure.
+
+1. Add aliases for all 22 TiBuild machine rules in
+   `PingCAP-QE/ee-apps/authzd/policies/registry-v1.json`, preserving the old
+   rules. Only the alias ID and host change; checks, mode, route, method, path
+   and priority stay identical. Merge that source change first, then copy the
+   reviewed registry here and update `apps/gcp/authzd/registry/SOURCE` to the
+   exact source commit. `scripts/check_authz_registry_pin.sh` must pass before
+   merging the GitOps change. The resulting registry has 45 rules: 22 per
+   TiBuild hostname and the unchanged GitHub token broker rule.
+2. Deploy an authzd image that supports JWT audience lists together with
+   `apps/gcp/authzd/credential-modes.json`. Its machine mode must accept both
+   `prow.tidb.net` and `prow.pingcap.net`; the browser audience remains separate.
+   The Gateway and TiBuild service already accept both, but authzd validates
+   the token independently. A hostname rule alone cannot make a new-audience
+   token pass. Credential modes are public trust configuration in a generated
+   ConfigMap; the OpenFGA API credential remains in `authzd-config`.
+   Let Flux reconcile the GCP authzd change. Its generated ConfigMap name
+   includes a content hash, so the changed volume reference rolls the
+   deployment. authzd parses the registry at process startup; a ConfigMap
+   comparison alone does not prove both processes loaded it. Require the
+   rollout, both ready replicas, and their mounted ConfigMap to match:
+
+   ```bash
+   gcp_context=gke_pingcap-testing-account_us-central1-c_prow
+   authz_kubectl() { kubectl --context "$gcp_context" -n ee-authz "$@"; }
+   authz_kubectl rollout status deployment/authzd --timeout=120s
+   authz_kubectl get deployment authzd -o json | jq -e '
+     .status.observedGeneration >= .metadata.generation and
+     .spec.replicas == 2 and .status.replicas == 2 and
+     .status.updatedReplicas == 2 and .status.readyReplicas == 2 and
+     .status.availableReplicas == 2'
+   registry_cm=$(authz_kubectl get deployment authzd -o json |
+     jq -r '.spec.template.spec.volumes[] | select(.name == "registry") | .configMap.name')
+   diff -u <(jq -S . apps/gcp/authzd/registry/registry-v1.json) \
+     <(authz_kubectl get configmap "$registry_cm" -o json |
+       jq -r '.data["registry-v1.json"]' | jq -S .)
+   credential_cm=$(authz_kubectl get deployment authzd -o json |
+     jq -r '.spec.template.spec.containers[] | .env[] | select(.name == "AUTHZD_CREDENTIAL_MODES") | .valueFrom.configMapKeyRef.name')
+   authz_kubectl get configmap "$credential_cm" -o json | jq -e '
+     .data["credential-modes.json"] | fromjson |
+     .machine.audiences == ["prow.tidb.net", "prow.pingcap.net"]'
+   authz_kubectl get pods -l app=authzd -o json | jq -e --arg cm "$registry_cm" --arg credentials "$credential_cm" '
+     [.items[] | select(.metadata.deletionTimestamp == null)] |
+     length == 2 and all(.[];
+       .status.phase == "Running" and
+       any(.status.conditions[]?; .type == "Ready" and .status == "True") and
+       any(.spec.volumes[]; .name == "registry" and .configMap.name == $cm) and
+       any(.spec.containers[].env[]?;
+         .name == "AUTHZD_CREDENTIAL_MODES" and .valueFrom.configMapKeyRef.name == $credentials))'
+   ```
+
+   Stop if any check fails. Keep `AUTHZD_DECISION_MODE=enforce`; readiness
+   alone does not verify a caller's JWT configuration or OpenFGA grant.
+3. Use TiRelease's existing service account
+   `tirelease-tibuild-client@pingcap-testing-account.iam.gserviceaccount.com`.
+   Select a read that this identity already succeeds at on the old domain,
+   such as `GET /tibuild/api/v2/devbuilds/<TiRelease-owned-build-id>`. Mint an
+   ID token with the matching audience for each host using the existing
+   identity, and require HTTP 200 on both domains without following redirects.
+   If existing impersonation access is available, for example:
+
+   ```bash
+   # Substitute an existing build that TiRelease may read; do not create a build.
+   read_path='/tibuild/api/v2/devbuilds/<TiRelease-owned-build-id>'
+   for host in prow.tidb.net prow.pingcap.net; do
+     token=$(gcloud auth print-identity-token \
+       --impersonate-service-account=tirelease-tibuild-client@pingcap-testing-account.iam.gserviceaccount.com \
+       --audiences="$host" --include-email) || break
+     status=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+       curl --config - --silent --show-error --max-time 30 \
+         --output /dev/null --write-out '%{http_code}' "https://$host$read_path")
+     unset token
+     printf '%s: HTTP %s\n' "$host" "$status"
+     [ "$status" = 200 ] || break
+   done
+   ```
+
+   Require both successes, then correlate the probe window with authzd
+   decisions for the same principal and capability: `outcome=allow`,
+   `reason_code=authorized`, and `would_deny=false`. A 401/403/404, redirect,
+   missing decision, or decision from a different identity does not pass this
+   gate. Check authzd's own JWT audience configuration as well as the Gateway
+   if the new audience fails. Do not add grants to make a probe pass.
+4. Only after recording that evidence, change the main and webhook TiRelease
+   `baseURL`, `audience` and `ociFileserverURL` in a separate Prod2 cutover.
+   The OCI fileserver has its own authorization path, so verify an existing
+   TiRelease artifact download on its new URL as well. Retain the old-host
+   rules for rollback; revert the client URLs and audience if cutover fails.
 
 ## Regression guard
 
 `scripts/check_gcp_route_csrf.sh` asserts that the TiBuild browser policy stays
 OIDC-only (no JWT provider, no `passThroughAuthHeader`), that the machine route
-still requires a verified JWT, that the documented privileged prefixes are all on
-the machine route, that `/tibuild` serves mutating methods there and only there,
-and that every browser rule strips the client's `X-User-*` headers. It also fails
-if an `ee-portal` route reappears. Extend that script when a
-new protected route is added.
+still requires a verified JWT and still calls `authzd` with `failOpen: false`,
+that the documented privileged prefixes are all on the machine route, that
+`/tibuild` serves mutating methods there and only there, that every browser rule
+strips the client's `X-User-*` headers, and that the API NetworkPolicy admits
+exactly the reviewed namespaces. It also fails if an `ee-portal` route
+reappears. Extend that script when a new protected route is added.

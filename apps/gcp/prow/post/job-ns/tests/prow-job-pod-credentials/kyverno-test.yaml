@@ -1,7 +1,7 @@
 # FLA-326 regression suite for the gcp `prow-test-pods` policies.
 #
 # Four CEL `NamespacedValidatingPolicy` objects, evaluated per Pod:
-#   org-token  -- org bot PAT (`github-token`), Audit
+#   org-token  -- org bot PAT (`github-token`), denies (restored 2026-12-07)
 #   org-ssh    -- bot SSH key, denies any container other than `clonerefs`
 #                 mounting it
 #   org-admin  -- privileged ServiceAccounts, Audit

@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - serviceaccount.yaml
   - warehouse-recovery-rbac.yaml
+  - warehouse-recovery-inspector.yaml
   - cronjobs.yaml
   - resource-serving-cronjob.yaml
   - aws-warehouse-cronjob.yaml

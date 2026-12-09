@@ -68,9 +68,9 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `gcp` | 22 | 22 | 0 | 70 | 51 |
-| `tencentcloud` | 17 | 17 | 0 | 42 | 38 |
-| `prod2` | 6 | 6 | 0 | 14 | 26 |
-| **Total** | **45** | **45** | **0** | **126** | **87** |
+| `tencentcloud` | 17 | 17 | 0 | 43 | 38 |
+| `prod2` | 6 | 6 | 0 | 13 | 25 |
+| **Total** | **45** | **45** | **0** | **126** | **86** |
 
 ### Consumers by namespace
 
@@ -121,7 +121,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `kafka` | APP | 1 | `tencentcloud_cloudevents_kafka_password` |
 | `prow-test-pods` | CI | 7 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-token` |
 | `tibuild` | APP | 3 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `github-bot-token`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbx-ops-client-tibuild-v2-basic-auth` |
-| `zot` | APP | 4 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_personal_users`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
+| `zot` | APP | 5 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_personal_users`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
 
 #### `prod2`
 
@@ -129,7 +129,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | :--- | :--- | ---: | :--- |
 | `arc-runners` | single store | 1 | `arc__repo__pingcap__tiup__github_app_installation_id`, `gha__system__github_app_id`, `gha__system__github_app_private_key` |
 | `dl` | single store | 2 | `prod2_dl_config_json`, `prod2_publisher_worker_dockerconfig_json` |
-| `infra` | single store | 2 | `gcp_wildcard_pingcap_cn_cert_json`, `gcp_wildcard_pingcap_net_cert_json` |
+| `infra` | single store | 1 | `gcp_wildcard_pingcap_net_cert_json` |
 | `tibuild` | single store | 4 | `gcp_sa_json_ee-releaser`, `github-bot-token`, `prod2_ee-releasor_dockerconfig_json`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tibuild_v2_lark_channels`, `tiup-prod-mirror-url`, `tiup-prod-private-key-json`, `tiup-staging-mirror-url`, `tiup-staging-private-key-json` |
 | `tirelease` | single store | 1 | `tirelease-tibuild-sa-key_json`, `tirelease_secret_json` |
 | `zot` | single store | 4 | `google-oauth2-client-zot`, `prod2_zot_htpasswd`, `prod2_zot_redis_password`, `prod2_zot_s3`, `prod2_zot_sessionKeys_json`, `prod2_zot_sync_auth_credentials_json` |
@@ -156,9 +156,9 @@ up as a reviewable diff instead of silently widening the blast radius.
 | CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 9 | 11 |
 | JENKINS | `ee-gcp-sm-ci-app` | `jenkins` | 10 | 8 |
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
-| APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 13 | 20 |
+| APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 14 | 20 |
 
-`prod2` keeps a single store; 6 namespaces, 26 distinct secret names.
+`prod2` keeps a single store; 6 namespaces, 25 distinct secret names.
 
 The same store keeps the organisation-wide GitHub App private key (`gha__system__github_app_private_key`) readable from `arc-runners`, so narrowing this store's GCP IAM does not reduce that key's reach: it needs a separate store or an explicit accepted risk.
 
@@ -209,7 +209,6 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `gcp_sa_json_ee-releaser` | `tencentcloud` | `tibuild` |
 | `gcp_sa_json_ee-releaser` | `prod2` | `tibuild` |
 | `gcp_tibuild_cloudevent_hmac` | `gcp` | `ee-cd`, `tibuild` |
-| `gcp_wildcard_pingcap_cn_cert_json` | `prod2` | `infra` |
 | `gcp_wildcard_pingcap_net_cert_json` | `gcp` | `infra` |
 | `gcp_wildcard_pingcap_net_cert_json` | `tencentcloud` | `infra` |
 | `gcp_wildcard_pingcap_net_cert_json` | `prod2` | `infra` |

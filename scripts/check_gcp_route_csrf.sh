@@ -76,18 +76,35 @@ check_oidc_only_browser_policy() {
 check_oidc_only_browser_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild v2-tibuild-v2
 
 check_machine_policy() {
-  local file=$1 route=$2 audience=$3
+  local file=$1 route=$2
+  shift 2
+  if (( $# == 0 )); then
+    echo "FAIL: no expected hostnames specified for $file" >&2
+    return 1
+  fi
+  if (( $# != 2 )); then
+    echo "FAIL: $file must specify both expected hostnames" >&2
+    return 1
+  fi
+  local first_hostname=$1 second_hostname=$2
   local directory
   directory=$(dirname "$file")
   yq eval -e '.resources[] | select(. == "machine-access.yaml")' \
     "$repo_root/$directory/kustomization.yaml" > /dev/null
+  if ! FIRST_HOSTNAME="$first_hostname" SECOND_HOSTNAME="$second_hostname" yq eval -e '
+    select(.kind == "HTTPRoute") |
+    (.spec.hostnames | length == 2) and
+    .spec.hostnames[0] == strenv(FIRST_HOSTNAME) and
+    .spec.hostnames[1] == strenv(SECOND_HOSTNAME)
+  ' "$repo_root/$file" > /dev/null; then
+    echo "FAIL: $file must serve both expected hostnames" >&2
+    return 1
+  fi
   # GET + Bearer must outrank the browser GET match; retain the method-less
   # Bearer fallback for other methods with the same rewrite and backend.
-  ROUTE="$route" AUDIENCE="$audience" yq eval -e '
+  ROUTE="$route" yq eval -e '
     select(.kind == "HTTPRoute") |
     .metadata.name == strenv(ROUTE) and
-    (.spec.hostnames | length == 1) and
-    .spec.hostnames[0] == strenv(AUDIENCE) and
     (.spec.rules | length == 2) and
     .spec.rules[0].matches[0].method == "GET" and
     (.spec.rules[1].matches[0] | has("method") | not) and
@@ -118,15 +135,16 @@ check_machine_policy() {
     echo "FAIL: $file must target one or two HTTPRoutes (found ${targets:-0})" >&2
     return 1
   fi
-  if ! ROUTE="$route" AUDIENCE="$audience" yq eval -e '
+  if ! FIRST_HOSTNAME="$first_hostname" SECOND_HOSTNAME="$second_hostname" yq eval -e '
     select(.kind == "SecurityPolicy") |
     (.spec | has("oidc") | not) and
     .spec.jwt.optional == false and
     (.spec.jwt.providers | length == 1) and
     .spec.jwt.providers[0].issuer == "https://accounts.google.com" and
     .spec.jwt.providers[0].remoteJWKS.uri == "https://www.googleapis.com/oauth2/v3/certs" and
-    (.spec.jwt.providers[0].audiences | length == 1) and
-    .spec.jwt.providers[0].audiences[0] == strenv(AUDIENCE)
+    (.spec.jwt.providers[0].audiences | length == 2) and
+    .spec.jwt.providers[0].audiences[0] == strenv(FIRST_HOSTNAME) and
+    .spec.jwt.providers[0].audiences[1] == strenv(SECOND_HOSTNAME)
   ' "$repo_root/$file" > /dev/null; then
     echo "FAIL: $file must require JWT authentication without OIDC fallback" >&2
     return 1
@@ -134,7 +152,69 @@ check_machine_policy() {
   echo "PASS: $route requires a verified JWT"
 }
 
-check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine prow.tidb.net
+check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine prow.tidb.net prow.pingcap.net
+
+# Gateway JWT acceptance alone does not make a token valid at authzd. Keep its
+# independent verifier on the same two machine audiences and ensure this public
+# configuration is actually supplied to the deployment through GitOps.
+check_authzd_machine_audiences() {
+  local directory="$repo_root/apps/gcp/authzd"
+  if ! yq eval -e '
+    .machine.issuer == "https://accounts.google.com" and
+    .machine.jwks_url == "https://www.googleapis.com/oauth2/v3/certs" and
+    .machine.header == "authorization" and
+    (.machine | has("audience") | not) and
+    (.machine.audiences | length == 2) and
+    .machine.audiences[0] == "prow.tidb.net" and
+    .machine.audiences[1] == "prow.pingcap.net" and
+    .browser.audience != .machine.audiences[0] and
+    .browser.audience != .machine.audiences[1] and
+    .browser.header != .machine.header
+  ' "$directory/credential-modes.json" > /dev/null; then
+    echo "FAIL: authzd must accept both TiBuild machine audiences, separately from the browser audience" >&2
+    return 1
+  fi
+  yq eval -e '
+    .configMapGenerator[] | select(.name == "authzd-credentials") |
+    .files[0] == "credential-modes.json"
+  ' "$directory/kustomization.yaml" > /dev/null
+  yq eval -e '
+    select(.kind == "Deployment") |
+    [.spec.template.spec.containers[].env[] | select(.name == "AUTHZD_CREDENTIAL_MODES") |
+     select(.valueFrom.configMapKeyRef.name == "authzd-credentials" and
+            .valueFrom.configMapKeyRef.key == "credential-modes.json")] | length == 1
+  ' "$directory/workload.yaml" > /dev/null
+  echo "PASS: authzd accepts both machine audiences from reviewed GitOps configuration"
+}
+
+check_authzd_machine_audiences
+
+# The machine (write) path must keep the external authorization check attached
+# and fail closed. authzd is the unified authorization service (apps/gcp/authzd,
+# decisions in OpenFGA); detaching extAuth, or flipping failOpen, silently
+# reduces the write path to the JWT service-account allowlist above.
+check_machine_ext_authz() {
+  local file=$1
+  if ! yq eval -e '
+    select(.kind == "SecurityPolicy") |
+    .metadata.name == "tibuild-v2-machine-jwt" and
+    .spec.extAuth.failOpen == false and
+    .spec.extAuth.statusOnError == 503 and
+    (.spec.extAuth.grpc.backendRefs | length == 1) and
+    .spec.extAuth.grpc.backendRefs[0].name == "authzd" and
+    .spec.extAuth.grpc.backendRefs[0].namespace == "ee-authz" and
+    (.spec.extAuth.grpc.backendRefs[0].port == 9002) and
+    (.spec.extAuth.contextExtensions | length == 2) and
+    .spec.extAuth.contextExtensions[0].name == "identity_mode" and
+    .spec.extAuth.contextExtensions[1].name == "route_id"
+  ' "$repo_root/$file" > /dev/null; then
+    echo "FAIL: $file must call authzd for every machine request and fail closed (failOpen: false, statusOnError: 503)" >&2
+    return 1
+  fi
+  echo "PASS: tibuild machine route authorizes through authzd and fails closed"
+}
+
+check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 
 # Headerless browser fallbacks must remain available to cookie clients.
 for file in apps/gcp/tibuild/v2/release.yaml apps/gcp/ci-dashboard/release.yaml; do
@@ -270,10 +350,11 @@ check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 # in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
 # every SecurityPolicy above — the authentication finding this closes.
 # The admitted namespaces are reviewed: infra is the Envoy data plane, tibuild
-# is the release itself, and chatops-lark proxies through the in-cluster Service
-# (creating devbuilds and hotfix tags). ee-portal was removed on 2026-12-02 with
-# its deployment; adding a namespace here needs a reason it cannot use the
-# Gateway.
+# is the release itself, chatops-lark proxies through the in-cluster Service
+# (creating devbuilds and hotfix tags), and ee-cd runs the Tekton delivery
+# tasks that present a service-account token and therefore cannot use the
+# Gateway. ee-portal was removed on 2026-12-02 with its deployment; adding a
+# namespace here needs a reason it cannot use the Gateway.
 check_tibuild_service_isolation() {
   local directory=apps/gcp/tibuild/v2
   local file=$directory/networkpolicy.yaml
@@ -294,7 +375,7 @@ check_tibuild_service_isolation() {
     (.spec.ingress | length == 1) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
-     == "infra,tibuild,chatops-lark") and
+     == "infra,tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
     .spec.ingress[0].ports[0].port == 80
   ' "$repo_root/$file" > /dev/null; then

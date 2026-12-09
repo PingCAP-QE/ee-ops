@@ -1,0 +1,119 @@
+# Hourly ordinary AWS recovery; released image and worker guard verified in GKE.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cost-insight-warehouse-recovery-inspector
+  namespace: apps
+  annotations:
+    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/47633237275
+    rollout.pingcap.com/source-commit: 1c697fed1a4399ea603ccf5db8de4d547ca8c549
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cost-insight-warehouse-recovery-inspector
+  namespace: apps
+  annotations:
+    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/47633237275
+    rollout.pingcap.com/source-commit: 1c697fed1a4399ea603ccf5db8de4d547ca8c549
+rules:
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    verbs:
+      - list
+      - create
+  - apiGroups:
+      - batch
+    resources:
+      - cronjobs
+    resourceNames:
+      - cost-insight-sync-aws-warehouse-summary
+    verbs:
+      - get
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cost-insight-warehouse-recovery-inspector
+  namespace: apps
+  annotations:
+    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/47633237275
+    rollout.pingcap.com/source-commit: 1c697fed1a4399ea603ccf5db8de4d547ca8c549
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cost-insight-warehouse-recovery-inspector
+subjects:
+  - kind: ServiceAccount
+    name: cost-insight-warehouse-recovery-inspector
+    namespace: apps
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-warehouse-recovery-inspector
+  namespace: apps
+  annotations:
+    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/47633237275
+    rollout.pingcap.com/source-commit: 1c697fed1a4399ea603ccf5db8de4d547ca8c549
+spec:
+  schedule: 0 * * * *
+  timeZone: Asia/Shanghai
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cost-insight-warehouse-recovery-inspector
+            app.kubernetes.io/part-of: cost-insight
+        spec:
+          serviceAccountName: cost-insight-warehouse-recovery-inspector
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+          nodeSelector:
+            cloud.google.com/compute-class: ee-application
+            kubernetes.io/arch: amd64
+          containers:
+            - name: inspect
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-2-g1c697fed@sha256:c5e54fbd912b3df26a38d30cb248ad0636202a92627f85a41bd3d1ca5dec4999
+              command:
+                - cost-insight
+              args:
+                - retry-failed-warehouse-jobs
+                - --image
+                - ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-2-g1c697fed@sha256:c5e54fbd912b3df26a38d30cb248ad0636202a92627f85a41bd3d1ca5dec4999
+              envFrom:
+                - secretRef:
+                    name: ci-dashboard-eq-prd-insight-db
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL

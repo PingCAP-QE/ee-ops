@@ -15,6 +15,7 @@ spec:
       namespace: infra
   hostnames:
     - prow.tidb.net
+    - prow.pingcap.net
   rules:
     # The browser route matches GET too. Matching both the method and Bearer
     # header gives machine reads priority without changing browser OIDC access.
@@ -78,6 +79,7 @@ spec:
           uri: https://www.googleapis.com/oauth2/v3/certs
         audiences:
           - prow.tidb.net
+          - prow.pingcap.net
         # Publish the verified claims as request headers so the service can
         # authorize the caller without parsing tokens itself. Envoy writes these
         # from the claims it validated, and because `optional: false` rejects a
@@ -90,11 +92,13 @@ spec:
             header: X-User-Email
           - claim: name
             header: X-User-Name
-  # External authorization, observation only. authzd verifies the same Bearer
-  # token independently and records what enforcement would decide; it returns
-  # allow for every request while AUTHZD_DECISION_MODE is observe, so nothing a
-  # client sees changes. The identity mode and route id are context extensions:
-  # authzd never infers either from client headers.
+  # External authorization: every request on this policy is checked against
+  # authzd (apps/gcp/authzd), which answers from OpenFGA using the pinned
+  # registry (apps/gcp/authzd/registry/, one rule per tibuild path and
+  # capability). AUTHZD_DECISION_MODE is `enforce` and extAuth fails closed, so
+  # a route the registry does not list is denied ("route_not_registered") rather
+  # than allowed. The identity mode and route id are context extensions: authzd
+  # never infers either from client headers.
   #
   # This policy also targets tibuild-v2-privileged, deliberately: a POST with a
   # Bearer token matches both that route's method rule and this route's header
