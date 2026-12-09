@@ -119,10 +119,10 @@ spec:
         - prow.tidb.net
         - prow.pingcap.net
       rules:
-        # Reads only. Every mutating method under /tibuild is served by the
-        # machine-only route in privileged-access.yaml; keeping the two method
-        # sets disjoint is what makes the split deterministic, because Envoy
-        # Gateway orders same-path routes without considering the method.
+        # Reads and the exact browser DevBuild create request use OIDC + CSRF.
+        # The create marker selects this route; the API verifies the browser
+        # identity and checks its rollout setting. Other writes use the
+        # machine-only route in privileged-access.yaml.
         #
         # One rule per method: the Gateway API only allows a ReplacePrefixMatch
         # URLRewrite when the rule carries exactly one path match, so a single
@@ -181,6 +181,27 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-User-Id
+                  - X-User-Email
+                  - X-User-Name
+        - matches:
+            - path:
+                type: Exact
+                value: /tibuild/api/v2/devbuilds
+              method: POST
+              headers:
+                - name: X-Tibuild-Client
+                  type: Exact
+                  value: web
+          filters:
+            - type: URLRewrite
+              urlRewrite:
+                path:
+                  type: ReplaceFullPath
+                  replaceFullPath: /api/v2/devbuilds
             - type: RequestHeaderModifier
               requestHeaderModifier:
                 remove:

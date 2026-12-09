@@ -17,8 +17,9 @@ falling back to `Referer` only when `Origin` is absent. Missing both headers,
 host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
-alias) is removed from this repo; `/tibuild/api/v2/*` is covered by the TiBuild
-policy, except the privileged prefixes listed below.
+alias) is removed from this repo. The TiBuild browser route accepts reads and
+`POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The API verifies
+the forwarded browser ID token and applies the browser create policy.
 The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
 no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
 skip the OIDC login. Bearer clients must use the machine route below.
@@ -59,15 +60,17 @@ bash scripts/check_gcp_route_csrf.sh
 Render the affected Kustomize packages and validate SecurityPolicies against the
 pinned Envoy Gateway v1.9.0-rc.1 CRD. In a non-production environment, verify:
 
-- Cookie-authenticated POST/PUT/PATCH/DELETE with foreign, absent and null origins
-  fail; matching Origin and Referer fallback work. Include bodyless TiBuild
-  rerun through **both aliases**.
+- Marked DevBuild creation with a browser session rejects foreign, absent and
+  null origins. Verify matching Origin and the Referer fallback. The unmarked
+  POST and DevBuild rerun still require machine credentials.
 - Valid machine JWTs work without Origin on the original URLs. Invalid/missing
   JWTs cannot authenticate via the machine route, even with browser cookies.
 - Adding a dummy Bearer header cannot bypass CSRF/authentication. Matching Origin
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
+Keep `devbuild.browser_create.enabled` false while deploying the TiBuild image
+and the exact browser rule. Enable it after checking the policy and route status.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the

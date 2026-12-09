@@ -219,7 +219,7 @@ check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 # Headerless browser fallbacks must remain available to cookie clients.
 for file in apps/gcp/tibuild/v2/release.yaml apps/gcp/ci-dashboard/release.yaml; do
   yq eval -e '
-    [.spec.values.httpRoute.rules[].matches[] | select(has("headers"))] | length == 0
+    [.spec.values.httpRoute.rules[].matches[] | select((.method != "POST") and has("headers"))] | length == 0
   ' "$repo_root/$file" > /dev/null
 done
 # The Portal must stay unrouted. It is reached with a port-forward; exposing it
@@ -277,21 +277,29 @@ check_privileged_prefixes() {
 
 check_privileged_prefixes apps/gcp/tibuild/v2/privileged-access.yaml
 
-# `/tibuild` is read-only for browsers: every mutating method goes to the
-# machine-only route. The split only works because the two method sets are
-# disjoint — Envoy Gateway orders same-path routes by path length and header
-# count, not by method, so a method-less browser rule would tie with the write
-# rule and the winner would be arbitrary.
+# The only OIDC write must be the exact, marked DevBuild create route.
 check_write_methods() {
   local route_file=$1 browser_file=$2
 
   if ! yq eval -e '
-    [ .spec.values.httpRoute.rules[].matches[]
-      | select(.method == null or
-               (.method != "GET" and .method != "HEAD" and .method != "OPTIONS"))
-    ] | length == 0
+    .spec.values.httpRoute.rules as $rules |
+    [$rules[].matches[] | select(.method != "GET") | select(.method != "HEAD") | select(.method != "OPTIONS")] as $writes |
+    [
+      (($writes | length) == 1),
+      ($writes[0].method == "POST"),
+      ($writes[0].path.type == "Exact"),
+      ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
+      (($writes[0].headers | length) == 1),
+      ($writes[0].headers[0].name == "X-Tibuild-Client"),
+      ($writes[0].headers[0].type == "Exact"),
+      ($writes[0].headers[0].value == "web"),
+      (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
+        | .filters[] | select(.type == "URLRewrite")
+        | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
+      ] | length) == 1)
+    ] | all
   ' "$repo_root/$browser_file" > /dev/null; then
-    echo "FAIL: $browser_file must match only GET/HEAD/OPTIONS; a method-less or mutating match lets a browser session reach writes" >&2
+    echo "FAIL: $browser_file must allow only the exact marked DevBuild create write" >&2
     return 1
   fi
 
@@ -313,7 +321,7 @@ check_write_methods() {
     echo "FAIL: $route_file must serve these mutating methods on /tibuild:$missing" >&2
     return 1
   fi
-  echo "PASS: tibuild writes are machine-only and reads stay on OIDC"
+  echo "PASS: only marked DevBuild creation uses browser OIDC; machine writes remain protected"
 }
 
 check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/v2/release.yaml
