@@ -34,7 +34,7 @@ class YamlMergeTests(unittest.TestCase):
             "region": "test-region", "bucket": "test-bucket",
             "accessKey": "test-access-key", "accessSecret": "test-access-secret",
             "redisPassword": "test-redis-password", "clientId": "test-client-id",
-            "clientSecret": "test-client-secret", "personalUsers": '["alice@pingcap.com"]',
+            "clientSecret": "test-client-secret",
         }
         for key, value in self.values.items():
             (self.inputs / key).write_text(value)
@@ -96,6 +96,10 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(personal["policies"].pop(),
                          {"groups": ["pingcap.com", "pullers", "pushers"], "actions": ["read"]})
         self.assertNotIn("defaultPolicy", personal)
+        owner_policy, = personal["policies"]
+        self.assertNotIn("users", owner_policy)
+        self.assertEqual(owner_policy.pop("groups"), ["pingcap.com"])
+        owner_policy["users"] = ["alice@pingcap.com"]
         personal.update(anonymousPolicy=[], defaultPolicy=["read"])
         general = acl["repositories"]["**"]
         groups, workload = general["policies"][-2:]
@@ -209,15 +213,20 @@ class YamlMergeTests(unittest.TestCase):
                 self.merge(success=False)
                 self.assertFalse((self.output / "config.yaml").exists())
 
-    def test_invalid_personal_users_and_empty_required_value(self):
-        path = self.inputs / "personalUsers"
-        for invalid in ("null", "{}", "[42]", '[""]', "[invalid", ""):
-            with self.subTest(value=invalid):
-                path.write_text(invalid)
-                self.merge(success=False)
-        path.write_text("[]")
-        config = self.merge()
-        self.assertEqual(config["http"]["accessControl"]["repositories"]["personal/**"]["policies"][0]["users"], [])
+    def test_older_personal_acl_does_not_replace_the_current_config(self):
+        self.merge()
+        before = (self.output / "config.yaml").read_bytes()
+        path = self.inputs / "access-control.yaml"
+        acl = self.read_yaml(path)
+        owner_policy = acl["http"]["accessControl"]["repositories"]["personal/**"]["policies"][0]
+        owner_policy.pop("groups")
+        owner_policy["users"] = []
+        self.write_yaml(path, acl)
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
+    def test_empty_required_value(self):
+        self.merge()
         before = (self.output / "config.yaml").read_bytes()
         for name in self.values:
             with self.subTest(empty_input=name):

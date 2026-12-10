@@ -74,9 +74,9 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `gcp` | 22 | 22 | 0 | 71 | 52 |
-| `tencentcloud` | 17 | 17 | 0 | 41 | 38 |
+| `tencentcloud` | 17 | 17 | 0 | 41 | 37 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **125** | **87** |
+| **Total** | **45** | **45** | **0** | **125** | **86** |
 
 ### Consumers by namespace
 
@@ -127,7 +127,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `kafka` | APP | 1 | `tencentcloud_cloudevents_kafka_password` |
 | `prow-test-pods` | CI | 7 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-token` |
 | `tibuild` | APP | 3 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `github-bot-token`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbx-ops-client-tibuild-v2-basic-auth` |
-| `zot` | APP | 3 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_personal_users`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
+| `zot` | APP | 3 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
 
 #### `prod2`
 
@@ -162,7 +162,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 9 | 11 |
 | JENKINS | `ee-gcp-sm-ci-app` | `jenkins` | 10 | 8 |
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
-| APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 12 | 20 |
+| APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 12 | 19 |
 
 `prod2` keeps a single store; 6 namespaces, 25 distinct secret names.
 
@@ -262,7 +262,6 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `tencentcloud_kellnr_admin_json` | `tencentcloud` | `cache` |
 | `tencentcloud_test_case_run_dsn` | `tencentcloud` | `cs` |
 | `tencentcloud_zot_htpasswd` | `tencentcloud` | `zot` |
-| `tencentcloud_zot_personal_users` | `tencentcloud` | `zot` |
 | `tencentcloud_zot_redis_password` | `tencentcloud` | `zot` |
 | `tencentcloud_zot_s3_json` | `tencentcloud` | `zot` |
 | `tencentcloud_zot_sessionKeys_json` | `tencentcloud` | `zot` |

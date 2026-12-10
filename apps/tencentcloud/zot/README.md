@@ -17,8 +17,8 @@ deployment templates. Modify only the relevant source. The shell sidecar uses
 `yq ea '. as $part ireduce ({}; . * $part)'` to deep-merge maps; arrays are replaced,
 not appended. It then binds the fixed Secret fields and runs `zot verify`.
 Single-document inputs, duplicate keys and cross-source ownership are checked
-before merging. `personal/**`'s first policy has an empty users placeholder,
-filled from the existing `personalUsers` Secret input.
+before merging. The personal namespace policy grants Workspace members
+access to write under their own prefix.
 
 The deployment uses pinned, existing BusyBox `1.37.0-musl` and yq `4.54.3`
 images to stage static tools in an emptyDir. These two init containers cannot
@@ -63,9 +63,8 @@ ESO supplies raw files in `Secret/zot-config-inputs`, not a full-config template
 | `accessKey`, `accessSecret` | `tencentcloud_common_creds_json`: COS credentials |
 | `clientId`, `clientSecret` | `google-oauth2-client-zot`: Google OIDC credentials |
 | `redisPassword` | `tencentcloud_zot_redis_password`: Redis authentication |
-| `personalUsers` | `tencentcloud_zot_personal_users`: JSON array of non-empty strings |
 
-Every key must exist and be non-empty. `personalUsers` may contain `[]`.
+Every key must exist and be non-empty.
 `load_str` treats credentials as data, not YAML or template syntax. The Redis
 password is URL-userinfo-encoded. Do not add credential values to ConfigMaps,
 Helm values, Git, shell tracing, logs or CI artifacts.

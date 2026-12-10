@@ -43,7 +43,7 @@ if [ -L "$INPUT_DIR/..data" ]; then
   source_dir=$(CDPATH= cd "$INPUT_DIR/..data" && pwd -P)
 fi
 for name in base.yaml access-control.yaml sync.yaml region bucket accessKey accessSecret \
-            redisPassword clientId clientSecret personalUsers; do
+            redisPassword clientId clientSecret; do
   [ -s "$source_dir/$name" ]
   cp "$source_dir/$name" "$stage/$name"
 done
@@ -69,12 +69,14 @@ done
   ((.http.auth.openid.providers.google | has("clientid")) == false) and
   ((.http.auth.openid.providers.google | has("clientsecret")) == false)
 ' "$stage/base.yaml" >/dev/null 2>&1
+# Reject the old empty users placeholder if the script projection updates
+# before the ACL projection. The last valid config remains in service.
 "$YQ_BINARY" -e '
   ((keys | length) == 1) and has("http") and
   ((.http | keys | length) == 1) and (.http | has("accessControl")) and
   (.http.accessControl | tag == "!!map") and
-  (.http.accessControl.repositories."personal/**".policies[0].users | tag == "!!seq") and
-  ((.http.accessControl.repositories."personal/**".policies[0].users | length) == 0)
+  ([.http.accessControl.repositories."personal/**".policies[] |
+    select(has("users") and ((.users | length) == 0))] | length == 0)
 ' "$stage/access-control.yaml" >/dev/null 2>&1
 "$YQ_BINARY" -e '
   ((keys | length) == 1) and has("extensions") and
@@ -110,16 +112,6 @@ if "$YQ_BINARY" -e '.http.auth.openid.providers.google != null' "$candidate" >/d
     .http.auth.openid.providers.google.clientsecret = load_str(strenv(SNAPSHOT_DIR) + "/clientSecret")
   ' "$candidate" >/dev/null 2>&1
 fi
-"$YQ_BINARY" -i '
-  .http.accessControl.repositories."personal/**".policies[0].users =
-    (load_str(strenv(SNAPSHOT_DIR) + "/personalUsers") | from_json)
-' "$candidate" >/dev/null 2>&1
-"$YQ_BINARY" -e '
-  (.http.accessControl.repositories."personal/**".policies[0].users | tag == "!!seq") and
-  ([.http.accessControl.repositories."personal/**".policies[0].users[] |
-    select(tag != "!!str" or . == "")] | length == 0)
-' "$candidate" >/dev/null 2>&1
-
 if [ -f "$OUTPUT_DIR/config.yaml" ] && cmp -s "$candidate" "$OUTPUT_DIR/config.yaml"; then
   exit 0
 fi
