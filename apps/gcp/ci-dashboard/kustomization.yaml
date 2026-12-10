@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
   - release.yaml
   - external-secret.yaml
+  # Stage A only: sync the hash Secret without app consumers or machine routes.
+  - api-clients-secret.yaml
   - utilization-access-secret.yaml
   - security-policy.yaml
   - flaky-read-route.yaml

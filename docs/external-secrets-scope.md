@@ -13,6 +13,12 @@ step of the `ee-gcp-sm` scope reduction that closes Helix finding `4d4abbbe`;
 the store, service-account and IAM changes themselves land in follow-up pull
 requests.
 
+The prepared Dashboard `ci-dashboard-api-clients` consumer contains **only
+server-side hashes, UTC expiries and exact permissions**, not raw API keys.
+Caller-owned raw-key Secrets require separately reviewed per-caller read IAM;
+this broad store inventory does not establish that isolation. See the
+[prepare-only activation and rotation gates](credential-rotation/dashboard-api-key.md).
+
 ## How the matrix is produced
 
 `scripts/eso-scope-inventory.sh` walks the Flux Kustomization tree of every
@@ -67,10 +73,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 70 | 51 |
+| `gcp` | 22 | 22 | 0 | 71 | 52 |
 | `tencentcloud` | 17 | 17 | 0 | 41 | 38 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **124** | **86** |
+| **Total** | **45** | **45** | **0** | **125** | **87** |
 
 ### Consumers by namespace
 
@@ -78,7 +84,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Namespace | Trust domain | ExternalSecrets | GCP secret names |
 | :--- | :--- | ---: | :--- |
-| `apps` | CORE | 4 | `ci-dashboard-utilization-allowed-emails`, `gcp_ci_dashboard_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
+| `apps` | CORE | 5 | `ci-dashboard-api-clients`, `ci-dashboard-utilization-allowed-emails`, `gcp_ci_dashboard_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
 | `chatops-lark` | APP | 1 | `gcp_chatops_lark_json` |
 | `cs` | APP | 2 | `gcp_cloudevents_kafka_password`, `gcp_cloudevents_lark_app_secret`, `gcp_cloudevents_test_case_run_dsn`, `gcp_kafka_cluster_ca` |
 | `dl` | APP | 4 | `gcp_dl_config_json`, `gcp_dl_delivery_policy_json`, `gcp_dl_delivery_tidb_json`, `google-oauth2-client-ee-apps` |
@@ -140,7 +146,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 11 | 11 |
+| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 12 | 12 |
 | CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 25 | 22 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
@@ -168,6 +174,7 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | :--- | :--- | :--- |
 | `arc__org__pingcap-qe__github_app_installation_id` | `tencentcloud` | `arc-runners` |
 | `arc__repo__pingcap__tiup__github_app_installation_id` | `prod2` | `arc-runners` |
+| `ci-dashboard-api-clients` | `gcp` | `apps` |
 | `ci-dashboard-utilization-allowed-emails` | `gcp` | `apps` |
 | `ci_registry_auth_dockerconfig_json` | `gcp` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` |
 | `ci_registry_auth_dockerconfig_json` | `tencentcloud` | `cache`, `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv`, `prow-test-pods` |
