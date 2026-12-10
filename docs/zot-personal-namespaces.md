@@ -42,24 +42,24 @@ zot resolves the groups used for authorization differently per authentication me
 - **htpasswd / basic auth (docker login with a password), mTLS**: groups are computed from
   `http.accessControl.groups` in the config and cached into the meta DB
   (`SetUserGroups`).
-- **OIDC (the zot UI "Sign in with Google")**: groups come **only** from the ID token /
-  UserInfo `groups` claim. Google ID tokens have no such claim, so an empty group set is
-  written to the meta DB, *overwriting* anything that was there.
+- **OIDC (the zot UI "Sign in with Google")**: groups come from the configured
+  claim in the ID token or UserInfo. The previous default used `groups`, which
+  Google did not supply. Zot now maps the signed Workspace domain from the Google `hd` claim.
 - **API key (`docker login -u <email> -p <api-key>`)**: groups are read **only** from the
   meta DB (`GetUserGroups`). There is **no fallback** to `http.accessControl.groups`.
 
 Humans on this registry never have an htpasswd entry (only `admin`, `ci-bot`, `cd-bot`
-do); they sign into the UI with Google and then create an API key. So for every human
-user the meta DB group set is empty and **any `groups`-based policy silently never
-matches** — a push is denied, while reads still succeed via `defaultPolicy: ["read"]`.
+do); they sign into the UI with Google and then create an API key. A statically
+configured group cannot grant access to those users. The Workspace group
+comes from the Google sign-in.
 
 Symptoms seen in production (2026-11-06, `personal/liting/br-basic-test`):
 
 - `docker login -u liting@pingcap.com -p <api-key>` appears to work. It always does: zot
   bypasses authz for `GET /v2/`, so the credentials are never validated at login time.
 - `docker push` fails with `denied: requested access to the resource is denied`, while
-  the same user can push to `ttl-1w/...` (those are `defaultPolicy` grants, not group
-  grants).
+  the same user could push to `ttl-1w/...` using the default policy in place at
+  the time.
 - The 403 body carries no "reason" detail, which means *no policy matched at all*, not
   "the CEL condition rejected you" (a condition denial would return the configured
   message, e.g. `only your personal namespace`).

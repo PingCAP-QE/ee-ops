@@ -45,6 +45,9 @@ http:
         google:
           issuer: https://accounts.google.com
           scopes: [openid, email]
+          claimMapping:
+            # Google signs the Workspace's hosted domain in the ID token.
+            groups: hd
   ratelimit:
     rate: 100
     methods:

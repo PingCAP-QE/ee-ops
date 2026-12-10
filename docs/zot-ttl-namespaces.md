@@ -19,20 +19,18 @@ for a repository, and it disappears by itself. The design was introduced in
 
 The only human login path is Google OIDC. The OAuth client is an
 **Internal-type app in the `pingcap.com` Workspace**, so only company employees
-can complete login. No claim-level domain check is configured in zot; the Google
-client configuration is the principal allowlist.
+can complete login. The OAuth client is the allowlist for human sign-ins.
 
 Consequently, whenever this repository or a scanner says "any authenticated
 identity" for this registry, it means **any employee**, not any Google account
 on the internet.
 
-## Why the policy is `defaultPolicy`, not `users` / `groups`
+## Authorization
 
-Same reason as `personal/**` (see `zot-personal-namespaces.md`): for Google-OIDC
-and API-key logins the group set in zot's meta DB is empty, so a `groups`-based
-policy never matches a human. `users` would require maintaining another Secret
-Manager list just to say "everyone", which is what `defaultPolicy` already
-means.
+On Google sign-in, Zot maps the signed `hd` claim into its stored groups.
+Signing in again refreshes the group for browser sessions and existing API
+keys. The TTL repositories still grant read/create through `defaultPolicy`
+for authenticated identities.
 
 ## Shared *create* is the point; overwrite is not
 

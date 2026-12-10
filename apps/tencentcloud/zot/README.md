@@ -71,11 +71,10 @@ password is URL-userinfo-encoded. Do not add credential values to ConfigMaps,
 Helm values, Git, shell tracing, logs or CI artifacts.
 
 `Secret/zot-secret` still supplies htpasswd, session keys and `sync_auth.json`.
-The existing Internal-type Google OAuth client remains responsible for Workspace
-membership restrictions; this change does not introduce a new claims policy.
-Robot groups, personal-space rules, administrator exceptions and the shared
-TTL read/create rules are preserved. Port concurrent policy changes into the
-appropriate YAML deliberately.
+The Internal-type Google OAuth client controls Workspace login. Zot maps the
+Google ID token's `hd` claim to a group. A Google sign-in refreshes the stored
+group used by browser sessions and existing Zot API keys. Repository
+permissions still follow the existing access policies.
 
 Only the merger reads the combined projected input directory. It resolves one
 Kubelet `..data` revision, copies it into a private staging directory, validates
@@ -90,7 +89,8 @@ mounted. Existing SecretStore/RBAC administration is outside this change.
 The three ordinary init containers run in order: stage BusyBox, stage yq, then
 merge and verify the initial configuration. `config-init --once` must exit
 successfully before Kubernetes starts either zot or `config-merge --watch`.
-Missing or invalid initial inputs cause init retries and leave both regular
+The init container waits for the Google claim mapping from `zot-pre` before
+Zot starts. Missing or invalid initial inputs cause init retries and leave both regular
 containers gated. No readiness probe is used to enforce startup ordering.
 A failed later update never replaces the last valid file; rejected candidates
 and snapshots are removed. The watcher retries every five seconds, with a
