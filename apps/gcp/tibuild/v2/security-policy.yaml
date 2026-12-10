@@ -1,7 +1,8 @@
 # Authentication for /tibuild on both Prow hostnames:
 # - Browser route: Google OIDC, CSRF and authzd. A shared policy keeps the
 #   existing OAuth session across the UI and the create POST. The registry
-#   applies OpenFGA only to the create POST and keeps reads OIDC-protected.
+#   evaluates browser reads in observe mode and enforces OpenFGA on the
+#   create POST.
 # - Machine route: Bearer clients select the more-specific route in
 #   machine-access.yaml, where a Google-issued ID token is required and
 #   allowlisted by service-account / domain claims. OIDC cookies cannot

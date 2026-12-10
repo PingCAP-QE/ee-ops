@@ -123,9 +123,9 @@ spec:
         - prow.pingcap.net
       rules:
         # Reads and the exact marked browser create POST share one OIDC
-        # session. The route SecurityPolicy applies CSRF and authzd. Only the
-        # create POST requires an OpenFGA grant; other writes use the machine
-        # route in privileged-access.yaml.
+        # session. The route SecurityPolicy applies CSRF and authzd. Authzd
+        # observes reads and requires a grant on the create POST. Other writes
+        # use the machine route in privileged-access.yaml.
         #
         # One rule per method: the Gateway API only allows a ReplacePrefixMatch
         # URLRewrite when the rule carries exactly one path match, so a single

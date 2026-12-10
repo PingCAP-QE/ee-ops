@@ -698,7 +698,7 @@
       "method": "GET",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -713,7 +713,7 @@
       "method": "HEAD",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -728,7 +728,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -743,7 +743,7 @@
       "method": "GET",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -758,7 +758,7 @@
       "method": "HEAD",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -773,7 +773,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -788,7 +788,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -803,7 +803,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -818,7 +818,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -833,7 +833,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -848,7 +848,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -863,7 +863,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -878,7 +878,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -893,7 +893,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -908,7 +908,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -923,7 +923,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -938,7 +938,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -953,7 +953,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -968,7 +968,7 @@
       "method": "GET",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -983,7 +983,7 @@
       "method": "HEAD",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -998,7 +998,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1013,7 +1013,7 @@
       "method": "GET",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1028,7 +1028,7 @@
       "method": "HEAD",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1043,7 +1043,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1073,7 +1073,7 @@
       "method": "GET",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1088,7 +1088,7 @@
       "method": "HEAD",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1103,7 +1103,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/web",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1118,7 +1118,7 @@
       "method": "GET",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1133,7 +1133,7 @@
       "method": "HEAD",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1148,7 +1148,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/assets/{asset}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1163,7 +1163,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1178,7 +1178,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1193,7 +1193,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1208,7 +1208,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1223,7 +1223,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1238,7 +1238,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1253,7 +1253,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1268,7 +1268,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1283,7 +1283,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1298,7 +1298,7 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1313,7 +1313,7 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1328,7 +1328,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1343,7 +1343,7 @@
       "method": "GET",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1358,7 +1358,7 @@
       "method": "HEAD",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1373,7 +1373,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1388,7 +1388,7 @@
       "method": "GET",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1403,7 +1403,7 @@
       "method": "HEAD",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",
@@ -1418,7 +1418,7 @@
       "method": "OPTIONS",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "off",
+      "mode": "observe",
       "checks": [
         {
           "object": "capability:tibuild.devbuild.read",

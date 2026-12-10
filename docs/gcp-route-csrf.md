@@ -19,10 +19,11 @@ No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
 alias) is removed from this repo. The TiBuild browser route accepts reads and
 `POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The API verifies
-the forwarded browser ID token and validates the build inputs. Gateway and
-TiBuild use the same authzd rule for browser creation. The shared OIDC
-SecurityPolicy calls authzd on browser traffic, with registered reads passing
-after OIDC without consulting OpenFGA.
+the forwarded browser ID token and validates the build inputs. The shared
+Gateway SecurityPolicy calls authzd after OIDC. The registry evaluates
+registered browser reads against `capability:tibuild.devbuild.read` in
+`observe` mode and records would-deny decisions. The create POST enforces
+`capability:tibuild.devbuild.create`.
 The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
 no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
 skip the OIDC login. Bearer clients must use the machine route below.
@@ -85,8 +86,12 @@ permitted on port 80, such as a chatops-lark caller, cannot connect to it.
 Verify that a marked create sent to port 80 is refused and that the existing
 machine authentication on port 80 continues to work. Apply the reviewed OpenFGA
 caller grants for `capability:tibuild.devbuild.create` and verify that only
-granted users can submit. The browser policy fails closed when authzd is
-unavailable, including on registered reads.
+granted users can submit. Verify that browser reads with and without a read
+grant succeed, and review the observed would-deny decisions for accounts
+missing a grant before changing browser reads to enforce mode. Keep create
+enforcement in place throughout the rollout. An authzd transport failure
+returns 503 for both reads and creation. A would-deny result from a browser
+read check, including an OpenFGA evaluation error, is logged and allowed.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the
