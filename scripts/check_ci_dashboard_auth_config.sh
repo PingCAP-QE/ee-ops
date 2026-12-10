@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Stage A: sync only the Dashboard hash Secret; no consumers or machine routes.
+# Stage B: require the app-only hash Secret env; no other consumers or machine routes.
 # Requires Python 3, yq v4 and Flux. Later stages need reviewed guard/test changes.
 set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 python3 - "$repo_root" <<'PY'
+import copy
 import json
 import os
 from pathlib import Path
@@ -123,6 +124,21 @@ def contains_disallowed_config(value):
                    for key, item in value.items())
     return isinstance(value, list) and any(contains_disallowed_config(item) for item in value)
 
+def sanitized_app_api_env(obj):
+    if (obj.get("kind") == "HelmRelease"
+            and obj.get("metadata", {}).get("namespace") == "apps"
+            and obj["metadata"].get("name") == "ci-dashboard"):
+        app_env = obj["spec"]["values"]["env"]
+        matches = [item for item in app_env if item.get("name") == "CI_DASHBOARD_API_CLIENTS_JSON"]
+        require(len(matches) == 1 and matches[0] == {
+            "name": "CI_DASHBOARD_API_CLIENTS_JSON",
+            "valueFrom": {"secretKeyRef": {"name": "ci-dashboard-api-clients", "key": "clients.json"}},
+        }, "Stage B requires one exact non-optional app API config secretKeyRef")
+        # Exempt only the validated slot; scan every other field as before.
+        obj = copy.deepcopy(obj)
+        obj["spec"]["values"]["env"].remove(matches[0])
+    return obj
+
 def has_envfrom_prefix(value):
     if isinstance(value, dict):
         return (any(item.get("prefix") for item in value.get("envFrom", []))
@@ -136,10 +152,10 @@ for file in root.glob("*.yaml"):
         ["yq", "eval-all", "--tojson", "-I=0", "--no-doc", ".", str(file)], text=True,
     )
     parsed = [json.loads(line) for line in documents.splitlines()]
-    require(not any(contains_disallowed_config(obj) for obj in parsed),
-            "Stage A must not consume API config or set auth bypass: " + file.name)
+    require(not any(contains_disallowed_config(sanitized_app_api_env(obj)) for obj in parsed),
+            "Stage B must not consume API config outside the app env or set auth bypass: " + file.name)
     require(not any(has_envfrom_prefix(obj) for obj in parsed),
-            "Stage A must not introduce Dashboard envFrom prefixes: " + file.name)
+            "Stage B must not introduce Dashboard envFrom prefixes: " + file.name)
 
 # Native offline Flux accounts for effective namespaces and root patches. Render
 # disposable copies: Flux dry-run edits its input Kustomization and .original.
@@ -181,7 +197,7 @@ def effective(kind, name):
 require(effective("ExternalSecret", "ci-dashboard-oidc")["spec"] == external["spec"],
         "retain the effective OIDC Secret projection")
 require(effective("ExternalSecret", "ci-dashboard-api-clients")["spec"] == api_external["spec"],
-        "Stage A must retain the effective dedicated hash Secret")
+        "Stage B must retain the effective dedicated hash Secret")
 require(effective("HTTPRoute", "ci-dashboard-flaky-read")["spec"] == flaky["spec"],
         "retain the effective flaky browser route")
 require(effective("HelmRelease", "ci-dashboard")["spec"] == release["spec"],
@@ -192,28 +208,28 @@ for obj in objects:
     if obj.get("kind") == "ExternalSecret" and obj["metadata"].get("namespace") == "apps" \
             and obj["metadata"]["name"] == "ci-dashboard-api-clients":
         continue
-    require(not contains_disallowed_config(obj),
-            "Stage A must not consume API config or set auth bypass in effective resources")
+    require(not contains_disallowed_config(sanitized_app_api_env(obj)),
+            "Stage B must not consume API config outside the app env or set auth bypass in effective resources")
     meta = obj.get("metadata", {})
     if meta.get("namespace") == "apps" and meta.get("name", "").startswith("ci-dashboard"):
         require(not has_envfrom_prefix(obj),
-                "Stage A must not introduce effective Dashboard envFrom prefixes")
+                "Stage B must not introduce effective Dashboard envFrom prefixes")
     if obj.get("kind") != "HTTPRoute":
         continue
     meta = obj["metadata"]
     require(not meta["name"].startswith("ci-dashboard-machine"),
-            "Stage A must not activate machine routes")
+            "Stage B must not activate machine routes")
     for rule in obj.get("spec", {}).get("rules", []):
         for match in rule.get("matches", []):
             path = match.get("path", {}).get("value", "")
             require(path != "/dashboard-api" and not path.startswith("/dashboard-api/"),
-                    "Stage A must not activate the machine prefix")
+                    "Stage B must not activate the machine prefix")
         for backend in rule.get("backendRefs", []):
             if (backend.get("name") == "ci-dashboard"
                     and backend.get("namespace", meta.get("namespace", "default")) == "apps"
                     and backend.get("group", "") == "" and backend.get("kind", "Service") == "Service"):
                 require(meta.get("namespace") == "apps" and meta["name"] in {
                     "ci-dashboard", "ci-dashboard-flaky-read"},
-                    "Stage A must not add a Dashboard route")
-print("PASS: Dashboard Stage A syncs only the hash Secret; no API config consumers or machine routes (static only)")
+                    "Stage B must not add a Dashboard route")
+print("PASS: Dashboard Stage B requires app-only hash Secret env; no other API config consumers or machine routes (static only)")
 PY
