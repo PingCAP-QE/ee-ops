@@ -40,32 +40,6 @@ http:
       path: /secret/htpasswd
     sessionKeysFile: /secret/sessionKeys.json
     apikey: true
-    bearer:
-      # Workloads send Bearer directly. Leaving realm/service unset keeps the
-      # existing Basic challenge for htpasswd and API-key clients.
-      oidc:
-        - issuer: https://token.actions.githubusercontent.com
-          audiences: [https://cr.pingcap.net]
-          claimMapping:
-            variables:
-              - name: repoKey
-                expression: "claims.repository_owner_id + ':' + claims.repository_id + ':' + claims.repository"
-              # Each key pins the owner ID, repository ID, and full name.
-              - name: allowedRepos
-                expression: >-
-                  {
-                    "69240164:533638042:tidbcloud/docker-image-controller": ["refs/heads/main"]
-                  }
-            username: "'github-actions:' + claims.repository"
-            groups: "['github-actions-pullers']"
-            validations:
-              - expression: vars.repoKey in vars.allowedRepos
-                message: The GitHub repository is not allowed
-              - expression: >-
-                  claims.ref.startsWith('refs/heads/') &&
-                  claims.ref in vars.allowedRepos[vars.repoKey] &&
-                  claims.event_name in ['push', 'schedule', 'workflow_dispatch']
-                message: The branch or workflow event is not allowed
     openid:
       providers:
         google:

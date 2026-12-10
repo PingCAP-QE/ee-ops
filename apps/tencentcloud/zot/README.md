@@ -8,7 +8,8 @@ unchanged by this refactor. No custom merger executable or image is introduced.
 
 | Source | Owns |
 | --- | --- |
-| `config/base.yaml` | Logging, storage/cache, retention, HTTP/authentication, rate limits and non-sync extensions |
+| `config/base.yaml` | Logging, storage/cache, retention, HTTP, Google login, Basic auth, rate limits and non-sync extensions |
+| `config/bearer-oidc.yaml` | The complete `http.auth.bearer` object, including the GitHub repository and branch allowlist |
 | `config/access-control.yaml` | The complete `http.accessControl` object |
 | `config/sync.yaml` | The complete `extensions.sync` object |
 
@@ -116,7 +117,7 @@ Jobs from allowlisted repositories and branches can request a short-lived
 GitHub OIDC token with `id-token: write` and audience `https://cr.pingcap.net`.
 Trusted events are `push`, `schedule`, and `workflow_dispatch`.
 
-To add a repository or branch, edit `allowedRepos` in [base.yaml](config/base.yaml).
+To add a repository or branch, edit `allowedRepos` in [bearer-oidc.yaml](config/bearer-oidc.yaml).
 Each key has the form `<GitHub owner ID>:<GitHub repository ID>:<owner>/<repository>`.
 Its value lists exact branch refs such as `refs/heads/main`. The controller
 repository is authorized on `refs/heads/main`. Roll Zot after `zot-pre` has

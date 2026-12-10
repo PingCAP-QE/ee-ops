@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 PARTS = ROOT / "apps/tencentcloud/zot/config"
 SCRIPT = PARTS / "merge-config.sh"
+CONFIG_PARTS = ("base.yaml", "bearer-oidc.yaml", "access-control.yaml", "sync.yaml")
 
 
 class YamlMergeTests(unittest.TestCase):
@@ -28,8 +29,8 @@ class YamlMergeTests(unittest.TestCase):
         self.inputs, self.output = self.root / "inputs", self.root / "output"
         self.inputs.mkdir()
         self.output.mkdir()
-        for name in ("base", "access-control", "sync"):
-            shutil.copyfile(PARTS / (name + ".yaml"), self.inputs / (name + ".yaml"))
+        for name in CONFIG_PARTS:
+            shutil.copyfile(PARTS / name, self.inputs / name)
         self.values = {
             "region": "test-region", "bucket": "test-bucket",
             "accessKey": "test-access-key", "accessSecret": "test-access-secret",
@@ -119,8 +120,8 @@ class YamlMergeTests(unittest.TestCase):
         canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
                          "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
-        for name in ("base", "access-control", "sync"):
-            source = (self.inputs / (name + ".yaml")).read_text()
+        for name in CONFIG_PARTS:
+            source = (self.inputs / name).read_text()
             self.assertNotIn("{{", source)
             self.assertNotIn("$input", source)
             self.assertFalse(source.lstrip().startswith("{"))
@@ -130,6 +131,8 @@ class YamlMergeTests(unittest.TestCase):
         baseline = self.merge()
         cases = [
             ("base", ("log", "level"), "debug", ("log",)),
+            ("bearer-oidc", ("http", "auth", "bearer", "oidc", 0, "audiences"),
+             ["test-audience"], ("http", "auth", "bearer")),
             ("access-control", ("http", "accessControl", "adminPolicy", "users"),
              ["test-admin"], ("http", "accessControl")),
             ("sync", ("extensions", "sync", "downloadDir"), "/tmp/test-sync",
@@ -177,7 +180,7 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.output.iterdir()), ["config.yaml"])
 
     def test_missing_input_never_creates_output(self):
-        for name in (*self.values, "base.yaml", "access-control.yaml", "sync.yaml"):
+        for name in (*self.values, *CONFIG_PARTS):
             with self.subTest(input=name):
                 path = self.inputs / name
                 value = path.read_bytes()
@@ -195,6 +198,8 @@ class YamlMergeTests(unittest.TestCase):
         path.write_text(before)
         for name, mutation in [
             ("base", lambda p: p["http"].update(accessControl={})),
+            ("base", lambda p: p["http"]["auth"].update(bearer={})),
+            ("bearer-oidc", lambda p: p["http"]["auth"].update(openid={})),
             ("base", lambda p: p["storage"]["storageDriver"].update(secretkey="forbidden")),
             ("access-control", lambda p: p.update(storage={})),
             ("sync", lambda p: p["extensions"].update(ui={})),
