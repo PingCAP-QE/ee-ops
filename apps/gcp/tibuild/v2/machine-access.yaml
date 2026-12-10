@@ -54,6 +54,26 @@ spec:
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
+    # Match the browser create path and method, then use the Bearer header
+    # match to give machine JWT authentication precedence for this POST.
+    - matches:
+        - path:
+            type: Exact
+            value: /tibuild/api/v2/devbuilds
+          method: POST
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer .+$"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/devbuilds
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
@@ -100,11 +120,9 @@ spec:
   # than allowed. The identity mode and route id are context extensions: authzd
   # never infers either from client headers.
   #
-  # This policy also targets tibuild-v2-privileged, deliberately: a POST with a
-  # Bearer token matches both that route's method rule and this route's header
-  # rule, and the tie breaks on creation time. Giving each route its own policy
-  # (and therefore its own route id) would turn that tie-break into an
-  # authorization difference. One policy, one route id, both routes.
+  # Apply the same JWT policy and authzd route ID to both machine routes.
+  # Requests can match rules on both routes, so path and method precedence
+  # must preserve the same authorization policy.
   extAuth:
     failOpen: false
     # Two seconds, not one: the authorization store is TiDB Cloud in another

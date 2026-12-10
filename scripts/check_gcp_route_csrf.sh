@@ -101,11 +101,11 @@ check_machine_policy() {
     return 1
   fi
   # GET + Bearer must outrank the browser GET match; retain the method-less
-  # Bearer fallback for other methods with the same rewrite and backend.
+  # Bearer fallback and an exact create POST match to outrank the browser POST.
   ROUTE="$route" yq eval -e '
     select(.kind == "HTTPRoute") |
     .metadata.name == strenv(ROUTE) and
-    (.spec.rules | length == 2) and
+    (.spec.rules | length == 3) and
     .spec.rules[0].matches[0].method == "GET" and
     (.spec.rules[1].matches[0] | has("method") | not) and
     ([.spec.rules[] |
@@ -127,6 +127,31 @@ check_machine_policy() {
       )
     ] | length == 2)
   ' "$repo_root/$file" > /dev/null
+  if ! yq eval -e '
+    select(.kind == "HTTPRoute") |
+    [.spec.rules[] |
+      select(
+        (.matches | length == 1) and
+        .matches[0].method == "POST" and
+        .matches[0].path.type == "Exact" and
+        .matches[0].path.value == "/tibuild/api/v2/devbuilds" and
+        (.matches[0].headers | length == 1) and
+        .matches[0].headers[0].name == "Authorization" and
+        .matches[0].headers[0].type == "RegularExpression" and
+        .matches[0].headers[0].value == "^Bearer .+$" and
+        (.filters | length == 1) and
+        .filters[0].type == "URLRewrite" and
+        .filters[0].urlRewrite.path.type == "ReplaceFullPath" and
+        .filters[0].urlRewrite.path.replaceFullPath == "/api/v2/devbuilds" and
+        (.backendRefs | length == 1) and
+        .backendRefs[0].name == "v2-tibuild-v2" and
+        .backendRefs[0].port == 80
+      )
+    ] | length == 1
+  ' "$repo_root/$file" > /dev/null; then
+    echo "FAIL: $file must match the exact DevBuild create POST with Bearer credentials on port 80" >&2
+    return 1
+  fi
   # The policy may cover the privileged-path route as well, so allow up to two
   # targets. Counted in bash: the yq release CI installs (v4.6.1) cannot parse
   # array construction inside this expression.
@@ -315,7 +340,7 @@ check_privileged_prefixes() {
 
 check_privileged_prefixes apps/gcp/tibuild/v2/privileged-access.yaml
 
-# The only OIDC write must be the exact, marked DevBuild create route.
+# The exact DevBuild create POST is the only browser write.
 check_write_methods() {
   local route_file=$1 browser_file=$2
 
@@ -329,10 +354,7 @@ check_write_methods() {
         ($writes[0].method == "POST"),
         ($writes[0].path.type == "Exact"),
         ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
-        (($writes[0].headers | length) == 1),
-        ($writes[0].headers[0].name == "X-Tibuild-Client"),
-        ($writes[0].headers[0].type == "Exact"),
-        ($writes[0].headers[0].value == "web"),
+        (($writes[0] | has("headers")) == false),
         ($browserPort == 8081),
         (([$rules[] | select(.backendPort == $browserPort)] | length) == 1),
         (([$rules[] | select(.matches[0].method == "POST") | select(.backendPort == $browserPort)] | length) == 1),
@@ -344,7 +366,7 @@ check_write_methods() {
       ] | .[] | select(. != true)
     ] | length == 0
   ' "$repo_root/$browser_file" > /dev/null; then
-    echo "FAIL: $browser_file must route only the exact marked DevBuild create to the dedicated port" >&2
+    echo "FAIL: $browser_file must route only the exact DevBuild create to the dedicated port, without a header match" >&2
     return 1
   fi
 
@@ -366,7 +388,7 @@ check_write_methods() {
     echo "FAIL: $route_file must serve these mutating methods on /tibuild:$missing" >&2
     return 1
   fi
-  echo "PASS: only marked DevBuild creation uses browser OIDC; machine writes remain protected"
+  echo "PASS: only DevBuild creation uses browser OIDC; machine writes remain protected"
 }
 
 check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/v2/release.yaml

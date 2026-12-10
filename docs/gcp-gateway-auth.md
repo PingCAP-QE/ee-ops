@@ -58,7 +58,7 @@ separately.
 | `prow.tidb.net/` (`prow` HTTPRoute) | Public allowlist | Prow Deck UI; upstream parity |
 | `prow.tidb.net/hook` | Public + Prow HMAC | GitHub webhook |
 | `prow.tidb.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
-| `prow.tidb.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
+| `prow.tidb.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
 | `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
 | `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
 | `prow.tidb.net/dashboard/` (also `prow.pingcap.net`) | OIDC + CSRF, then backend Google ID-token validation | CI Dashboard; existing browser and flaky-read routes unchanged |
@@ -166,7 +166,7 @@ agreement is not a server-enforced limiter.
 - **`b8720cf0` privileged operations.** Done at the Gateway:
   `tibuild-v2` publish/hotfix/artifact/tidbcloud paths use the JWT-only policy
   (`privileged-access.yaml`). That policy calls `authzd` for the per-path
-  capability check. The sole browser write is marked DevBuild creation.
+  capability check. The sole browser write is DevBuild creation.
   `chatops-lark` sender authorization and the token broker's fail-open policy
   are service-side checks and cannot be expressed by an HTTP SecurityPolicy.
 - **`615a8b6d` client-supplied identity.** `tibuild-v2` read `X-User-*` without
@@ -222,18 +222,19 @@ service code and is therefore the fallback, not the preferred design.
    it authorized any OIDC employee with no principal allowlist. It is not coming
    back: the Portal is reachable only in-cluster, and a browser deployment would
    need its own authorization model first.
-3. Browser `GET/HEAD/OPTIONS` and marked DevBuild creation share the OIDC
+3. Browser `GET/HEAD/OPTIONS` and browser DevBuild creation share the OIDC
    SecurityPolicy and OAuth session. Its authzd route ID is
    `tibuild-v2-browser`. The registry observes the OpenFGA check for reads and
-   enforces the create capability on the exact POST. The create
-   path has precedence over the machine write prefix. Other writes and the privileged prefixes
-   (`/api/v2/publish|hotfix|artifact|tidbcloud`) use the JWT-only route.
+   enforces the create capability on the exact POST. With a matching Bearer
+   header, the exact machine create route takes precedence. Other writes and the
+   privileged prefixes (`/api/v2/publish|hotfix|artifact|tidbcloud`) use the
+   JWT-only route.
 4. **Done:** the browser route strips client-supplied `X-User-*` headers on
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
-   verified email as the creator. The marked create POST is forwarded to
+   verified email as the creator. The browser create POST is forwarded to
    TiBuild's dedicated port 8081, where NetworkPolicy admits only the
-   `eg-internal` Envoy Pods. The general API port 80 refuses the marked
-   browser POST. The UI reports refused or unavailable authorization after
+   `eg-internal` Envoy Pods. The general API port 80 refuses create requests
+   presenting a browser ID token. The UI reports refused or unavailable authorization after
    submission.
    Machine routes use JWT claims and `authzd`, and existing service accounts
    retain their in-service policy.
@@ -352,9 +353,10 @@ an observed production failure.
 OIDC-only (no JWT provider, no `passThroughAuthHeader`), that the machine route
 still requires a verified JWT and still calls `authzd` with `failOpen: false`,
 that the documented privileged prefixes are all on the machine route, that
-machine writes stay on the JWT route, that the only browser write is the exact
-marked DevBuild create path, that every browser rule strips the client's `X-User-*` headers, and that the API NetworkPolicy admits
-exactly the reviewed namespaces. It also fails if an `ee-portal` route
+machine writes stay on the JWT route, that both routes match the exact DevBuild
+create path with Bearer taking precedence, that every browser rule strips the
+client's `X-User-*` headers, and that the API NetworkPolicy admits exactly the
+reviewed namespaces. It also fails if an `ee-portal` route
 reappears. Extend that script when a new protected route is added.
 
 `scripts/check_ci_dashboard_auth_config.sh` separately guards Dashboard's Google

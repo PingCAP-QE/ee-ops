@@ -18,8 +18,9 @@ host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
 alias) is removed from this repo. The TiBuild browser route accepts reads and
-`POST /tibuild/api/v2/devbuilds` with `X-Tibuild-Client: web`. The API verifies
-the forwarded browser ID token and validates the build inputs. The shared
+`POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The listener
+on port 8081 verifies the forwarded browser ID token and validates the build
+inputs. The shared
 Gateway SecurityPolicy calls authzd after OIDC. The registry evaluates
 registered browser reads against `capability:tibuild.devbuild.read` in
 `observe` mode and records would-deny decisions. The create POST enforces
@@ -31,9 +32,10 @@ skip the OIDC login. Bearer clients must use the machine route below.
 ## Machine requests
 
 TiBuild also has a `machine-access.yaml` route on the **same URL** with an
-additional `Authorization: Bearer ...` header match. Gateway API's header match
-precedence selects it ahead of the path-only browser route. It has a separate
-JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
+additional `Authorization: Bearer ...` header match on the exact create POST.
+Both create rules match the same path and method. Gateway API header match
+precedence selects the Bearer rule when it matches. The machine route has a
+separate JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
 audience `prow.tidb.net`. This route deliberately has no CSRF policy: clients
 such as production Tirelease (`apps/prod2/tirelease/configmaps.yaml`, which sets
 `baseURL: https://prow.tidb.net/tibuild`) do not send browser Origin headers.
@@ -62,13 +64,13 @@ bash scripts/check_gcp_route_csrf.sh
 ```
 
 Render the affected Kustomize packages and validate SecurityPolicies against the
-pinned Envoy Gateway v1.9.0-rc.1 CRD. In a non-production environment, verify:
+pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 
-- Marked DevBuild creation with a browser session rejects foreign, absent and
-  null origins. Verify matching Origin and the Referer fallback. The unmarked
-  POST and DevBuild rerun still require machine credentials.
-- Valid machine JWTs work without Origin on the original URLs. Invalid/missing
-  JWTs cannot authenticate via the machine route, even with browser cookies.
+- DevBuild creation with a browser session rejects foreign, absent and null
+  origins. Verify matching Origin and the Referer fallback. DevBuild rerun
+  still requires machine credentials.
+- Valid machine JWTs reach the create API without Origin. A matching Bearer
+  header with an invalid or expired JWT is rejected, even with browser cookies.
 - Adding a dummy Bearer header cannot bypass CSRF/authentication. Matching Origin
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
@@ -83,8 +85,8 @@ machine traffic continue using port 80.
 
 In a staging rollout, verify the Envoy Pods can connect to 8081 while a Pod
 permitted on port 80, such as a chatops-lark caller, cannot connect to it.
-Verify that a marked create sent to port 80 is refused and that the existing
-machine authentication on port 80 continues to work. Apply the reviewed OpenFGA
+Verify that a create sent to port 80 with a browser ID token is refused and
+that machine authentication on port 80 continues to work. Apply the reviewed OpenFGA
 caller grants for `capability:tibuild.devbuild.create` and verify that only
 granted users can submit. Verify that browser reads with and without a read
 grant succeed, and review the observed would-deny decisions for accounts

@@ -122,7 +122,7 @@ spec:
         - prow.tidb.net
         - prow.pingcap.net
       rules:
-        # Reads and the exact marked browser create POST share one OIDC
+        # Reads and the browser create POST share one OIDC
         # session. The route SecurityPolicy applies CSRF and authzd. Authzd
         # observes reads and requires a grant on the create POST. Other writes
         # use the machine route in privileged-access.yaml.
@@ -195,10 +195,6 @@ spec:
                 type: Exact
                 value: /tibuild/api/v2/devbuilds
               method: POST
-              headers:
-                - name: X-Tibuild-Client
-                  type: Exact
-                  value: web
           backendPort: 8081
           filters:
             - type: URLRewrite
