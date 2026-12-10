@@ -1,12 +1,12 @@
 # CI Dashboard machine API keys
 
-> **Phase B — required app env only; no machine routes.** Phase A merged in
-> [#3070](https://github.com/PingCAP-QE/ee-ops/pull/3070), registering the dedicated
-> hash-config ExternalSecret. This change adds exactly one required app-only
-> `CI_DASHBOARD_API_CLIENTS_JSON` reference to `ci-dashboard-api-clients/clients.json`.
-> No job/worker or other consumer is permitted. Source preparation does not
-> authorize merging or production activation; each actual PR merge needs explicit
-> authorization. Phase C remains a separate reviewed and authorized route change.
+> **Phase C preparation — same APIs and URLs, Key-selected routing.** Phase A
+> [#3070](https://github.com/PingCAP-QE/ee-ops/pull/3070) and app-only Phase B
+> [#3079](https://github.com/PingCAP-QE/ee-ops/pull/3079) are merged. This change
+> prepares only exact GET/Header routing on the existing primary-domain URLs;
+> it adds no business API or URL prefix and changes no image or credential.
+> Browser Google/CSRF and other-consumer restrictions remain. Preparation is not
+> authorization to merge or activate the actual PR.
 
 ## Current deployment evidence (2026-12-10 UTC)
 
@@ -18,21 +18,39 @@ deployed by [ee-ops #3073](https://github.com/PingCAP-QE/ee-ops/pull/3073)
 (`c328bb154f897bd4861c77e6510fe1304608e33c`). Web 2/2 and both workers 1/1
 completed rollout with running digests matching the published images.
 
-Authenticated smoke on `prow.tidb.net` passed Flaky trend/page JSON and
-Utilization access/status reads, showed 1.10.5, and retained the session after
-reload. A nonsecret invalid key with a valid Google session returned 401 without
-fallback. This is **not real-key acceptance**: credentials were subsequently
-provisioned, but Phase B has not been deployed and machine routes remain absent.
-Azure collection and DDL were not activated. Authenticated `prow.pingcap.net`
-and OAuth refresh across expiry were not tested. Recheck the actual version and
-these prerequisites before each stage; this dated evidence is not an activation
-gate by itself.
+Phase B #3079 merged as `da13af80c6eda66012c30ee8f6f05a621734cc7f` on
+2026-12-10. Flux/Helm v162 automatically replaced both app Pods. Operator checks
+passed all 17 allowed reads on each Pod: 34 successful business reads among
+64 total HTTP requests across both Pods, including denial/cache/parameter/health
+controls, plus a separate anonymous direct-Service 401 check.
+The reviewed private procedure reverified intended config version/target equality.
+Workers and all eight CronJobs remained without API config. These were operator
+live executions, not independent live reviewer executions.
+
+Both domains' current company-authenticated trend/Utilization, version, session
+reload and invalid-Key/no-Google-fallback checks passed. **Availability remains a
+known risk:** primary full aggregation returned 500/504 before a later 200 recovery
+sample. The incident window contains confirmed same-node Cloud NAT TCP resource
+drops to the DB; precise attribution of every 504 is not established. Investigation
+was deferred separately, not fixed or waived by this routing preparation. Actual
+activation with that risk requires explicit authorization. Reload is not proof of
+OAuth refresh across token expiry; no such expiry-refresh PASS is claimed.
+
+A separately authorized isolated same-URL probe on Envoy Gateway 1.9.3 / Envoy
+1.39.5 matched 19/19 HTTP expectations for two representative paths, including an
+older competing Exact GET route, absent/invalid/empty/repeated Key headers and
+query rewrite. Its runner reported cleanup verification failure; explicit later
+reads verified the namespace and all nine owned infra resource kinds absent and
+six production specs unchanged. Independent Astra audited the evidence, not the
+live requests. Fake credentials/backend only: this is not all-17 production ingress,
+real Google login, error-cache or capacity acceptance. Recheck current prerequisites
+before activation; historical evidence alone does not authorize it.
 
 ## Source and readers
 
 The API owner issues one credential for the initial client `flaky`. Generate
 32 CSPRNG bytes, encoded as 43-character unpadded base64url, **only under
-separately approved credential provisioning**, not as part of Phase B editing.
+separately approved credential provisioning**, not as part of routing edits.
 Agree an owner and UTC expiry before issuing it; there is no permanent-key default. Store the raw key in the caller's approved Secret
 Manager with caller-specific read IAM. Do not put it in Git, this runbook,
 chat, issue text, command output/history, gateway config or Dashboard Pods.
@@ -64,7 +82,7 @@ also checked. This is operator-executed synchronization evidence, not independen
 live execution, loaded-Pod or real-key API acceptance. Recheck before deployment
 if the provider or target changes; `Ready=True` alone remains insufficient.
 
-Phase B adds a required, unique app-only `CI_DASHBOARD_API_CLIENTS_JSON`
+Phase B already requires a unique app-only `CI_DASHBOARD_API_CLIENTS_JSON`
 `valueFrom.secretKeyRef`, exactly `name: ci-dashboard-api-clients` and
 `key: clients.json`, without literal or `optional`. Jobs/workers, other app
 fields, `envFrom` and ConfigMap/prefix indirection must never consume this
@@ -91,17 +109,27 @@ ESO for this feature.
 
 ## Exact authorization and routing
 
-The following is the **future permission ceiling**, not active Phase B routing.
-Phase C will separately review and register `ci-dashboard-machine-api` (8 direct
-APIs) and `ci-dashboard-machine-flaky-pages` (9 page reads). The split only fits
-HTTPRoute's `spec.rules.maxItems` of 16; it grants no additional permissions.
-Both are planned for `prow.tidb.net`, parent `infra/eg-internal`, and only Exact
-GET matches. External `/dashboard-api/v1/...` rewrites to matching `/api/v1/...`
-on `ci-dashboard:80`, preserving query parameters. No OIDC/CSRF policy,
-auth-header pass-through, header-based routing, prefix fallback or automatic
-retry is planned. A future `authz.pingcap.net/exempt` annotation must document
-**backend independent per-client authentication and exact GET authorization**,
-not anonymous access. Phase B adds no such exemption or route; see the
+Phase C prepares `ci-dashboard-key-read` (8 direct APIs) and
+`ci-dashboard-key-pages` (9 page reads). Two HTTPRoute objects only accommodate
+the rule limit of 16; they are not new business APIs. Both use `prow.tidb.net`,
+parent `infra/eg-internal`, and the **existing** `/dashboard/api/v1/...` URLs,
+rewriting to the same `/api/v1/...` on `ci-dashboard:80` with queries preserved.
+The previously proposed `/dashboard-api/` prefix is not used.
+
+Every match is Exact GET **and** `X-CI-Dashboard-API-Key` with RegularExpression
+`.*`. This selects a present Header, including an empty value; it does not validate
+or authorize it. Missing Header keeps the original Google route. Invalid, empty,
+whitespace or repeated values reaching the Key branch are rejected by the existing
+backend, not retried as Google identity. Method matching plus the additional Header
+wins the tie with the existing Exact GET browser reads; Exact wins over the browser
+prefix. Do not replace `.*` with `.+`, which would exclude empty values.
+
+Only the two new Key routes are exempt from gateway Google policy: the annotation
+records **backend independent per-client authentication and exact GET authorization**,
+not anonymous access. They must inherit no SecurityPolicy/BackendTrafficPolicy,
+OIDC/CSRF, retry or auth-header pass-through. Existing browser policies and their
+targets are unchanged; the alias remains Google-protected. No wildcard, prefix
+fallback, gateway raw-key list or extra backend is introduced; see the
 [gateway model](../gcp-gateway-auth.md).
 
 Approved internal paths for `flaky` (17 literal paths, not brace syntax in config):
@@ -138,8 +166,9 @@ keys do not manufacture employee email. No/invalid/expired credentials reject
 before business work; valid keys outside exact GET permissions reject too.
 Key-branch responses, including failures, must be `Cache-Control: private, no-store`.
 Paths/methods outside the machine route need not return a particular public
-status: they may follow another route. Existing browser routes still require
-Google OIDC and CSRF even if a client sends this key there.
+status: they may follow the original Google/CSRF route. Browser/UI paths and
+alias URLs remain Google-protected even with this Header. The 17 primary-domain
+Exact GET URLs select the existing backend Key branch only when the Header is present.
 
 ## Staged rollout gates (separate authorization required)
 
@@ -160,14 +189,12 @@ needed for this sequence.
    private process's memory for this check and acceptance. `Ready=True`,
    refresh timestamp, resourceVersion, or a provider version alone is insufficient.
    Stop if expected-version/target/key correspondence cannot be demonstrated.
-3. **Phase B — current app-env preparation, routes absent.** After the
-   synchronization gate and explicit authorization to merge the actual PR,
-   reverify the supporting deployed image and activate only the exact required
-   app `secretKeyRef` above. Keep both machine routes absent and jobs/workers
-   without API config. Complete replacement of both declared app Pods and every
-   serving replica is required; no old process may remain. Missing Secret/key
-   must not be bypassed with `optional: true` or development authentication bypass.
-   Normal config-only activation does not require worker/job image changes.
+3. **Phase B — merged #3079 and deployed, Key routes still absent.** The exact
+   required app `secretKeyRef` was activated after synchronization verification;
+   both app Pods were replaced. Retain the supporting image, app-only consumer and
+   all-serving-replica checks for any later config change. Missing Secret/key must
+   never be bypassed with `optional: true` or development authentication bypass.
+   This routing-only preparation changes no app/worker/job image or env.
 4. **Phase B acceptance, still no routes.** Use the actual key through an
    approved private channel on every new app replica, without CLI raw values,
    header tracing or secret logs. Check all permitted reads with meaningful
@@ -178,12 +205,15 @@ needed for this sequence.
    unchanged Utilization access; verify app/gateway logs omit credentials,
    hashes, tokens and sensitive query. `api_client_id=flaky` is a machine
    identity, not employee impersonation. Any failure stops progression.
-5. **Phase C — separate reviewed route change, only after real-key PASS.**
-   With explicit activation authorization, add both 8+9 Exact GET routes for the
-   unchanged 17-path ceiling. Require current-generation Accepted/ResolvedRefs,
-   effective policy with no OIDC/CSRF or retry attachment, query-preserving exact
-   rewrites, 401 for absent/invalid keys and actual authorized business success
-   without Google redirect. Recheck both browser hostnames' OIDC/CSRF behavior.
+5. **Phase C — current same-URL routing preparation, not activation.** With
+   explicit authorization to merge/activate the actual PR and a decision on known
+   availability risk, register the 8+9 Exact GET/Header routes. Require current-
+   generation Accepted/ResolvedRefs, no inherited OIDC/CSRF/retry policy, exact
+   query-preserving rewrites and real business success without Google for valid
+   Keys. On all 17 primary URLs, absent Header must retain Google and invalid/empty
+   Header must return 401 without Google fallback. Check Header case/repetition
+   across the actual outer ingress, error cache controls and unchanged browser/
+   alias/Utilization behavior. The two-path isolated probe is not this acceptance.
 6. **Delivery.** Deliver to `flaky` only after checks pass, using its approved
    Secret-reader identity, never chat. Caller contract: at most one in-flight
    request, interval at least one minute, failure backoff, no concurrent/automatic
@@ -191,12 +221,12 @@ needed for this sequence.
    Dashboard capacity risk. The earlier isolated Gateway probe proves route
    separation, not production integration, Google login, capacity or abuse resistance.
 
-Current guard/tests enforce **Phase B only**: the exact app env is required,
-all other consumers remain forbidden, and no machine route is allowed. Future
-Phase C must update expectations and regression tests through review, retaining
-strict checks; do not add flags, disable checks or pre-authorize inactive wildcard
-routes. Historical four-round Astra PASS covered the previous final-state
-preparation, not this revised staged PR or production activation.
+Current guard/tests enforce **only this same-URL Phase C contract**: exact app
+config, no other consumers, exactly the two approved Key/Header routes and no new
+prefix, expanded paths, browser changes or inherited policies. Changes require
+reviewed expectations and regression tests, not phase flags or disabled checks.
+Historical reviews and the isolated probe do not authorize this actual PR merge
+or prove its production acceptance.
 
 ## Rotation and revocation (separate operations authorization required)
 
@@ -233,20 +263,23 @@ Record config version, operator and date without recording key material.
    an empty array revokes all clients. Repeat the same full process. The window
    includes ESO sync and complete Pod replacement, not just Secret publication.
 
-For emergency external containment, use an authorized GitOps change to remove
-both `machine-api-route.yaml` and `machine-flaky-pages-route.yaml` from active
-resources and reconcile; verify the data
-plane no longer forwards those requests. Manual route deletion is reverted by
-Flux and is not durable containment. Route removal **does not revoke direct
-backend access**: still remove hashes and replace every old app process.
+For emergency external containment, use an **authorized GitOps revert of the
+routing change as a unit**: remove both `api-key-read-route.yaml` and
+`api-key-pages-route.yaml` resources/registrations and restore the matching reviewed
+Phase B guard/test expectations together. Removing registrations alone fails the
+mandatory Phase C guard. Keep strict checks enabled, retain Phase A/B app config
+and current deployment notes, and require rollback CI to pass before reconciliation.
+Verify Key-only requests no longer bypass Google while normal browser access on
+the same URLs retains its original protection. Manual route deletion is reverted
+by Flux and is not durable containment. This route-only rollback requires no app
+restart and **does not revoke direct backend access**.
 
-After activation, rollback persistently closes **both** machine route
-registrations first and verifies data-plane closure, then removes the hash/client
-(or uses `[]`), syncs and replaces all app processes to revoke direct access.
-Only then may an authorized rollback return to a backend that still independently
-enforces company Google identity. Before Phase C, keep both routes absent and
-stop the next stage on failure. Never restore anonymous backend behavior, make
-the Secret optional or set `CI_DASHBOARD_AUTH_DISABLED=true` as a workaround.
+If credential revocation is also authorized, after route closure remove the
+hash/client (or use `[]`), verify synchronization and replace every app process as
+above. Only then may an authorized rollback return to a backend that still
+independently enforces company Google identity. Before Phase C, keep both routes
+absent and stop the next stage on failure. Never restore anonymous backend behavior,
+make the Secret optional or set `CI_DASHBOARD_AUTH_DISABLED=true` as a workaround.
 
 ## Local checks (no cluster access)
 
@@ -259,8 +292,7 @@ kustomize build --load-restrictor=LoadRestrictionsNone apps/gcp/ci-dashboard
 bash scripts/eso-scope-inventory.sh --check
 ```
 
-These checks enforce current Phase B source constraints, not live Secret
-existence/version/payload equality, credentials, rollout, real-key business
-integration, Google session refresh or capacity. Independent review and separately
-authorized stage acceptance remain required; future Phase C expectations and tests
-must change through review rather than bypassing the Phase B guard.
+These checks enforce the same-URL Phase C source/effective constraints, not live
+Secret equality, real credentials, outer ingress, Google refresh or capacity.
+Independent review and separately authorized production acceptance remain required;
+future changes must retain strict reviewed expectations rather than bypass checks.

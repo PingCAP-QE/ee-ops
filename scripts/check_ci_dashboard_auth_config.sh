@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stage B: require the app-only hash Secret env; no other consumers or machine routes.
-# Requires Python 3, yq v4 and Flux. Later stages need reviewed guard/test changes.
+# Same-URL API-key routes plus app-only hash Secret env; preserve browser OIDC.
+# Static source/native Flux contract. Requires Python 3, yq v4 and Flux.
 set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 python3 - "$repo_root" <<'PY'
@@ -27,7 +27,8 @@ def require(condition, message):
 
 resources = load("kustomization.yaml").get("resources", [])
 for name in ("release.yaml", "security-policy.yaml", "external-secret.yaml",
-             "flaky-read-route.yaml", "api-clients-secret.yaml"):
+             "flaky-read-route.yaml", "api-clients-secret.yaml",
+             "api-key-read-route.yaml", "api-key-pages-route.yaml"):
     require(name in resources, "kustomization.yaml must include " + name)
 
 release = load("release.yaml")
@@ -53,6 +54,43 @@ require(flaky["spec"] == {
               for path in ("/api/v1/flaky/top-cases", "/api/v1/pages/flaky/period_comparison",
                            "/api/v1/pages/flaky/issue_case_rates")],
 }, "retain the existing flaky browser GET/rewrite/timeout contract")
+routes = {}
+for filename, name, paths in (
+    ("api-key-read-route.yaml", "ci-dashboard-key-read", (
+        "/api/v1/flaky/trend", "/api/v1/flaky/composition",
+        "/api/v1/flaky/distinct-case-counts", "/api/v1/flaky/case-flow-v2",
+        "/api/v1/flaky/issue-weekly-rates", "/api/v1/flaky/top-cases",
+        "/api/v1/flaky/top-jobs", "/api/v1/flaky/period-comparison")),
+    ("api-key-pages-route.yaml", "ci-dashboard-key-pages", (
+        "/api/v1/pages/flaky", "/api/v1/pages/flaky/distinct_flaky_case_counts",
+        "/api/v1/pages/flaky/issue_sections", "/api/v1/pages/flaky/issue_case_rates",
+        "/api/v1/pages/flaky/chart_sections", "/api/v1/pages/flaky/top_jobs",
+        "/api/v1/pages/flaky/failure_category_share", "/api/v1/pages/flaky/failure_category_trend",
+        "/api/v1/pages/flaky/period_comparison")),
+):
+    route = load(filename)
+    require(route.get("apiVersion") == "gateway.networking.k8s.io/v1"
+            and route.get("kind") == "HTTPRoute"
+            and route.get("metadata", {}).get("name") == name
+            and route["metadata"].get("namespace") == "apps",
+            "retain the exact API-key route identity: " + filename)
+    require(route["metadata"].get("annotations") == {
+        "authz.pingcap.net/exempt": "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access",
+    }, "retain the reviewed API-key route exemption: " + name)
+    require(route["spec"] == {
+        "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
+        "hostnames": ["prow.tidb.net"],
+        "rules": [{"matches": [{"method": "GET", "path": {
+                       "type": "Exact", "value": "/dashboard" + path},
+                       "headers": [{"name": "X-CI-Dashboard-API-Key",
+                                    "type": "RegularExpression", "value": ".*"}]}],
+                   "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
+                       "type": "ReplaceFullPath", "replaceFullPath": path}}}],
+                   "backendRefs": [{"name": "ci-dashboard", "port": 80}]}
+                  for path in paths],
+    }, "retain the exact same-URL API-key GET/header/rewrite contract: " + name)
+    routes[name] = route
+
 policy = load("security-policy.yaml")["spec"]
 external = load("external-secret.yaml")
 require(external["metadata"].get("namespace") == "apps"
@@ -133,7 +171,7 @@ def sanitized_app_api_env(obj):
         require(len(matches) == 1 and matches[0] == {
             "name": "CI_DASHBOARD_API_CLIENTS_JSON",
             "valueFrom": {"secretKeyRef": {"name": "ci-dashboard-api-clients", "key": "clients.json"}},
-        }, "Stage B requires one exact non-optional app API config secretKeyRef")
+        }, "require one exact non-optional app API config secretKeyRef")
         # Exempt only the validated slot; scan every other field as before.
         obj = copy.deepcopy(obj)
         obj["spec"]["values"]["env"].remove(matches[0])
@@ -153,9 +191,9 @@ for file in root.glob("*.yaml"):
     )
     parsed = [json.loads(line) for line in documents.splitlines()]
     require(not any(contains_disallowed_config(sanitized_app_api_env(obj)) for obj in parsed),
-            "Stage B must not consume API config outside the app env or set auth bypass: " + file.name)
+            "must not consume API config outside the app env or set auth bypass: " + file.name)
     require(not any(has_envfrom_prefix(obj) for obj in parsed),
-            "Stage B must not introduce Dashboard envFrom prefixes: " + file.name)
+            "must not introduce Dashboard envFrom prefixes: " + file.name)
 
 # Native offline Flux accounts for effective namespaces and root patches. Render
 # disposable copies: Flux dry-run edits its input Kustomization and .original.
@@ -187,6 +225,106 @@ for flux_file, expected_path in (
     )
     objects.extend(json.loads(line) for line in documents.splitlines())
 
+protected = []
+for kind, namespace, name in [("Gateway", "infra", "eg-internal")] + [
+    ("HTTPRoute", "apps", name) for name in routes
+]:
+    matches = [obj for obj in objects if obj.get("kind") == kind
+               and obj.get("metadata", {}).get("namespace", "default") == namespace
+               and obj["metadata"].get("name") == name]
+    require(len(matches) == 1, "expected one effective " + namespace + "/" + name)
+    protected.append(matches[0])
+    if kind == "HTTPRoute":
+        require(matches[0]["spec"] == routes[name]["spec"]
+                and matches[0]["metadata"].get("annotations") == routes[name]["metadata"]["annotations"],
+                "effective API-key route must retain its exact GET/header/exemption contract: " + name)
+
+# The machine routes have literal hostnames and a fixed Gateway parent. Only
+# listeners capable of serving them can inherit a listener-scoped policy.
+gateway = protected[0]
+listeners = set()
+for route in protected[1:]:
+    for parent in route["spec"]["parentRefs"]:
+        if (parent["name"], parent.get("namespace", route["metadata"]["namespace"])) != (
+                gateway["metadata"]["name"], gateway["metadata"]["namespace"]):
+            continue
+        for listener in gateway["spec"]["listeners"]:
+            hostname = listener.get("hostname")
+            if (listener["protocol"] not in ("HTTP", "HTTPS")
+                    or (parent.get("sectionName") and parent["sectionName"] != listener["name"])
+                    or (parent.get("port") and parent["port"] != listener["port"])
+                    or not any(not hostname or hostname == host or (
+                        hostname.startswith("*.") and host.endswith(hostname[1:]))
+                        for host in route["spec"]["hostnames"])):
+                continue
+            allowed = listener.get("allowedRoutes", {})
+            if allowed.get("kinds") and not any(kind.get("kind") == "HTTPRoute"
+                    and kind.get("group", "gateway.networking.k8s.io") == "gateway.networking.k8s.io"
+                    for kind in allowed["kinds"]):
+                continue
+            scope = allowed.get("namespaces", {}).get("from", "Same")
+            require(scope in ("Same", "All"), "review required: listener namespace selector")
+            if scope == "All" or gateway["metadata"]["namespace"] == route["metadata"]["namespace"]:
+                listeners.add(listener["name"])
+require(listeners, "effective Gateway must have a listener serving the machine routes")
+
+def labels_match(selector, labels):
+    matches = all(labels.get(key) == value for key, value in selector.get("matchLabels", {}).items())
+    for expression in selector.get("matchExpressions", []):
+        key, operator = expression["key"], expression["operator"]
+        values = expression.get("values", [])
+        require(operator in ("In", "NotIn", "Exists", "DoesNotExist")
+                and (bool(values) if operator in ("In", "NotIn") else not values),
+                "review required: unsupported label expression")
+        matches = matches and {
+            "In": key in labels and labels[key] in values,
+            "NotIn": key not in labels or labels[key] not in values,
+            "Exists": key in labels,
+            "DoesNotExist": key not in labels,
+        }[operator]
+    return matches
+
+def granted(policy, target):
+    # Only these two policy kinds -> protected Gateway/HTTPRoute references.
+    return any(grant.get("kind") == "ReferenceGrant"
+        and grant.get("apiVersion", "").startswith("gateway.networking.k8s.io/")
+        and grant["metadata"].get("namespace", "default") == target["metadata"]["namespace"]
+        and any(ref.get("group") == "gateway.envoyproxy.io" and ref.get("kind") == policy["kind"]
+                and ref.get("namespace") == policy["metadata"].get("namespace", "default")
+                for ref in grant["spec"].get("from", []))
+        and any(ref.get("group") == "gateway.networking.k8s.io" and ref.get("kind") == target["kind"]
+                and ref.get("name", target["metadata"]["name"]) == target["metadata"]["name"]
+                for ref in grant["spec"].get("to", [])) for grant in objects)
+
+for obj in objects:
+    if (obj.get("kind") not in ("SecurityPolicy", "BackendTrafficPolicy")
+            or not obj.get("apiVersion", "").startswith("gateway.envoyproxy.io/")):
+        continue
+    namespace = obj.get("metadata", {}).get("namespace", "default")
+    spec = obj.get("spec", {})
+    refs = spec.get("targetRefs", []) + ([spec["targetRef"]] if "targetRef" in spec else [])
+    for target in protected:
+        same_namespace = target["metadata"]["namespace"] == namespace
+        for ref in refs:
+            if (not same_namespace or ref.get("group", "gateway.networking.k8s.io") != "gateway.networking.k8s.io"
+                    or ref.get("kind") != target["kind"] or ref.get("name") != target["metadata"]["name"]):
+                continue
+            section = ref.get("sectionName")
+            attaches = (not section or (section in listeners if target["kind"] == "Gateway" else
+                        any(rule.get("name") == section for rule in target["spec"]["rules"])))
+            require(not attaches, "machine route must not inherit SecurityPolicy/BackendTrafficPolicy: "
+                    + obj["metadata"]["name"])
+        for selector in spec.get("targetSelectors", []):
+            if (selector.get("group", "gateway.networking.k8s.io") != "gateway.networking.k8s.io"
+                    or selector.get("kind") != target["kind"]
+                    or not labels_match(selector, target["metadata"].get("labels", {}))):
+                continue
+            scope = selector.get("namespaces", {}).get("from", "Same")
+            if (scope == "Same" and not same_namespace) or (not same_namespace and not granted(obj, target)):
+                continue
+            require(scope in ("Same", "All"), "review required: policy namespace selector")
+            require(False, "machine route must not inherit a selector policy: " + obj["metadata"]["name"])
+
 def effective(kind, name):
     matches = [obj for obj in objects if obj.get("kind") == kind
                and obj.get("metadata", {}).get("namespace", "default") == "apps"
@@ -197,7 +335,7 @@ def effective(kind, name):
 require(effective("ExternalSecret", "ci-dashboard-oidc")["spec"] == external["spec"],
         "retain the effective OIDC Secret projection")
 require(effective("ExternalSecret", "ci-dashboard-api-clients")["spec"] == api_external["spec"],
-        "Stage B must retain the effective dedicated hash Secret")
+        "retain the effective dedicated hash Secret")
 require(effective("HTTPRoute", "ci-dashboard-flaky-read")["spec"] == flaky["spec"],
         "retain the effective flaky browser route")
 require(effective("HelmRelease", "ci-dashboard")["spec"] == release["spec"],
@@ -209,27 +347,27 @@ for obj in objects:
             and obj["metadata"]["name"] == "ci-dashboard-api-clients":
         continue
     require(not contains_disallowed_config(sanitized_app_api_env(obj)),
-            "Stage B must not consume API config outside the app env or set auth bypass in effective resources")
+            "must not consume API config outside the app env or set auth bypass in effective resources")
     meta = obj.get("metadata", {})
     if meta.get("namespace") == "apps" and meta.get("name", "").startswith("ci-dashboard"):
         require(not has_envfrom_prefix(obj),
-                "Stage B must not introduce effective Dashboard envFrom prefixes")
+                "must not introduce effective Dashboard envFrom prefixes")
     if obj.get("kind") != "HTTPRoute":
         continue
     meta = obj["metadata"]
     require(not meta["name"].startswith("ci-dashboard-machine"),
-            "Stage B must not activate machine routes")
+            "must not activate unapproved machine routes")
     for rule in obj.get("spec", {}).get("rules", []):
         for match in rule.get("matches", []):
             path = match.get("path", {}).get("value", "")
             require(path != "/dashboard-api" and not path.startswith("/dashboard-api/"),
-                    "Stage B must not activate the machine prefix")
+                    "must not activate the machine prefix")
         for backend in rule.get("backendRefs", []):
             if (backend.get("name") == "ci-dashboard"
                     and backend.get("namespace", meta.get("namespace", "default")) == "apps"
                     and backend.get("group", "") == "" and backend.get("kind", "Service") == "Service"):
                 require(meta.get("namespace") == "apps" and meta["name"] in {
-                    "ci-dashboard", "ci-dashboard-flaky-read"},
-                    "Stage B must not add a Dashboard route")
-print("PASS: Dashboard Stage B requires app-only hash Secret env; no other API config consumers or machine routes (static only)")
+                    "ci-dashboard", "ci-dashboard-flaky-read", *routes},
+                    "must not add an unapproved Dashboard route")
+print("PASS: Dashboard app-only hash Secret and same-URL 17-path API-key routes agree; browser OIDC retained (static only)")
 PY
