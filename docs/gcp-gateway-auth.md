@@ -230,9 +230,11 @@ service code and is therefore the fallback, not the preferred design.
    (`/api/v2/publish|hotfix|artifact|tidbcloud`) use the JWT-only route.
 4. **Done:** the browser route strips client-supplied `X-User-*` headers on
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
-   verified email as the creator. TiBuild calls the same authzd check when
-   handling the create POST so that direct requests to its ClusterIP are also
-   authorized. The UI reports a refused or unavailable check after submission.
+   verified email as the creator. The marked create POST is forwarded to
+   TiBuild's dedicated port 8081, where NetworkPolicy admits only the
+   `eg-internal` Envoy Pods. The general API port 80 refuses the marked
+   browser POST. The UI reports refused or unavailable authorization after
+   submission.
    Machine routes use JWT claims and `authzd`, and existing service accounts
    retain their in-service policy.
 5. **Done for the TiBuild write path:** the machine and privileged routes call

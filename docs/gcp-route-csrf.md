@@ -72,12 +72,21 @@ pinned Envoy Gateway v1.9.0-rc.1 CRD. In a non-production environment, verify:
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
-Keep `devbuild.browser_create.enabled` false while deploying the TiBuild image,
-authzd credential mode and registry, and the browser policy. Provision the
-reviewed OpenFGA caller grants for `capability:tibuild.devbuild.create` and
-verify the policy and route status before enabling. Verify that authorized
-users see New build and ungranted users cannot submit. The browser policy
-fails closed when authzd is unavailable, including on registered reads.
+Stage the authzd credential mode and registry and verify both replicas before
+applying the browser external-authorization policy. Apply the TiBuild NetworkPolicy
+and verify the dedicated port 8081 rule restricts traffic to the `eg-internal`
+Envoy Pods before deploying the TiBuild image that opens the listener. The
+previous image ignores the new environment variable and has no listener on that
+port. Browser creation stays unavailable until the new image lands. Reads and
+machine traffic continue using port 80.
+
+In a staging rollout, verify the Envoy Pods can connect to 8081 while a Pod
+permitted on port 80, such as a chatops-lark caller, cannot connect to it.
+Verify that a marked create sent to port 80 is refused and that the existing
+machine authentication on port 80 continues to work. Apply the reviewed OpenFGA
+caller grants for `capability:tibuild.devbuild.create` and verify that only
+granted users can submit. The browser policy fails closed when authzd is
+unavailable, including on registered reads.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the

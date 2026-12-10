@@ -33,19 +33,6 @@ spec:
       ports:
         - port: 9002
           protocol: TCP
-    # TiBuild checks authzd when handling a browser create request, including
-    # requests that reach its ClusterIP directly.
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: tibuild
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: tibuild-v2
-              app.kubernetes.io/instance: v2
-      ports:
-        - port: 9002
-          protocol: TCP
 ---
 apiVersion: monitoring.googleapis.com/v1
 kind: PodMonitoring

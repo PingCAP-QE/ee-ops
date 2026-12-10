@@ -1,12 +1,9 @@
-# tibuild does not authenticate its own callers: the Gateway does (OIDC for the
-# browser route, a Google ID token plus a service-account allowlist for every
-# mutating method). That split only holds while the Gateway is the sole way in.
-# The Service is a ClusterIP, so without this policy any Pod in the cluster
-# could call `/api/v2/devbuilds/{id}` directly, arrive with no verified
-# identity, and skip every SecurityPolicy on the way.
+# Port 8081 serves only browser DevBuild creation and is reachable only
+# from the eg-internal Envoy Pods. That route enforces OIDC, CSRF and authzd
+# before forwarding. Keep this port out of the general API ingress rule.
 #
-# This policy makes the Gateway the only entry point for the API and names the
-# in-cluster consumers that legitimately call it:
+# Port 80 serves reads and machine calls. TiBuild authenticates direct
+# mutations and refuses browser creates on this port. The reviewed consumers are:
 # - `infra`: the `eg-internal` Envoy data plane (all Gateway routes).
 # - `tibuild`: the chart's own Pods, so the Helm test hook and any same-release
 #   caller keep working.
@@ -25,7 +22,7 @@
 #
 # Add a namespace here only together with the reason its caller cannot use the
 # Gateway. Everything else is denied, including Pods in other namespaces that
-# hold a valid ID token.
+# hold a valid ID token. Never broaden access to the browser listener.
 #
 # Probes are unaffected: GKE Dataplane V2 always admits kubelet probe traffic to
 # the Pod regardless of NetworkPolicy.
@@ -63,3 +60,14 @@ spec:
         # server listens on (release.yaml does not override it).
         - protocol: TCP
           port: 80
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+      ports:
+        - protocol: TCP
+          port: 8081

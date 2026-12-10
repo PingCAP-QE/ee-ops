@@ -320,6 +320,7 @@ check_write_methods() {
   local route_file=$1 browser_file=$2
 
   if ! yq eval -e '
+    .spec.values.service.browserCreatePort as $browserPort |
     .spec.values.httpRoute.rules as $rules |
     [$rules[].matches[] | select(.method != "GET") | select(.method != "HEAD") | select(.method != "OPTIONS")] as $writes |
     [
@@ -332,6 +333,10 @@ check_write_methods() {
         ($writes[0].headers[0].name == "X-Tibuild-Client"),
         ($writes[0].headers[0].type == "Exact"),
         ($writes[0].headers[0].value == "web"),
+        ($browserPort == 8081),
+        (([$rules[] | select(.backendPort == $browserPort)] | length) == 1),
+        (([$rules[] | select(.matches[0].method == "POST") | select(.backendPort == $browserPort)] | length) == 1),
+        (([$rules[] | select(.matches[0].method != "POST") | select(.backendPort != null and .backendPort != 80)] | length) == 0),
         (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
           | .filters[] | select(.type == "URLRewrite")
           | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
@@ -339,7 +344,7 @@ check_write_methods() {
       ] | .[] | select(. != true)
     ] | length == 0
   ' "$repo_root/$browser_file" > /dev/null; then
-    echo "FAIL: $browser_file must allow only the exact marked DevBuild create write" >&2
+    echo "FAIL: $browser_file must route only the exact marked DevBuild create to the dedicated port" >&2
     return 1
   fi
 
@@ -420,17 +425,26 @@ check_tibuild_service_isolation() {
     .spec.podSelector.matchLabels."app.kubernetes.io/instance" == "v2" and
     (.spec.policyTypes | length == 1) and
     .spec.policyTypes[0] == "Ingress" and
-    (.spec.ingress | length == 1) and
+    (.spec.ingress | length == 2) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
      == "infra,tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
-    .spec.ingress[0].ports[0].port == 80
+    .spec.ingress[0].ports[0].port == 80 and
+    (.spec.ingress[0].ports[0].endPort == null) and
+    (.spec.ingress[1].ports | length == 1) and
+    .spec.ingress[1].ports[0].port == 8081 and
+    .spec.ingress[1].ports[0].protocol == "TCP" and
+    (.spec.ingress[1].ports[0].endPort == null) and
+    (.spec.ingress[1].from | length == 1) and
+    .spec.ingress[1].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "infra" and
+    .spec.ingress[1].from[0].podSelector.matchLabels."app.kubernetes.io/name" == "envoy" and
+    .spec.ingress[1].from[0].podSelector.matchLabels."gateway.envoyproxy.io/owning-gateway-name" == "eg-internal"
   ' "$repo_root/$file" > /dev/null; then
-    echo "FAIL: $file must admit only the Gateway and the reviewed in-cluster consumers on port 80" >&2
+    echo "FAIL: $file must isolate browser create port 8081 from the general API port 80" >&2
     return 1
   fi
-  echo "PASS: tibuild's API is reachable only through the Gateway and reviewed consumers"
+  echo "PASS: only eg-internal Envoy Pods can reach the browser create port"
 }
 
 check_tibuild_service_isolation
