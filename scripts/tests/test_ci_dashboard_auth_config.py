@@ -1,4 +1,4 @@
-"""Exercise the Stage-A guard through real offline Flux rendering and mutations."""
+"""Exercise the Stage-B guard through real offline Flux rendering and mutations."""
 import copy
 import json
 from pathlib import Path
@@ -16,6 +16,11 @@ GATEWAY = Path("infrastructure/gcp/gateways/config")
 
 def yaml_object(file):
     return json.loads(subprocess.check_output(["yq", "eval", "--tojson", ".", str(file)], text=True))
+
+
+def api_env(release):
+    return next(item for item in release["spec"]["values"]["env"]
+                if item["name"] == "CI_DASHBOARD_API_CLIENTS_JSON")
 
 
 def register_fixture(root, directory, name, obj):
@@ -63,10 +68,10 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 verify(root)
             return result
 
-    def test_secret_only_stage_a(self):
+    def test_app_only_env_stage_b(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Stage A", result.stdout)
+        self.assertIn("Stage B", result.stdout)
 
     def test_render_preserves_backups_and_accepts_read_only_sources(self):
         for read_only in (False, True):
@@ -98,6 +103,11 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_unsafe_source_mutations_rejected(self):
+        def literal_api_env(d):
+            item = api_env(d)
+            item.pop("valueFrom")
+            item["value"] = "[]"
+
         cases = [
             ("api-clients-secret.yaml", "wrong store", lambda d: d["spec"]["secretStoreRef"].update(name="other")),
             ("api-clients-secret.yaml", "OAuth source", lambda d: d["spec"]["dataFrom"][0]["extract"].update(key="google-oauth2-client-ee-apps")),
@@ -105,8 +115,17 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("api-clients-secret.yaml", "wrong target", lambda d: d["spec"]["target"].update(name="wrong")),
             ("api-clients-secret.yaml", "wrong namespace", lambda d: d["metadata"].update(namespace="infra")),
             ("api-clients-secret.yaml", "literal data", lambda d: d["spec"].update(data=[{"secretKey": "clients.json", "remoteRef": {"key": "other"}}])),
-            ("release.yaml", "literal API env", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_API_CLIENTS_JSON", "value": "[]"})),
-            ("release.yaml", "required API env", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_API_CLIENTS_JSON", "valueFrom": {"secretKeyRef": {"name": "ci-dashboard-api-clients", "key": "clients.json"}}})),
+            ("release.yaml", "missing API env", lambda d: d["spec"]["values"]["env"].remove(api_env(d))),
+            ("release.yaml", "literal API env", literal_api_env),
+            ("release.yaml", "literal plus reference", lambda d: api_env(d).update(value="[]")),
+            ("release.yaml", "optional API env", lambda d: api_env(d)["valueFrom"]["secretKeyRef"].update(optional=True)),
+            ("release.yaml", "explicit nonoptional API env", lambda d: api_env(d)["valueFrom"]["secretKeyRef"].update(optional=False)),
+            ("release.yaml", "wrong API Secret", lambda d: api_env(d)["valueFrom"]["secretKeyRef"].update(name="other")),
+            ("release.yaml", "wrong API key", lambda d: api_env(d)["valueFrom"]["secretKeyRef"].update(key="other")),
+            ("release.yaml", "duplicate API env", lambda d: d["spec"]["values"]["env"].append(copy.deepcopy(api_env(d)))),
+            ("release.yaml", "other app field", lambda d: d["spec"]["values"].update(extraVolumes=[{"name": "config", "secret": {"secretName": "ci-dashboard-api-clients"}}])),
+            ("release.yaml", "other app metadata", lambda d: d["metadata"].update(annotations={"config": "ci-dashboard-api-clients"})),
+            ("release.yaml", "other app env reference", lambda d: d["spec"]["values"]["env"].append({"name": "OTHER", "valueFrom": {"secretKeyRef": {"name": "ci-dashboard-api-clients", "key": "clients.json"}}})),
             ("release.yaml", "envFrom", lambda d: d["spec"]["values"].setdefault("secretEnvFrom", []).append("ci-dashboard-api-clients")),
             ("release.yaml", "dev bypass", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"})),
             ("release.yaml", "wrong client", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_CLIENT_ID")["valueFrom"]["secretKeyRef"].update(key="other")),
@@ -144,12 +163,14 @@ class DashboardAuthConfigTest(unittest.TestCase):
             with self.subTest(name=name):
                 result = self.check(name, mutate)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Stage A must not consume", result.stderr)
+                self.assertIn("Stage B must not consume", result.stderr)
 
     def test_effective_patches_rejected(self):
         cases = [
             ("HelmRelease", "ci-dashboard", "/spec/values/env/-", {"name": "CI_DASHBOARD_API_CLIENTS_JSON", "value": "[]"}),
             ("HelmRelease", "ci-dashboard", "/spec/values/env/-", {"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"}),
+            ("HelmRelease", "ci-dashboard", "/spec/values/extraVolumes", [{"name": "config", "secret": {"secretName": "ci-dashboard-api-clients"}}]),
+            ("HelmRelease", "ci-dashboard", "/metadata/annotations", {"consumer": "ci-dashboard-api-clients"}),
             ("HelmRelease", "ci-dashboard", "/spec/postRenderers", []),
             ("ExternalSecret", "ci-dashboard-api-clients", "/spec/dataFrom/0/extract/key", "flaky-raw-key"),
             ("ExternalSecret", "ci-dashboard-oidc", "/spec/target/name", "wrong"),
@@ -221,7 +242,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 with self.subTest(directory=str(directory), name=name, backend=backend):
                     result = self.check(prepare=prepare)
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("Stage A must not", result.stderr)
+                    self.assertIn("Stage B must not", result.stderr)
 
     def test_required_effective_resources_cannot_be_deleted(self):
         for kind, name, version in [
