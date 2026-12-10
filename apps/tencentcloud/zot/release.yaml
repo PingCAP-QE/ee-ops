@@ -110,9 +110,12 @@ spec:
         args:
           - |
             /tools/sh /config/merge-config.sh --once
-            # Wait for zot-pre to publish the Google claim mapping before
-            # starting Zot, which loads OIDC settings at startup.
-            /tools/yq -e '.http.auth.openid.providers.google.claimMapping.groups == "hd"' /run/zot/config.yaml >/dev/null
+            # Wait for zot-pre to publish the OIDC providers and their ACLs
+            # before starting Zot, which loads authentication at startup.
+            /tools/yq -e '
+              .http.auth.openid.providers.google.claimMapping.groups == "hd" and
+              ([.http.auth.bearer.oidc[].issuer] | any_c(. == "https://token.actions.githubusercontent.com"))
+            ' /run/zot/config.yaml >/dev/null
         env:
           - {name: PATH, value: /tools:/usr/local/bin:/usr/bin:/bin}
           - {name: YQ_BINARY, value: /tools/yq}

@@ -8,7 +8,8 @@ unchanged by this refactor. No custom merger executable or image is introduced.
 
 | Source | Owns |
 | --- | --- |
-| `config/base.yaml` | Logging, storage/cache, retention, HTTP/authentication, rate limits and non-sync extensions |
+| `config/base.yaml` | Logging, storage/cache, retention, HTTP, Google login, Basic auth, rate limits and non-sync extensions |
+| `config/bearer-oidc.yaml` | The complete `http.auth.bearer` object, including the GitHub repository and branch allowlist |
 | `config/access-control.yaml` | The complete `http.accessControl` object |
 | `config/sync.yaml` | The complete `extensions.sync` object |
 
@@ -17,8 +18,8 @@ deployment templates. Modify only the relevant source. The shell sidecar uses
 `yq ea '. as $part ireduce ({}; . * $part)'` to deep-merge maps; arrays are replaced,
 not appended. It then binds the fixed Secret fields and runs `zot verify`.
 Single-document inputs, duplicate keys and cross-source ownership are checked
-before merging. `personal/**`'s first policy has an empty users placeholder,
-filled from the existing `personalUsers` Secret input.
+before merging. The personal namespace policy grants Workspace members
+access to write under their own prefix.
 
 The deployment uses pinned, existing BusyBox `1.37.0-musl` and yq `4.54.3`
 images to stage static tools in an emptyDir. These two init containers cannot
@@ -63,18 +64,17 @@ ESO supplies raw files in `Secret/zot-config-inputs`, not a full-config template
 | `accessKey`, `accessSecret` | `tencentcloud_common_creds_json`: COS credentials |
 | `clientId`, `clientSecret` | `google-oauth2-client-zot`: Google OIDC credentials |
 | `redisPassword` | `tencentcloud_zot_redis_password`: Redis authentication |
-| `personalUsers` | `tencentcloud_zot_personal_users`: JSON array of non-empty strings |
 
-Every key must exist and be non-empty. `personalUsers` may contain `[]`.
+Every key must exist and be non-empty.
 `load_str` treats credentials as data, not YAML or template syntax. The Redis
 password is URL-userinfo-encoded. Do not add credential values to ConfigMaps,
 Helm values, Git, shell tracing, logs or CI artifacts.
 
 `Secret/zot-secret` still supplies htpasswd, session keys and `sync_auth.json`.
 The Internal-type Google OAuth client controls Workspace login. Zot maps the
-Google ID token's `hd` claim to a group. A Google sign-in refreshes the stored
-group used by browser sessions and existing Zot API keys. Repository
-permissions still follow the existing access policies.
+Google `hd` claim to the group used by the shared TTL read/create rules. See
+[TTL scratch namespaces](../../../docs/zot-ttl-namespaces.md) for the access policy
+and the one-time sign-in to refresh existing identities.
 
 Only the merger reads the combined projected input directory. It resolves one
 Kubelet `..data` revision, copies it into a private staging directory, validates
@@ -89,8 +89,8 @@ mounted. Existing SecretStore/RBAC administration is outside this change.
 The three ordinary init containers run in order: stage BusyBox, stage yq, then
 merge and verify the initial configuration. `config-init --once` must exit
 successfully before Kubernetes starts either zot or `config-merge --watch`.
-The init container waits for the Google claim mapping from `zot-pre` before
-Zot starts. Missing or invalid initial inputs cause init retries and leave both regular
+The init container waits for the OIDC providers and their ACLs from
+`zot-pre` before Zot starts. Missing or invalid initial inputs cause init retries and leave both regular
 containers gated. No readiness probe is used to enforce startup ordering.
 A failed later update never replaces the last valid file; rejected candidates
 and snapshots are removed. The watcher retries every five seconds, with a
@@ -111,6 +111,31 @@ restart. Authentication helper Secret changes also require explicit checking;
 do not assume a file projection refresh reloads all consumers.
 **SIGHUP shuts zot down; it is not a reload request.**
 
+## GitHub Actions image pulls
+
+Jobs from allowlisted repositories and branches can request a short-lived
+GitHub OIDC token with `id-token: write` and audience `https://cr.pingcap.net`.
+Trusted events are `push`, `schedule`, and `workflow_dispatch`.
+
+To add a repository or branch, edit `allowedRepos` in [bearer-oidc.yaml](config/bearer-oidc.yaml).
+Each key has the form `<GitHub owner ID>:<GitHub repository ID>:<owner>/<repository>`.
+Its value lists exact branch refs such as `refs/heads/main`. The controller
+repository is authorized on `refs/heads/main`. Roll Zot after `zot-pre` has
+applied allowlist changes, since Zot loads OIDC providers at startup.
+
+The workflow sends the token directly as Bearer using `oras cp --from-header`.
+Allowed repositories share the `github-actions-pullers` read policy. Private
+reads require GitHub OIDC claims on each request. The `personal/**` and TTL
+policies grant access separately. Zot API keys do not carry GitHub OIDC claims.
+Private reads for people and robots use the Google Workspace, puller, and
+pusher groups. The existing Basic challenge serves htpasswd and API-key clients.
+Existing Google users need to sign in with Google once after rollout to
+refresh the group used by their browser sessions and API keys.
+
+After rollout, dispatch **Pull image from cr.pingcap.net** in the controller
+repository on `main` to verify an image pull and denied reads under TTL and
+`personal/**`.
+
 ## Operational acceptance and changes
 
 1. Before changing a source, confirm `zot-config-inputs` and `zot-secret` are
@@ -126,6 +151,10 @@ do not assume a file projection refresh reloads all consumers.
    required; do not inject invalid configurations into production for testing.
 
 ## Cleanup and rollback
+
+To roll back GitHub OIDC, remove the GitHub issuer and restart Zot before
+restoring any previous authenticated-user write defaults. ACLs can reload
+while the earlier OIDC settings are still active.
 
 The legacy full-config `ExternalSecret/zot-config` and its intermediate
 `ExternalSecret/zot-config-secrets` have been removed after production

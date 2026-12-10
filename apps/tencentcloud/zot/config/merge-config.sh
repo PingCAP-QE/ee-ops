@@ -1,5 +1,5 @@
 #!/bin/sh
-# Three ordinary YAML documents -> one verified runtime YAML file.
+# Four ordinary YAML documents -> one verified runtime YAML file.
 set -eu
 umask 077
 
@@ -42,15 +42,15 @@ source_dir=$INPUT_DIR
 if [ -L "$INPUT_DIR/..data" ]; then
   source_dir=$(CDPATH= cd "$INPUT_DIR/..data" && pwd -P)
 fi
-for name in base.yaml access-control.yaml sync.yaml region bucket accessKey accessSecret \
-            redisPassword clientId clientSecret personalUsers; do
+for name in base.yaml bearer-oidc.yaml access-control.yaml sync.yaml region bucket accessKey accessSecret \
+            redisPassword clientId clientSecret; do
   [ -s "$source_dir/$name" ]
   cp "$source_dir/$name" "$stage/$name"
 done
 export SNAPSHOT_DIR=$stage
 
 # No duplicate map keys and no source is allowed to shadow another's leaves.
-for name in base access-control sync; do
+for name in base bearer-oidc access-control sync; do
   "$YQ_BINARY" ea -e '[.] | length == 1' "$stage/$name.yaml" >/dev/null 2>&1
   "$YQ_BINARY" -e \
     '[.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length == 0' \
@@ -59,6 +59,7 @@ done
 "$YQ_BINARY" -e '
   tag == "!!map" and
   ((.http | has("accessControl")) == false) and
+  ((.http.auth | has("bearer")) == false) and
   ((.extensions | has("sync")) == false) and
   ((.storage.storageDriver | has("accesskey")) == false) and
   ((.storage.storageDriver | has("secretkey")) == false) and
@@ -71,10 +72,18 @@ done
 ' "$stage/base.yaml" >/dev/null 2>&1
 "$YQ_BINARY" -e '
   ((keys | length) == 1) and has("http") and
+  ((.http | keys | length) == 1) and (.http | has("auth")) and
+  ((.http.auth | keys | length) == 1) and (.http.auth | has("bearer")) and
+  (.http.auth.bearer | tag == "!!map")
+' "$stage/bearer-oidc.yaml" >/dev/null 2>&1
+# Reject the old empty users placeholder if the script projection updates
+# before the ACL projection. The last valid config remains in service.
+"$YQ_BINARY" -e '
+  ((keys | length) == 1) and has("http") and
   ((.http | keys | length) == 1) and (.http | has("accessControl")) and
   (.http.accessControl | tag == "!!map") and
-  (.http.accessControl.repositories."personal/**".policies[0].users | tag == "!!seq") and
-  ((.http.accessControl.repositories."personal/**".policies[0].users | length) == 0)
+  ([.http.accessControl.repositories."personal/**".policies[] |
+    select(has("users") and ((.users | length) == 0))] | length == 0)
 ' "$stage/access-control.yaml" >/dev/null 2>&1
 "$YQ_BINARY" -e '
   ((keys | length) == 1) and has("extensions") and
@@ -85,7 +94,8 @@ done
 candidate=$stage/config.yaml
 # The merge itself is just yq's recursive map merge. Arrays are not appended.
 "$YQ_BINARY" ea -P '. as $part ireduce ({}; . * $part)' \
-  "$stage/base.yaml" "$stage/access-control.yaml" "$stage/sync.yaml" >"$candidate" 2>/dev/null
+  "$stage/base.yaml" "$stage/bearer-oidc.yaml" \
+  "$stage/access-control.yaml" "$stage/sync.yaml" >"$candidate" 2>/dev/null
 
 # Bind raw Secret files, never interpolate their contents as YAML or templates.
 if "$YQ_BINARY" -e '.storage.storageDriver.name == "s3"' "$candidate" >/dev/null 2>&1; then
@@ -110,16 +120,6 @@ if "$YQ_BINARY" -e '.http.auth.openid.providers.google != null' "$candidate" >/d
     .http.auth.openid.providers.google.clientsecret = load_str(strenv(SNAPSHOT_DIR) + "/clientSecret")
   ' "$candidate" >/dev/null 2>&1
 fi
-"$YQ_BINARY" -i '
-  .http.accessControl.repositories."personal/**".policies[0].users =
-    (load_str(strenv(SNAPSHOT_DIR) + "/personalUsers") | from_json)
-' "$candidate" >/dev/null 2>&1
-"$YQ_BINARY" -e '
-  (.http.accessControl.repositories."personal/**".policies[0].users | tag == "!!seq") and
-  ([.http.accessControl.repositories."personal/**".policies[0].users[] |
-    select(tag != "!!str" or . == "")] | length == 0)
-' "$candidate" >/dev/null 2>&1
-
 if [ -f "$OUTPUT_DIR/config.yaml" ] && cmp -s "$candidate" "$OUTPUT_DIR/config.yaml"; then
   exit 0
 fi
