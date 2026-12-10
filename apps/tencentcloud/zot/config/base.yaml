@@ -48,19 +48,24 @@ http:
           audiences: [https://cr.pingcap.net]
           claimMapping:
             variables:
-              - name: repo
-                expression: claims.repository
-            username: "'github-actions:' + vars.repo"
+              - name: repoKey
+                expression: "claims.repository_owner_id + ':' + claims.repository_id + ':' + claims.repository"
+              # Each key pins the owner ID, repository ID, and full name.
+              - name: allowedRepos
+                expression: >-
+                  {
+                    "69240164:533638042:tidbcloud/docker-image-controller": ["refs/heads/main"]
+                  }
+            username: "'github-actions:' + claims.repository"
+            groups: "['github-actions-pullers']"
             validations:
+              - expression: vars.repoKey in vars.allowedRepos
+                message: The GitHub repository is not allowed
               - expression: >-
-                  claims.repository_owner_id == '69240164' &&
-                  claims.repository_id == '533638042' &&
-                  vars.repo == 'tidbcloud/docker-image-controller'
-                message: Only tidbcloud/docker-image-controller is trusted
-              - expression: >-
-                  claims.ref == 'refs/heads/main' &&
+                  claims.ref.startsWith('refs/heads/') &&
+                  claims.ref in vars.allowedRepos[vars.repoKey] &&
                   claims.event_name in ['push', 'schedule', 'workflow_dispatch']
-                message: Only trusted events running on main may pull images
+                message: The branch or workflow event is not allowed
     openid:
       providers:
         google:

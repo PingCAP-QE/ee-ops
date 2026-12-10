@@ -38,7 +38,7 @@ http:
             actions: [read, create, update]
           - groups: [pingcap.com]
             actions: [read]
-          - users: [github-actions:tidbcloud/docker-image-controller]
+          - groups: [github-actions-pullers]
             actions: [read]
             conditions:
               - expression: "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'"

@@ -112,21 +112,24 @@ do not assume a file projection refresh reloads all consumers.
 
 ## GitHub Actions image pulls
 
-Jobs from `tidbcloud/docker-image-controller` on `refs/heads/main` can request
-a short-lived GitHub OIDC token with `id-token: write` and audience
-`https://cr.pingcap.net`. Zot checks the issuer, audience, stable owner and
-repository IDs, branch, and event. Trusted events are `push`, `schedule`, and
-`workflow_dispatch`.
+Jobs from allowlisted repositories and branches can request a short-lived
+GitHub OIDC token with `id-token: write` and audience `https://cr.pingcap.net`.
+Trusted events are `push`, `schedule`, and `workflow_dispatch`.
 
-The workflow sends the token directly as Bearer using
-`oras cp --from-header`. Repository permissions are evaluated by Zot.
-Private repository reads for the workflow require GitHub OIDC claims on each
-request. The `personal/**` and TTL policies apply separately and grant no
-access to the workflow. Zot API keys do not carry those claims. Private reads for people and
-robots use the Google Workspace, puller and pusher groups.
-The existing Basic challenge serves htpasswd and API-key clients.
+To add a repository or branch, edit `allowedRepos` in [base.yaml](config/base.yaml).
+Each key has the form `<GitHub owner ID>:<GitHub repository ID>:<owner>/<repository>`.
+Its value lists exact branch refs such as `refs/heads/main`. The controller
+repository is authorized on `refs/heads/main`. Roll Zot after `zot-pre` has
+applied allowlist changes, since Zot loads OIDC providers at startup.
+
+The workflow sends the token directly as Bearer using `oras cp --from-header`.
+Allowed repositories share the `github-actions-pullers` read policy. Private
+reads require GitHub OIDC claims on each request. The `personal/**` and TTL
+policies grant access separately. Zot API keys do not carry GitHub OIDC claims.
+Private reads for people and robots use the Google Workspace, puller, and
+pusher groups. The existing Basic challenge serves htpasswd and API-key clients.
 Existing Google users need to sign in with Google once after rollout to
-refresh the group used by browser sessions and their existing API keys.
+refresh the group used by their browser sessions and API keys.
 
 After rollout, dispatch **Pull image from cr.pingcap.net** in the controller
 repository on `main` to verify an image pull and denied reads under TTL and

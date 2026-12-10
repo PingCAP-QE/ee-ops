@@ -80,9 +80,14 @@ class YamlMergeTests(unittest.TestCase):
         provider, = auth.pop("bearer")["oidc"]
         self.assertEqual(provider["issuer"], "https://token.actions.githubusercontent.com")
         self.assertEqual(provider["audiences"], ["https://cr.pingcap.net"])
-        self.assertEqual(provider["claimMapping"]["variables"],
-                         [{"name": "repo", "expression": "claims.repository"}])
-        self.assertEqual(provider["claimMapping"]["username"], "'github-actions:' + vars.repo")
+        claims = provider["claimMapping"]
+        variables = {entry["name"]: entry["expression"] for entry in claims["variables"]}
+        self.assertEqual(variables["repoKey"],
+                         "claims.repository_owner_id + ':' + claims.repository_id + ':' + claims.repository")
+        allowed_repos = json.loads(variables["allowedRepos"])
+        self.assertIn("refs/heads/main", allowed_repos["69240164:533638042:tidbcloud/docker-image-controller"])
+        self.assertEqual(claims["username"], "'github-actions:' + claims.repository")
+        self.assertEqual(claims["groups"], "['github-actions-pullers']")
         self.assertEqual(auth["openid"]["providers"]["google"].pop("claimMapping"), {"groups": "hd"})
         acl = config["http"]["accessControl"]
         for ttl in ("1h", "1d", "1w"):
@@ -104,7 +109,7 @@ class YamlMergeTests(unittest.TestCase):
         general = acl["repositories"]["**"]
         groups, workload = general["policies"][-2:]
         self.assertEqual(groups, {"groups": ["pingcap.com"], "actions": ["read"]})
-        self.assertEqual(workload["users"], ["github-actions:tidbcloud/docker-image-controller"])
+        self.assertEqual(workload["groups"], ["github-actions-pullers"])
         self.assertEqual(workload["actions"], ["read"])
         self.assertEqual(workload["conditions"][0]["expression"],
                          "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'")
