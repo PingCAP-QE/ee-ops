@@ -1,0 +1,179 @@
+# Nine existing page JSON reads; separate only because HTTPRoute allows 16 rules.
+# Header presence selects routing; the backend independently authenticates it.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ci-dashboard-key-pages
+  namespace: apps
+  annotations:
+    authz.pingcap.net/exempt: "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access"
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames:
+    - prow.tidb.net
+  rules:
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/distinct_flaky_case_counts
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/distinct_flaky_case_counts
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/issue_sections
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/issue_sections
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/issue_case_rates
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/issue_case_rates
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/chart_sections
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/chart_sections
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/top_jobs
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/top_jobs
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/failure_category_share
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/failure_category_share
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/failure_category_trend
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/failure_category_trend
+      backendRefs:
+        - name: ci-dashboard
+          port: 80
+    - matches:
+        - method: GET
+          path:
+            type: Exact
+            value: /dashboard/api/v1/pages/flaky/period_comparison
+          headers:
+            - name: X-CI-Dashboard-API-Key
+              type: RegularExpression
+              value: ".*"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v1/pages/flaky/period_comparison
+      backendRefs:
+        - name: ci-dashboard
+          port: 80

@@ -1,4 +1,4 @@
-"""Exercise the Stage-B guard through real offline Flux rendering and mutations."""
+"""Exercise the same-URL API-key guard through real offline Flux rendering and mutations."""
 import copy
 import json
 from pathlib import Path
@@ -46,7 +46,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
             *(REPO / GATEWAY).glob("*.yaml"),
         )}
 
-    def check(self, filename=None, mutate=None, prepare=None, verify=None):
+    def check(self, filename=None, mutate=None, prepare=None, verify=None, extra=None):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / APP).mkdir(parents=True)
@@ -61,6 +61,15 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 mutate(documents[filename][0])
             for name, objects in documents.items():
                 (root / APP / name).write_text("\n---\n".join(map(json.dumps, objects)))
+            if extra:
+                extra = copy.deepcopy(extra)
+                extra.setdefault("apiVersion", "gateway.envoyproxy.io/v1alpha1")
+                spec = extra.get("spec", {})
+                targets = spec.get("targetRefs", []) + spec.get("targetSelectors", [])
+                if "targetRef" in spec:
+                    targets.append(spec["targetRef"])
+                directory = GATEWAY if any(t.get("kind") == "Gateway" for t in targets) else APP
+                register_fixture(root, directory, "extra.yaml", extra)
             if prepare:
                 prepare(root)
             result = subprocess.run(["bash", str(root / GUARD)], capture_output=True, text=True)
@@ -68,10 +77,10 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 verify(root)
             return result
 
-    def test_app_only_env_stage_b(self):
+    def test_app_only_env_same_url_routes(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Stage B", result.stdout)
+        self.assertIn("17-path", result.stdout)
 
     def test_render_preserves_backups_and_accepts_read_only_sources(self):
         for read_only in (False, True):
@@ -148,6 +157,29 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("flaky-read-route.yaml", "browser HEAD", lambda d: d["spec"]["rules"][0]["matches"][0].update(method="HEAD")),
             ("flaky-read-route.yaml", "wrong browser rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/pages/cost")),
         ]
+        route_cases = [
+            ("prefix", lambda d: d["spec"]["rules"][0]["matches"][0]["path"].update(type="PathPrefix")),
+            ("HEAD", lambda d: d["spec"]["rules"][0]["matches"][0].update(method="HEAD")),
+            ("methodless", lambda d: d["spec"]["rules"][0]["matches"][0].pop("method")),
+            ("no header", lambda d: d["spec"]["rules"][0]["matches"][0].pop("headers")),
+            ("empty bypass", lambda d: d["spec"]["rules"][0]["matches"][0]["headers"][0].update(value=".+")),
+            ("Exact header", lambda d: d["spec"]["rules"][0]["matches"][0]["headers"][0].update(type="Exact")),
+            ("missing endpoint", lambda d: d["spec"]["rules"].pop()),
+            ("extra endpoint", lambda d: d["spec"]["rules"].append(copy.deepcopy(d["spec"]["rules"][0]))),
+            ("wrong rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/pages/cost")),
+            ("retry", lambda d: d["spec"]["rules"][0].update(retry={"attempts": 1})),
+            ("timeout", lambda d: d["spec"]["rules"][0].update(timeouts={"request": "15s"})),
+            ("alias host", lambda d: d["spec"]["hostnames"].append("prow.pingcap.net")),
+            ("wrong gateway", lambda d: d["spec"]["parentRefs"][0].update(name="other")),
+            ("wrong backend", lambda d: d["spec"]["rules"][0]["backendRefs"][0].update(name="other")),
+            ("no exemption", lambda d: d["metadata"].pop("annotations")),
+            ("pending", lambda d: d["metadata"]["annotations"].update({"authz.pingcap.net/pending": "later"})),
+            ("wrong identity", lambda d: d["metadata"].update(name="renamed")),
+        ]
+        for route in ("api-key-read-route.yaml", "api-key-pages-route.yaml"):
+            cases += [(route, label, mutate) for label, mutate in route_cases]
+            cases.append(("kustomization.yaml", "unregistered " + route,
+                          lambda d, route=route: d["resources"].remove(route)))
         for filename, label, mutate in cases:
             with self.subTest(filename=filename, label=label):
                 result = self.check(filename, mutate)
@@ -163,7 +195,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
             with self.subTest(name=name):
                 result = self.check(name, mutate)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Stage B must not consume", result.stderr)
+                self.assertIn("must not consume", result.stderr)
 
     def test_effective_patches_rejected(self):
         cases = [
@@ -177,6 +209,13 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("HTTPRoute", "ci-dashboard-flaky-read", "/spec/hostnames/0", "other.invalid"),
             ("SecurityPolicy", "ci-dashboard-oidc", "/spec/oidc/disableTokenEncryption", True),
         ]
+        for name in ("ci-dashboard-key-read", "ci-dashboard-key-pages"):
+            cases += [
+                ("HTTPRoute", name, "/spec/rules/0/matches/0/headers/0/value", ".+"),
+                ("HTTPRoute", name, "/spec/rules/0/matches/0/headers", []),
+                ("HTTPRoute", name, "/metadata/annotations", {}),
+                ("HTTPRoute", name, "/spec/hostnames/-", "prow.pingcap.net"),
+            ]
         for kind, name, path, value in cases:
             def prepare(root):
                 file = root / "apps/gcp/kustomization.yaml"
@@ -242,13 +281,15 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 with self.subTest(directory=str(directory), name=name, backend=backend):
                     result = self.check(prepare=prepare)
                     self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("Stage B must not", result.stderr)
+                    self.assertIn("must not", result.stderr)
 
     def test_required_effective_resources_cannot_be_deleted(self):
         for kind, name, version in [
             ("ExternalSecret", "ci-dashboard-oidc", "external-secrets.io/v1"),
             ("ExternalSecret", "ci-dashboard-api-clients", "external-secrets.io/v1"),
             ("HTTPRoute", "ci-dashboard-flaky-read", "gateway.networking.k8s.io/v1"),
+            ("HTTPRoute", "ci-dashboard-key-read", "gateway.networking.k8s.io/v1"),
+            ("HTTPRoute", "ci-dashboard-key-pages", "gateway.networking.k8s.io/v1"),
         ]:
             def prepare(root):
                 file = root / "apps/gcp/kustomization.yaml"
@@ -300,6 +341,129 @@ class DashboardAuthConfigTest(unittest.TestCase):
         result = self.check(prepare=prepare)
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("effective Dashboard envFrom prefixes", result.stderr)
+
+    def test_policy_refs_and_effective_namespace_rejected(self):
+        def namespace_app(root):
+            directory = root / "apps/gcp/scoped-policy"
+            directory.mkdir()
+            (root / APP / "extra.yaml").rename(directory / "policy.yaml")
+            (directory / "kustomization.yaml").write_text(json.dumps({
+                "resources": ["policy.yaml"], "namespace": "apps"}))
+            file = root / APP / "kustomization.yaml"
+            config = yaml_object(file)
+            config["resources"].remove("extra.yaml")
+            file.write_text(json.dumps(config))
+            (root / "apps/gcp/kustomization.yaml").write_text(json.dumps({
+                "resources": ["ci-dashboard", "scoped-policy"]}))
+
+        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
+            for target_kind, name, namespace in (
+                ("Gateway", "eg-internal", "infra"),
+                ("HTTPRoute", "ci-dashboard-key-read", "apps"),
+                ("HTTPRoute", "ci-dashboard-key-pages", "apps"),
+            ):
+                for singular, effective_namespace in ((False, False), (True, False), (False, True)):
+                    metadata = {"name": "inherited"}
+                    if not effective_namespace:
+                        metadata["namespace"] = namespace
+                    ref = {"kind": target_kind, "name": name}
+                    spec = {"targetRef": ref} if singular else {"targetRefs": [ref]}
+                    with self.subTest(kind=kind, target=name, singular=singular, effective=effective_namespace):
+                        result = self.check(extra={"kind": kind, "metadata": metadata, "spec": spec},
+                            prepare=namespace_app if effective_namespace and target_kind == "HTTPRoute" else None)
+                        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertIn("must not inherit", result.stderr)
+
+    def test_route_and_gateway_selector_policies(self):
+        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
+            for filename in ("api-key-read-route.yaml", "api-key-pages-route.yaml"):
+                with self.subTest(kind=kind, route=filename):
+                    result = self.check(filename, lambda d: d["metadata"].update(labels={"test": "selected"}),
+                        extra={"kind": kind, "metadata": {"name": "selector", "namespace": "apps"},
+                               "spec": {"targetSelectors": [{"kind": "HTTPRoute", "matchLabels": {"test": "selected"}}]}})
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("must not inherit a selector policy", result.stderr)
+            for control in ("unmatched", "kustomize-label", "flux-label", "tracking-label"):
+                def prepare(root):
+                    if control == "kustomize-label":
+                        file = root / GATEWAY / "kustomization.yaml"
+                        config = yaml_object(file)
+                        config["commonLabels"] = {"test-gateway": "selected"}
+                        file.write_text(json.dumps(config))
+                    if control == "flux-label":
+                        file = root / "infrastructure/gcp/gateways/gateway-config.yaml"
+                        config = yaml_object(file)
+                        config["spec"]["commonMetadata"] = {"labels": {"test-gateway": "selected"}}
+                        file.write_text(json.dumps(config))
+                labels = ({"kustomize.toolkit.fluxcd.io/name": "gateway-config"}
+                          if control == "tracking-label" else {"test-gateway": "selected"})
+                with self.subTest(kind=kind, control=control):
+                    result = self.check(extra={"kind": kind, "metadata": {"name": "selector"},
+                        "spec": {"targetSelectors": [{"kind": "Gateway", "matchLabels": labels}]}}, prepare=prepare)
+                    self.assertEqual(result.returncode, int(control != "unmatched"), result.stdout + result.stderr)
+
+    def test_conjunctive_label_expressions(self):
+        tracking = "kustomize.toolkit.fluxcd.io/name"
+        absent = "fixture.example/absent"
+        cases = [
+            (absent, "Exists", [], False), (absent, "DoesNotExist", [], True),
+            (tracking, "In", ["gateway-config"], True), (tracking, "In", ["other"], False),
+            (absent, "In", ["anything"], False), (tracking, "NotIn", ["gateway-config"], False),
+            (tracking, "NotIn", ["other"], True), (absent, "NotIn", ["anything"], True),
+        ]
+        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
+            for key, operator, values, matching in cases:
+                with self.subTest(kind=kind, key=key, operator=operator, values=values):
+                    result = self.check(extra={"kind": kind, "metadata": {"name": "expression"},
+                        "spec": {"targetSelectors": [{"kind": "Gateway",
+                            "matchLabels": {tracking: "gateway-config"},
+                            "matchExpressions": [{"key": key, "operator": operator, "values": values},
+                                                 {"key": tracking, "operator": "Exists"}]}]}})
+                    self.assertEqual(result.returncode, int(matching), result.stdout + result.stderr)
+
+    def test_cross_namespace_selector_requires_matching_grant(self):
+        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
+            for target_kind in ("Gateway", "HTTPRoute"):
+                for control in ("no-grant", "wrong-name", "matching", "no-label-match"):
+                    def prepare(root):
+                        gateway = target_kind == "Gateway"
+                        policy_namespace, target_namespace = ("apps", "infra") if gateway else ("infra", "apps")
+                        target_name = "eg-internal" if gateway else "ci-dashboard-key-read"
+                        policy_scope, grant_scope = (Path("apps/gcp"), GATEWAY) if gateway else (GATEWAY, Path("apps/gcp"))
+                        register_fixture(root, policy_scope, "cross-policy.yaml", {
+                            "apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": kind,
+                            "metadata": {"name": "cross-policy", "namespace": policy_namespace},
+                            "spec": {"targetSelectors": [{"kind": target_kind, "namespaces": {"from": "All"},
+                                "matchLabels": {"kustomize.toolkit.fluxcd.io/name":
+                                    "unrelated" if control == "no-label-match" else ("gateway-config" if gateway else "apps")}}]}})
+                        if control != "no-grant":
+                            register_fixture(root, grant_scope, "grant.yaml", {
+                                "apiVersion": "gateway.networking.k8s.io/v1beta1", "kind": "ReferenceGrant",
+                                "metadata": {"name": "grant", "namespace": target_namespace},
+                                "spec": {"from": [{"group": "gateway.envoyproxy.io", "kind": kind,
+                                                   "namespace": policy_namespace}],
+                                         "to": [{"group": "gateway.networking.k8s.io", "kind": target_kind,
+                                                 "name": "unrelated" if control == "wrong-name" else target_name}]}})
+                    with self.subTest(kind=kind, target=target_kind, control=control):
+                        result = self.check(prepare=prepare)
+                        self.assertEqual(result.returncode, int(control == "matching"), result.stdout + result.stderr)
+
+    def test_listener_sections_and_unsupported_selectors(self):
+        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
+            for section, matching in (("wildcard-pingcap-net-http", True), ("wildcard-pingcap-net-https", False)):
+                with self.subTest(kind=kind, section=section):
+                    result = self.check(extra={"kind": kind, "metadata": {"name": "listener"},
+                        "spec": {"targetRefs": [{"kind": "Gateway", "name": "eg-internal", "sectionName": section}]}})
+                    self.assertEqual(result.returncode, int(matching), result.stdout + result.stderr)
+        for selector in (
+            {"kind": "Gateway", "namespaces": {"from": "Selector", "selector": {"matchLabels": {"team": "operations"}}}},
+            {"kind": "Gateway", "matchExpressions": [{"key": "team", "operator": "Unsupported"}]},
+        ):
+            with self.subTest(selector=selector):
+                result = self.check(extra={"kind": "SecurityPolicy", "metadata": {"name": "unsupported"},
+                    "spec": {"targetSelectors": [selector]}})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("review required:", result.stderr)
 
     def test_unregistered_route_is_not_effective(self):
         def prepare(root):
