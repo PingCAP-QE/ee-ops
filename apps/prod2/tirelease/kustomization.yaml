@@ -4,13 +4,13 @@ namespace: tirelease
 images:
   - name: hub.pingcap.net/ee/tirelease
     newName: &tirelease-image hub.pingcap.net/ee/tirelease
-    newTag: &tirelease-tag 3c24d3d2-dirty-amd64
+    newTag: &tirelease-tag 4602d0c3-dirty-amd64
   - name: tirelease-webhook
     newName: *tirelease-image
-    newTag: *tirelease-tag
+    newTag: 3c24d3d2-dirty-amd64
   - name: jobs
     newName: *tirelease-image
-    newTag: *tirelease-tag
+    newTag: 3c24d3d2-dirty-amd64
 resources:
   - namespace.yaml
   - configmaps.yaml
