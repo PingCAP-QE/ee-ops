@@ -63,7 +63,7 @@ jobs:
       - name: Self-test authorization inventory scripts
         if: matrix.path == 'apps'
         run: bash scripts/check_authz_inventory_test.sh
-      - name: Setup pinned Flux for offline Dashboard policy checks
+      - name: Setup pinned Flux for offline Dashboard configuration checks
         if: matrix.path == 'apps'
         run: |
           mkdir -p "$RUNNER_TEMP/dashboard-flux"

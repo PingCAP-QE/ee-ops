@@ -1,36 +1,51 @@
 # CI Dashboard machine API keys
 
-> **PREPARE ONLY — DO NOT MERGE OR APPLY this configuration yet.** The current
-> `release.yaml` image is deliberately unchanged and is not asserted to support
-> API keys. No real key or client-config Secret has been created. Registration
-> and the required environment reference are prepared together for review, not
-> an atomic or authorized rollout. Before activation, publish and verify the
-> supporting backend image, create/sync the actual hash config, and complete the
-> staged gates below. Static CI does not establish any of those prerequisites.
+> **Phase A — Secret synchronization declaration only.** Current PR #3070
+> registers only the dedicated hash-config ExternalSecret. It adds no app/job
+> `env` or `envFrom` consumer and no machine HTTPRoute. Updating this PR does
+> not authorize merging, applying, issuing credentials or other production
+> actions, and does not establish that the provider value or target Secret exists.
+> Future Phases B and C require separate reviewed changes and authorization.
 
-HTTPRoute's `spec.rules.maxItems` is 16. The same 17 approved Exact GET
-rewrites therefore use two routes (8 direct APIs + 9 page reads), preserving
-all hostname/Gateway/backend/auth/rewrite semantics. This is a CRD compatibility
-adjustment, not additional permissions.
+## Current deployment evidence (2026-12-10 UTC)
+
+The API-key-capable backend is already deployed: Dashboard **1.10.5**, image tag
+`v2026.12.6-27-g5872ba76`, from [ee-apps #1072](https://github.com/PingCAP-QE/ee-apps/pull/1072)
+and [#1074](https://github.com/PingCAP-QE/ee-apps/pull/1074), release run
+[48463005616](https://github.com/PingCAP-QE/ee-apps/actions/runs/48463005616),
+deployed by [ee-ops #3073](https://github.com/PingCAP-QE/ee-ops/pull/3073)
+(`c328bb154f897bd4861c77e6510fe1304608e33c`). Web 2/2 and both workers 1/1
+completed rollout with running digests matching the published images.
+
+Authenticated smoke on `prow.tidb.net` passed Flaky trend/page JSON and
+Utilization access/status reads, showed 1.10.5, and retained the session after
+reload. A nonsecret invalid key with a valid Google session returned 401 without
+fallback. This is **not real-key acceptance**: no formal key was issued, app API
+config and machine routes remain disabled, Azure collection and DDL were not
+activated. Authenticated `prow.pingcap.net` and OAuth refresh across expiry were
+not tested. Recheck the actual version and these prerequisites before each stage;
+this dated evidence is not an activation gate by itself.
 
 ## Source and readers
 
 The API owner issues one credential for the initial client `flaky`. Generate
-32 CSPRNG bytes, encoded as 43-character unpadded base64url, **only before an
-approved deployment**. Agree an owner and UTC expiry before issuing it; there
-is no permanent-key default. Store the raw key in the caller's approved Secret
+32 CSPRNG bytes, encoded as 43-character unpadded base64url, **only under
+separately approved credential provisioning**, not as part of Phase A editing.
+Agree an owner and UTC expiry before issuing it; there is no permanent-key default. Store the raw key in the caller's approved Secret
 Manager with caller-specific read IAM. Do not put it in Git, this runbook,
 chat, issue text, command output/history, gateway config or Dashboard Pods.
 
-Dashboard holds only SHA-256 hashes of the raw strings, UTC expiries and exact
-permissions. GCP Secret Manager `ci-dashboard-api-clients` contains a JSON
-object with a `clients.json` field whose **string value** is the serialized
-client array. This dedicated JSON object has only that field.
-`api-clients-secret.yaml` extracts the object (preserving the literal dotted key) through
-`ClusterSecretStore/ee-gcp-sm` to `apps/ci-dashboard-api-clients`, key
-`clients.json`. The required, non-optional `CI_DASHBOARD_API_CLIENTS_JSON`
-`secretKeyRef` is app-only; jobs/workers do not receive it. OAuth and DB Secrets
-are separate and unchanged. The client array contract is:
+Dashboard's configuration holds only SHA-256 hashes of the raw strings, UTC
+expiries and exact permissions. The future GCP Secret Manager
+`ci-dashboard-api-clients` value must be a JSON object containing exactly one
+literal field, `clients.json`, whose **string value** is the serialized client
+array; this is not a claim that a provider value exists.
+`api-clients-secret.yaml` declares extraction through `ClusterSecretStore/ee-gcp-sm`
+to `apps/ci-dashboard-api-clients`, literal key `clients.json`, with a 1h refresh.
+Phase A has no consumer. Phase B will add a required, non-optional app-only
+`CI_DASHBOARD_API_CLIENTS_JSON` `secretKeyRef`; jobs/workers must never receive
+this configuration. OAuth and DB Secrets remain separate and unchanged.
+The client array contract is:
 
 ```text
 [{"client_id":"flaky","allowed_paths":[<all 17 literal internal paths below>],
@@ -51,17 +66,20 @@ key is needed by Dashboard or ESO for this feature.
 
 ## Exact authorization and routing
 
-The sole machine hostname is `prow.tidb.net`. `ci-dashboard-machine-api` serves
-the 8 direct APIs; `ci-dashboard-machine-flaky-pages` serves the 9 page reads.
-Both use `eg-internal` and only Exact GET matches; `/dashboard-api/v1/...`
-rewrites to the matching `/api/v1/...` while preserving query parameters. Both
-serve the same `ci-dashboard:80` business handlers. No OIDC/CSRF policy, auth-header
-pass-through, header-based routing, prefix fallback or automatic retry is added.
-Each route's `authz.pingcap.net/exempt` annotation declares **backend independent
-per-client authentication and exact GET authorization**, not anonymous access.
-The [gateway matrix](../gcp-gateway-auth.md) records this narrow exception.
+The following is the **future permission ceiling**, not active Phase A routing.
+Phase C will separately review and register `ci-dashboard-machine-api` (8 direct
+APIs) and `ci-dashboard-machine-flaky-pages` (9 page reads). The split only fits
+HTTPRoute's `spec.rules.maxItems` of 16; it grants no additional permissions.
+Both are planned for `prow.tidb.net`, parent `infra/eg-internal`, and only Exact
+GET matches. External `/dashboard-api/v1/...` rewrites to matching `/api/v1/...`
+on `ci-dashboard:80`, preserving query parameters. No OIDC/CSRF policy,
+auth-header pass-through, header-based routing, prefix fallback or automatic
+retry is planned. A future `authz.pingcap.net/exempt` annotation must document
+**backend independent per-client authentication and exact GET authorization**,
+not anonymous access. Phase A adds no such exemption or route; see the
+[gateway model](../gcp-gateway-auth.md).
 
-Approved internal paths for `flaky` (17 literal paths, not brace syntax in config):
+Future allowed internal paths for `flaky` (17 literal paths, not brace syntax in config):
 
 ```text
 /api/v1/flaky/trend
@@ -83,8 +101,8 @@ Approved internal paths for `flaky` (17 literal paths, not brace syntax in confi
 /api/v1/pages/flaky/period_comparison
 ```
 
-No filters/status/cost/utilization/static/docs/UI-shell/write permissions are
-implied. Complete endpoint access is **not repo/team row-level isolation**:
+No wildcards, route templates, filters/freshness/status, Cost, Utilization,
+static/docs/UI-shell or write permissions are implied. Complete endpoint access is **not repo/team row-level isolation**:
 all original supported query parameters and returned data are available to the
 client. Resource Utilization's Google-email checks remain unchanged.
 
@@ -98,67 +116,79 @@ Paths/methods outside the machine route need not return a particular public
 status: they may follow another route. Existing browser routes still require
 Google OIDC and CSRF even if a client sends this key there.
 
-## Predeployment gates and staged activation
+## Staged rollout gates (separate authorization required)
 
-Merging this prepared bundle as-is would let Flux reconcile route and app
-independently; Kubernetes resource order is not a sequencing control. **Do not
-merge/activate until the supporting released image and actual key/hash Secret
-exist**, and do not open either route before backend verification:
+Flux does not guarantee file ordering or atomic readiness. A Secret declaration
+is not proof of synchronized configuration; Secret/config must precede a required
+app env reference, and every serving app process must be verified before routes
+are opened. No management UI, database, dependency or phase-switch mechanism is
+needed for this sequence.
 
-1. Obtain separate deployment authorization. Publish the reviewed backend and
-   app/jobs images; verify provenance and choose the actual released tag in a
-   subsequent reviewed image change. This preparation does not guess a tag,
-   bump a chart or change worker/job images. Recheck current upstream before
-   merging; API/key configuration cannot make an old backend support keys.
-2. With separate authorization, create the actual provider hash-config version
-   first. Keep both machine routes unregistered/unexposed and leave the app
-   image/env unchanged. Reconcile **only the independent ExternalSecret** next;
-   a new ExternalSecret cannot synchronize before it exists. Split this prepared
-   bundle into the future stage-specific changes and review corresponding guard
-   expectations. The current registered draft is **not a stage-one merge or
-   deployable bundle**; do not apply this whole directory as staging.
-3. Verify ESO projected the intended version to `apps/ci-dashboard-api-clients`
-   and that the literal `clients.json` key exists, using approved non-disclosing
-   key-presence and synchronization/version/resource-metadata checks. Never print
-   or decode Secret values. A provider version or `Ready=True` alone does not
-   prove the intended target/key is synchronized; stop if this cannot be verified.
-4. Only after the target/key/version checks pass, release the supporting app image
-   and its required env reference. Keep both routes absent and require a complete
-   new app rollout. Missing required Secret/key must not be bypassed or made
-   optional. Never use the development authentication bypass.
-5. Validate every app replica's effective config using the actual key without
-   printing it: authorized read and original parameter-error behavior, no/invalid
-   key denial, expired/removed key denial as applicable, valid key on unapproved
-   GET/method denial, and unauthenticated direct Service/Pod denial. Readiness
-   alone cannot detect invalid API config. Also require real company browser
-   login/session refresh and unchanged Utilization access; verify app/gateway
-   logs do not record the credential header, hashes, tokens or sensitive query.
-6. Only then, with explicit activation authorization, register both routes for
-   the unchanged 17-path contract.
-   Require current-generation Accepted/ResolvedRefs, effective policy with no
-   OIDC/CSRF or retry attachment, query-preserving exact rewrites, 401 for absent
-   and invalid keys, actual business success with the authorized key and no
-   Google redirect. Recheck both old browser hostnames' OIDC/CSRF behavior.
-7. Deliver to `flaky` only after checks pass. Caller contract: at most one
-   in-flight request, interval at least one minute, backoff on failure, no
-   concurrent/automatic retries. There is **no server-enforced limiter**;
-   accept the shared Dashboard capacity risk explicitly. The earlier isolated
-   Gateway probe establishes route separation, not production integration,
-   Google login, capacity or abuse resistance.
+1. **Phase A — current PR, Secret-only.** Register only the dedicated
+   ExternalSecret, with phase-specific guard/tests and documentation. No app/job
+   `env` or `envFrom` consumer and no new effective Dashboard machine route may
+   be introduced. This PR update issues no values and performs no production
+   action; merge/reconcile and provider provisioning each need explicit approval.
+2. **Prepare configuration separately.** Confirm `flaky` owner, UTC expiry,
+   caller storage/read IAM and credential-operation authorization before issuing
+   a key or publishing the hash-only provider version. Record non-sensitive
+   version/operator/date metadata. Prepare and review a concrete non-disclosing
+   synchronization procedure: it is **not yet established** by this runbook.
+   Require proof of the approved config version at the intended target
+   `apps/ci-dashboard-api-clients` and literal `clients.json` key presence.
+   Never print/decode values, raw keys or hashes. `Ready=True`, refresh timestamp,
+   resourceVersion, or a provider version alone is insufficient. Stop if the
+   expected-version/target/key correspondence cannot be demonstrated.
+3. **Phase B — separate reviewed app-env change, routes absent.** After the
+   synchronization gate, reverify the supporting deployed image and add only the
+   required app `secretKeyRef`. Keep both machine routes absent and jobs/workers
+   without API config. Complete replacement of both declared app Pods and every
+   serving replica is required; no old process may remain. Missing Secret/key
+   must not be bypassed with `optional: true` or development authentication bypass.
+   Normal config-only activation does not require worker/job image changes.
+4. **Phase B acceptance, still no routes.** Use the actual key through an
+   approved private channel on every new app replica, without CLI raw values,
+   header tracing or secret logs. Check all permitted reads with meaningful
+   parameters/results, original parameter-error behavior, no/invalid key denial,
+   expired/removed key denial as applicable, valid-key unapproved GET/method
+   denial, and anonymous direct Service/Pod denial. Readiness cannot prove API
+   config validity. Require real company browser login/session refresh and
+   unchanged Utilization access; verify app/gateway logs omit credentials,
+   hashes, tokens and sensitive query. `api_client_id=flaky` is a machine
+   identity, not employee impersonation. Any failure stops progression.
+5. **Phase C — separate reviewed route change, only after real-key PASS.**
+   With explicit activation authorization, add both 8+9 Exact GET routes for the
+   unchanged 17-path ceiling. Require current-generation Accepted/ResolvedRefs,
+   effective policy with no OIDC/CSRF or retry attachment, query-preserving exact
+   rewrites, 401 for absent/invalid keys and actual authorized business success
+   without Google redirect. Recheck both browser hostnames' OIDC/CSRF behavior.
+6. **Delivery.** Deliver to `flaky` only after checks pass, using its approved
+   Secret-reader identity, never chat. Caller contract: at most one in-flight
+   request, interval at least one minute, failure backoff, no concurrent/automatic
+   retries. There is **no server-enforced limiter**; explicitly accept shared
+   Dashboard capacity risk. The earlier isolated Gateway probe proves route
+   separation, not production integration, Google login, capacity or abuse resistance.
+
+Current guard/tests enforce **Phase A only**. Future B/C changes must update
+expectations and regression tests through review, retaining strict checks for
+that stage; do not add flags, disable checks or pre-authorize inactive wildcard
+routes. Historical four-round Astra PASS covered the previous final-state
+preparation, not this revised staged PR or production activation.
 
 ## Rotation and revocation (separate operations authorization required)
 
-Config is parsed and cached on each process's first key-bearing request. ESO refresh (normally 1h) **does not
-restart Pods or update their environment**; expiry itself is checked per request.
+Config is parsed and cached on each process's first key-bearing request.
+ESO refresh (normally 1h) **does not restart Pods or update their environment**;
+expiry itself is checked per request.
 Record config version, operator and date without recording key material.
 
 1. Rotation: add a second hash/expiry to `flaky`, retain the old hash briefly,
    publish the new server config version, then force ESO synchronization.
-2. Confirm ESO has synchronized the **intended** provider/config version using
-   non-sensitive synchronization/version/resource metadata and the operator's
-   version record; do not print Secret `.data`, decode it, or regard an unchanged
-   `Ready=True` alone as proof. If the provider's metadata cannot establish
-   intended-version identity, stop and obtain an approved non-disclosing check.
+2. Use the separately prepared/reviewed non-disclosing procedure to confirm ESO
+   synchronized the **intended** provider/config version to the target/key.
+   Never print Secret `.data`, decode it or output hashes. `Ready=True`, refresh
+   timestamp and resourceVersion alone are not proof. If approved metadata/checks
+   cannot establish intended-version identity and target/key presence, stop.
 3. Restart the app Deployment and verify the entire rollout and every serving
    replica loaded the new config. Do not restart jobs/workers:
 
@@ -187,9 +217,13 @@ plane no longer forwards those requests. Manual route deletion is reverted by
 Flux and is not durable containment. Route removal **does not revoke direct
 backend access**: still remove hashes and replace every old app process.
 
-Rollback removes both machine routes first, then may return to a backend that
-still independently enforces company Google identity. Never restore anonymous
-backend behavior or set `CI_DASHBOARD_AUTH_DISABLED=true` as a workaround.
+After activation, rollback persistently closes **both** machine route
+registrations first and verifies data-plane closure, then removes the hash/client
+(or uses `[]`), syncs and replaces all app processes to revoke direct access.
+Only then may an authorized rollback return to a backend that still independently
+enforces company Google identity. Before Phase C, keep both routes absent and
+stop the next stage on failure. Never restore anonymous backend behavior, make
+the Secret optional or set `CI_DASHBOARD_AUTH_DISABLED=true` as a workaround.
 
 ## Local checks (no cluster access)
 
@@ -202,6 +236,8 @@ kustomize build --load-restrictor=LoadRestrictionsNone apps/gcp/ci-dashboard
 bash scripts/eso-scope-inventory.sh --check
 ```
 
-These checks validate prepared source, not credentials, live policy, rollout,
-business integration, real Google login or capacity. Independent change review
-and explicitly authorized predeployment checks remain required.
+These checks enforce current Phase A source constraints, not live Secret
+existence/version, credentials, rollout, real-key business integration, Google
+session refresh or capacity. Independent review and separately authorized stage
+acceptance remain required; future B/C expectations and tests must change through
+review rather than bypassing the Phase A guard.

@@ -15,8 +15,8 @@ separately.
 1. **Authentication is a Gateway concern.** Validate Google OIDC sessions for
    browser traffic and Google ID tokens (JWT) for machine traffic in
    `SecurityPolicy`. Do not add OIDC/JWT validation middleware to each service.
-   The reviewed Dashboard exception below retains its existing independent
-   Google verifier and authenticates its finite machine API in the backend.
+   Dashboard retains its existing independent Google verifier; the planned
+   finite machine API exception below would also authenticate in the backend.
 2. **Authorization is layered.** The Gateway enforces route-level principal
    allowlists; the unified authorization service (`authzd` + OpenFGA,
    `apps/gcp/authzd`) decides what a machine caller may do on a given path and
@@ -25,17 +25,19 @@ separately.
    Removing one layer must not leave the next one failing open.
 3. **Two credential modes, never mixed.** A browser route is OIDC-only. A
    machine route is JWT-only and selected by an `Authorization: Bearer ...`
-   header match, except the narrowly scoped Dashboard backend-API-key routes
-   below. Do not put optional JWT or `passThroughAuthHeader` on a
-   browser route: a non-canonical Authorization header must not skip OIDC.
+   header match, except the future narrowly scoped Dashboard backend-API-key
+   routes described below (not registered in current Phase A). Do not put
+   optional JWT or `passThroughAuthHeader` on a browser route: a non-canonical
+   Authorization header must not skip OIDC.
 4. **Identity comes from the Gateway.** A service may trust `X-User-*` only if
    the Gateway stripped client-supplied values and injected verified claims.
    Until that normalizer exists, a service must not treat request headers as an
    authenticated identity.
 5. **Public routes are explicit.** A route is public only when listed in
    "Public allowlist" below. Every other public HTTPRoute needs a
-   `SecurityPolicy`, or the explicit reviewed backend-authenticated Dashboard
-   exception below; that exception is not a public allowlist entry.
+   `SecurityPolicy`, or an explicitly reviewed backend-authenticated exception.
+   The planned Dashboard exception below is not a public allowlist entry and
+   current Phase A exempts no new active route.
 6. **A protected Service is not reachable directly.** Gateway policy only
    decides what happens to traffic that arrives *through* the Gateway. When the
    service cannot authenticate callers itself, a `NetworkPolicy` must restrict
@@ -60,7 +62,6 @@ separately.
 | `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
 | `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
 | `prow.tidb.net/dashboard/` (also `prow.pingcap.net`) | OIDC + CSRF, then backend Google ID-token validation | CI Dashboard; existing browser and flaky-read routes unchanged |
-| `prow.tidb.net/dashboard-api/v1/...` (`ci-dashboard-machine-api`, `ci-dashboard-machine-flaky-pages`) | Backend API key + per-client exact GET authorization | **Prepared, not authorized for activation**; only 17 literal Flaky JSON paths split 8 + 9 to fit HTTPRoute's 16-rule limit; no OIDC/CSRF/retries; backend rejects anonymous/direct callers. See exception and deployment gates below |
 | `prow.tidb.net/tekton` | OIDC + CSRF | Tekton Dashboard |
 | `prow.tidb.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
 | `prow.tidb.net/jenkins` | Public allowlist | Community read-only Jenkins |
@@ -94,42 +95,59 @@ These are intentionally reachable without Gateway authentication:
 - `cla.pingcap.net` signature flow.
 - `eg-healthz`.
 
-Everything else needs OIDC or JWT, except the reviewed backend-authenticated
-Dashboard machine routes below (not anonymous application access).
+Everything else needs OIDC or JWT, or a separately reviewed backend-authenticated
+exception. Current Dashboard Phase A introduces no new active route exemption.
 
-## Narrow exception: Dashboard backend-authenticated machine API
+## Planned exception: Dashboard backend-authenticated machine API
 
-`apps/gcp/ci-dashboard/machine-api-route.yaml` and
-`machine-flaky-pages-route.yaml` each declare `authz.pingcap.net/exempt` because the backend independently verifies per-client
-API keys and exact GET permissions, including direct Service/Pod requests. The
-annotation documents the authentication boundary; it does not implement it.
-This is not permission to expose other routes without a SecurityPolicy, to
-trust client-supplied identity headers, or to skip backend authentication.
+**Not registered or active in Phase A.** Current PR #3070 registers only
+`apps/gcp/ci-dashboard/api-clients-secret.yaml`, a dedicated hash-config
+ExternalSecret, with no app/job consumer env/envFrom and no machine routes.
+This is not authorization to merge, provision values or activate production,
+nor proof that the provider value or target Secret exists.
 
-Only `prow.tidb.net`, `eg-internal`, and 17 Exact GET matches are approved:
-eight `/api/v1/flaky/...` reads plus `/api/v1/pages/flaky` and eight concrete
-Flaky JSON sections. The [literal list and rotation/activation gates](credential-rotation/dashboard-api-key.md)
-are canonical for this exception. HTTPRoute allows at most 16 rules, so the
-unchanged 17-path contract uses two routes: 8 direct APIs and 9 page reads.
-External `/dashboard-api/v1/...` paths rewrite
-to matching internal `/api/v1/...` paths on `ci-dashboard:80`. There is no prefix,
-parameter template, browser/UI-shell, filters/status/cost/utilization or write
-permission. Endpoint access does not provide repo/team row isolation.
+The supporting Dashboard 1.10.5 backend is already deployed with image
+`v2026.12.6-27-g5872ba76` (ee-apps #1072/#1074, ee-ops #3073). Primary-domain
+Google-authenticated Flaky/Utilization smoke and invalid-key/no-Google-fallback
+checks passed; no formal key, API config or machine routes were enabled.
+Authenticated alias-host and OAuth refresh-across-expiry checks remain untested.
+The [runbook](credential-rotation/dashboard-api-key.md) records the evidence and
+remaining acceptance gates; browser smoke is not real-key acceptance.
 
-Authentication uses only `X-CI-Dashboard-API-Key`; hashes, expiries and exact
-permissions come from a separate required app-only Secret reference. No gateway
-raw-key list, Google session policy, `passThroughAuthHeader`, CSRF attachment or
-automatic retry is added to either route. Existing Google routes/policies and
+Future Phase B must separately review the required app-only Secret reference,
+prove approved version/target/literal-key synchronization without disclosing
+values or hashes, and replace both app Pods/all serving replicas with both
+machine routes still absent. Only after real-key positive/negative and unchanged
+Google/Utilization checks may separately reviewed/authorized Phase C register
+`ci-dashboard-machine-api` and `ci-dashboard-machine-flaky-pages`.
+
+The planned ceiling is `prow.tidb.net`, parent `infra/eg-internal`, and 17 Exact
+GET matches: eight `/api/v1/flaky/...` reads plus `/api/v1/pages/flaky` and eight
+concrete Flaky JSON sections. The runbook's literal list is canonical. HTTPRoute
+allows at most 16 rules, so this uses two future routes (8 direct + 9 page reads).
+External `/dashboard-api/v1/...` would rewrite to matching internal `/api/v1/...`
+on `ci-dashboard:80`, preserving query parameters. No wildcard, prefix, parameter
+template, browser/UI-shell, filters/freshness/status/cost/utilization or write
+permission is implied. Endpoint access does not provide repo/team row isolation.
+
+Each future route's `authz.pingcap.net/exempt` annotation must document backend
+independent per-client key authentication and exact GET authorization, including
+direct Service/Pod requests, not anonymous access. An annotation does not
+implement this boundary or authorize other routes or client-supplied identities.
+Only `X-CI-Dashboard-API-Key` selects machine authentication; a machine client
+is not an employee identity. Hashes, expiries and exact permissions would come
+from the required app-only config. No gateway raw-key list, Google session policy,
+`passThroughAuthHeader`, CSRF attachment or automatic retry is planned on these
+routes. Existing browser OIDC/CSRF, identity-token forwarding/encryption and
 Utilization email authorization remain unchanged. API config errors fail closed
-for key requests without changing Google traffic/shared readiness. Readiness is
-not proof that key configuration is valid.
+for key requests without changing Google traffic/shared readiness; readiness
+alone cannot prove API config validity.
 
-**Prepare only: do not merge/apply the current registered bundle until a
-supporting backend image is released and actual key/hash config exists.** Image
-tag remains unchanged in this preparation. Backend/config verification must
-precede machine routes' activation; Flux/Helm/Envoy do not reconcile atomically.
-Use the staged runbook linked above and separate authorization for deployment.
-The low-frequency client agreement is not a server-enforced limiter.
+Flux/Helm/Envoy do not reconcile atomically. Current guards enforce Phase A;
+future B/C expectations/tests need reviewed changes, not phase flags or disabled
+checks. Use separate authorization for each production action and the runbook's
+all-replica lifecycle and both-routes-first rollback. The low-frequency caller
+agreement is not a server-enforced limiter.
 
 ## Gaps that are not Gateway-only
 
@@ -331,9 +349,12 @@ exactly the reviewed namespaces. It also fails if an `ee-portal` route
 reappears. Extend that script when a new protected route is added.
 
 `scripts/check_ci_dashboard_auth_config.sh` separately guards Dashboard's Google
-identity forwarding and unchanged browser policy targets, the exact 17-path
-machine contract, absence of attached/inherited SecurityPolicy/BackendTrafficPolicy,
-and app-only required config/ESO wiring and registration. Mutation tests in
-`scripts/tests/test_ci_dashboard_auth_config.py` run in CD Test. Static source
-checks do not establish a released backend, live Secret, real login or effective
-data-plane behavior.
+identity forwarding and unchanged browser policy targets. Current **Phase A**
+requires the dedicated hash-config ExternalSecret and its registration, forbids
+app/job consumer env/envFrom, and forbids new effective Dashboard machine routes.
+Mutation tests in `scripts/tests/test_ci_dashboard_auth_config.py` run in CD Test.
+Future B/C must update expectations and regressions through review, including
+required app-only wiring and the eventual exact 8+9 route contract/policy isolation;
+there are no phase switches or check-disabling exceptions. Static checks do not
+establish live Secret existence/version, real-key acceptance, Google session
+refresh or effective data-plane behavior.

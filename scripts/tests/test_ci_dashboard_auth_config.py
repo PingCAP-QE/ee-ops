@@ -1,4 +1,4 @@
-"""Mutation tests for the Dashboard's static authentication trust boundary."""
+"""Exercise the Stage-A guard through real offline Flux rendering and mutations."""
 import copy
 import json
 from pathlib import Path
@@ -21,7 +21,7 @@ def yaml_object(file):
 def register_fixture(root, directory, name, obj):
     file = root / directory / "kustomization.yaml"
     config = yaml_object(file)
-    config["resources"].append(name)
+    config.setdefault("resources", []).append(name)
     file.write_text(json.dumps(config))
     (root / directory / name).write_text(json.dumps(obj))
 
@@ -41,7 +41,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
             *(REPO / GATEWAY).glob("*.yaml"),
         )}
 
-    def check(self, filename=None, mutate=None, extra=None, prepare=None, verify=None):
+    def check(self, filename=None, mutate=None, prepare=None, verify=None):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / APP).mkdir(parents=True)
@@ -54,22 +54,6 @@ class DashboardAuthConfigTest(unittest.TestCase):
             documents = copy.deepcopy(self.documents)
             if mutate:
                 mutate(documents[filename][0])
-            if extra:
-                extra = copy.deepcopy(extra)
-                extra.setdefault("apiVersion", "gateway.envoyproxy.io/v1alpha1")
-                spec = extra.get("spec", {})
-                targets = spec.get("targetRefs", []) + spec.get("targetSelectors", [])
-                if "targetRef" in spec:
-                    targets.append(spec["targetRef"])
-                gateway_policy = any(target.get("kind") == "Gateway" for target in targets)
-                directory = GATEWAY if gateway_policy else APP
-                (root / directory / "extra.yaml").write_text(json.dumps(extra))
-                if gateway_policy:
-                    # A no-namespace Gateway policy inherits Flux targetNamespace=infra.
-                    with (root / GATEWAY / "kustomization.yaml").open("a") as handle:
-                        handle.write("\n  - extra.yaml\n")
-                else:
-                    documents["kustomization.yaml"][0]["resources"].append("extra.yaml")
             for name, objects in documents.items():
                 (root / APP / name).write_text("\n---\n".join(map(json.dumps, objects)))
             if prepare:
@@ -79,9 +63,10 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 verify(root)
             return result
 
-    def test_baseline(self):
+    def test_secret_only_stage_a(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Stage A", result.stdout)
 
     def test_render_preserves_backups_and_accepts_read_only_sources(self):
         for read_only in (False, True):
@@ -106,215 +91,203 @@ class DashboardAuthConfigTest(unittest.TestCase):
                     try:
                         self.assertEqual(snapshot(root), before)
                     finally:
-                        # Restore only this test's fixture permissions for reliable cleanup.
                         for path in root.rglob("*"):
                             path.chmod(0o700 if path.is_dir() else 0o600)
 
                 result = self.check(prepare=prepare, verify=verify)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_unsafe_mutations_rejected(self):
-        route = "machine-api-route.yaml"
-        secret = "api-clients-secret.yaml"
-        release = "release.yaml"
-        policy = "security-policy.yaml"
+    def test_unsafe_source_mutations_rejected(self):
         cases = [
-            (route, "prefix", lambda d: d["spec"]["rules"][0]["matches"][0]["path"].update(type="PathPrefix")),
-            (route, "HEAD", lambda d: d["spec"]["rules"][0]["matches"][0].update(method="HEAD")),
-            (route, "methodless", lambda d: d["spec"]["rules"][0]["matches"][0].pop("method")),
-            (route, "omitted endpoint", lambda d: d["spec"]["rules"].pop()),
-            (route, "extra endpoint", lambda d: d["spec"]["rules"].append(copy.deepcopy(d["spec"]["rules"][0]))),
-            (route, "wrong rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/utilization")),
-            (route, "retry", lambda d: d["spec"]["rules"][0].update(retry={"attempts": 1})),
-            (route, "extra host", lambda d: d["spec"]["hostnames"].append("prow.pingcap.net")),
-            (route, "wrong gateway", lambda d: d["spec"]["parentRefs"][0].update(name="other")),
-            (route, "wrong backend", lambda d: d["spec"]["rules"][0]["backendRefs"][0].update(name="other")),
-            (route, "no exemption", lambda d: d["metadata"].pop("annotations")),
-            (route, "pending", lambda d: d["metadata"]["annotations"].update({"authz.pingcap.net/pending": "later"})),
-            (secret, "wrong store", lambda d: d["spec"]["secretStoreRef"].update(name="other")),
-            (secret, "OAuth source", lambda d: d["spec"]["dataFrom"][0]["extract"].update(key="google-oauth2-client-ee-apps")),
-            (secret, "wrong projection", lambda d: d["spec"]["target"].update(name="wrong")),
-            (release, "optional config", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_API_CLIENTS_JSON")["valueFrom"]["secretKeyRef"].update(optional=True)),
-            (release, "literal config", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_API_CLIENTS_JSON").update(value="[]")),
-            (release, "dev bypass", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"})),
-            (policy, "wrong ID token header", lambda d: d["spec"]["oidc"]["forwardIDToken"].update(header="X-Email")),
-            (policy, "passThrough", lambda d: d["spec"]["oidc"].update(passThroughAuthHeader=True)),
-            (policy, "JWT browser", lambda d: d["spec"].update(jwt={"optional": True})),
-            (policy, "machine OIDC attachment", lambda d: d["spec"]["targetRefs"].append({"kind": "HTTPRoute", "name": "ci-dashboard-machine-api"})),
-            ("kustomization.yaml", "unregistered route", lambda d: d["resources"].remove(route)),
-            ("kustomization.yaml", "unregistered Secret", lambda d: d["resources"].remove(secret)),
-            ("kustomization.yaml", "unregistered page route", lambda d: d["resources"].remove("machine-flaky-pages-route.yaml")),
+            ("api-clients-secret.yaml", "wrong store", lambda d: d["spec"]["secretStoreRef"].update(name="other")),
+            ("api-clients-secret.yaml", "OAuth source", lambda d: d["spec"]["dataFrom"][0]["extract"].update(key="google-oauth2-client-ee-apps")),
+            ("api-clients-secret.yaml", "raw caller source", lambda d: d["spec"]["dataFrom"][0]["extract"].update(key="flaky-raw-key")),
+            ("api-clients-secret.yaml", "wrong target", lambda d: d["spec"]["target"].update(name="wrong")),
+            ("api-clients-secret.yaml", "wrong namespace", lambda d: d["metadata"].update(namespace="infra")),
+            ("api-clients-secret.yaml", "literal data", lambda d: d["spec"].update(data=[{"secretKey": "clients.json", "remoteRef": {"key": "other"}}])),
+            ("release.yaml", "literal API env", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_API_CLIENTS_JSON", "value": "[]"})),
+            ("release.yaml", "required API env", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_API_CLIENTS_JSON", "valueFrom": {"secretKeyRef": {"name": "ci-dashboard-api-clients", "key": "clients.json"}}})),
+            ("release.yaml", "envFrom", lambda d: d["spec"]["values"].setdefault("secretEnvFrom", []).append("ci-dashboard-api-clients")),
+            ("release.yaml", "dev bypass", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"})),
+            ("release.yaml", "wrong client", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_CLIENT_ID")["valueFrom"]["secretKeyRef"].update(key="other")),
+            ("release.yaml", "wildcard domain", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_HOSTED_DOMAINS").update(value="*")),
+            ("security-policy.yaml", "wrong header", lambda d: d["spec"]["oidc"]["forwardIDToken"].update(header="X-Email")),
+            ("security-policy.yaml", "passThrough", lambda d: d["spec"]["oidc"].update(passThroughAuthHeader=True)),
+            ("security-policy.yaml", "JWT browser", lambda d: d["spec"].update(jwt={"optional": True})),
+            ("security-policy.yaml", "no CSRF", lambda d: d["spec"].pop("csrf")),
+            ("security-policy.yaml", "unencrypted session", lambda d: d["spec"]["oidc"].update(disableTokenEncryption=True)),
+            ("security-policy.yaml", "wrong issuer", lambda d: d["spec"]["oidc"]["provider"].update(issuer="https://other.invalid")),
+            ("security-policy.yaml", "machine target", lambda d: d["spec"]["targetRefs"].append({"kind": "HTTPRoute", "name": "ci-dashboard-machine-api"})),
+            ("kustomization.yaml", "unregistered Secret", lambda d: d["resources"].remove("api-clients-secret.yaml")),
+            ("kustomization.yaml", "unregistered flaky route", lambda d: d["resources"].remove("flaky-read-route.yaml")),
+            ("release.yaml", "disabled primary route", lambda d: d["spec"]["values"]["httpRoute"].update(enabled=False)),
+            ("release.yaml", "empty Helm postrender", lambda d: d["spec"].update(postRenderers=[])),
+            ("release.yaml", "postrender removes alias", lambda d: d["spec"].update(postRenderers=[{"kustomize": {"patches": [{"target": {"kind": "HTTPRoute", "name": "ci-dashboard"}, "patch": json.dumps([{"op": "remove", "path": "/spec/hostnames/1"}])}]}}])),
+            ("release.yaml", "primary machine prefix", lambda d: d["spec"]["values"]["httpRoute"]["rules"][0]["matches"].append({"path": {"type": "PathPrefix", "value": "/dashboard-api"}})),
+            ("release.yaml", "primary machine slash prefix", lambda d: d["spec"]["values"]["httpRoute"]["rules"][0]["matches"].append({"path": {"type": "PathPrefix", "value": "/dashboard-api/"}})),
+            ("flaky-read-route.yaml", "browser prefix", lambda d: d["spec"]["rules"][0]["matches"][0]["path"].update(type="PathPrefix")),
+            ("flaky-read-route.yaml", "browser HEAD", lambda d: d["spec"]["rules"][0]["matches"][0].update(method="HEAD")),
+            ("flaky-read-route.yaml", "wrong browser rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/pages/cost")),
         ]
-        # Reuse every route mutation on the page route; no duplicate path fixture.
-        cases += [("machine-flaky-pages-route.yaml", label, mutate)
-                  for filename, label, mutate in cases if filename == route]
         for filename, label, mutate in cases:
             with self.subTest(filename=filename, label=label):
                 result = self.check(filename, mutate)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("FAIL:", result.stderr)
 
-    def test_route_selector_policies_rejected(self):
-        for filename in ("machine-api-route.yaml", "machine-flaky-pages-route.yaml"):
-            for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-                with self.subTest(filename=filename, kind=kind):
-                    result = self.check(filename,
-                        lambda d: d["metadata"].update(labels={"test": "selected"}),
-                        extra={"kind": kind, "metadata": {"name": "unsafe", "namespace": "apps"},
-                               "spec": {"targetSelectors": [{"kind": "HTTPRoute", "matchLabels": {"test": "selected"}}]}})
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("must not inherit a selector policy", result.stderr)
+    def test_job_api_config_rejected(self):
+        for name in ("cronjobs.yaml", "jenkins-worker.yaml", "pod-watcher.yaml"):
+            def mutate(d):
+                template = d["spec"]["jobTemplate"]["spec"]["template"] if d["kind"] == "CronJob" else d["spec"]["template"]
+                template["spec"]["containers"][0].setdefault("envFrom", []).append(
+                    {"secretRef": {"name": "ci-dashboard-api-clients"}})
+            with self.subTest(name=name):
+                result = self.check(name, mutate)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Stage A must not consume", result.stderr)
 
-    def test_effective_namespace_policies_rejected(self):
-        def namespace_app(root):
-            # Like dl/app, scope the namespace to this policy, not cross-namespace RBAC.
-            directory = root / "apps/gcp/scoped-policy"
-            directory.mkdir()
-            (root / APP / "extra.yaml").rename(directory / "policy.yaml")
-            (directory / "kustomization.yaml").write_text(json.dumps({
-                "resources": ["policy.yaml"], "namespace": "apps",
-            }))
-            file = root / APP / "kustomization.yaml"
-            config = json.loads(file.read_text())
-            config["resources"].remove("extra.yaml")
-            file.write_text(json.dumps(config))
-            file = root / "apps/gcp/kustomization.yaml"
-            file.write_text(json.dumps({"resources": ["ci-dashboard", "scoped-policy"]}))
-
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for target_kind, name, prepare in (
-                ("Gateway", "eg-internal", None),  # Flux targetNamespace=infra
-                ("HTTPRoute", "ci-dashboard-machine-api", namespace_app),
-                ("HTTPRoute", "ci-dashboard-machine-flaky-pages", namespace_app),
-            ):
-                with self.subTest(kind=kind, target=name):
-                    result = self.check(extra={"kind": kind, "metadata": {"name": "inherited"},
-                        "spec": {"targetRefs": [{"kind": target_kind, "name": name}]}}, prepare=prepare)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("must not inherit", result.stderr)
-
-    def test_gateway_selector_uses_effective_labels(self):
-        def label_gateway_scope(root):
-            with (root / GATEWAY / "kustomization.yaml").open("a") as handle:
-                handle.write("\ncommonLabels:\n  test-gateway: selected\n")
-
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for matching in (False, True):
-                with self.subTest(kind=kind, matching=matching):
-                    result = self.check(extra={"kind": kind,
-                        "metadata": {"name": "selector", "namespace": "infra"},
-                        "spec": {"targetSelectors": [{"group": "gateway.networking.k8s.io",
-                            "kind": "Gateway", "matchLabels": {"test-gateway": "selected"}}]}},
-                        prepare=label_gateway_scope if matching else None)
-                    self.assertEqual(result.returncode, 1 if matching else 0, result.stdout + result.stderr)
-                    if matching:
-                        self.assertIn("must not inherit a selector policy", result.stderr)
-
-    def test_native_flux_labels_reject_matching_policies(self):
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for label, value in (("kustomize.toolkit.fluxcd.io/name", "gateway-config"),
-                                 ("fixture.example/team", "operations")):
-                def prepare(root):
-                    if label == "fixture.example/team":
-                        file = root / "infrastructure/gcp/gateways/gateway-config.yaml"
-                        definition = yaml_object(file)
-                        definition["spec"]["commonMetadata"] = {"labels": {label: value}}
-                        file.write_text(json.dumps(definition))
-                with self.subTest(kind=kind, label=label):
-                    result = self.check(extra={"kind": kind, "metadata": {"name": "native-label"},
-                        "spec": {"targetSelectors": [{"kind": "Gateway", "matchLabels": {label: value}}]}},
-                        prepare=prepare)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("must not inherit a selector policy", result.stderr)
-
-    def test_conjunctive_label_expressions(self):
-        tracking = "kustomize.toolkit.fluxcd.io/name"
-        absent = "fixture.example/absent"
+    def test_effective_patches_rejected(self):
         cases = [
-            (absent, "Exists", [], False),
-            (absent, "DoesNotExist", [], True),
-            (tracking, "In", ["gateway-config"], True),
-            (tracking, "In", ["other"], False),
-            (absent, "In", ["anything"], False),
-            (tracking, "NotIn", ["gateway-config"], False),
-            (tracking, "NotIn", ["other"], True),
-            (absent, "NotIn", ["anything"], True),
+            ("HelmRelease", "ci-dashboard", "/spec/values/env/-", {"name": "CI_DASHBOARD_API_CLIENTS_JSON", "value": "[]"}),
+            ("HelmRelease", "ci-dashboard", "/spec/values/env/-", {"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"}),
+            ("HelmRelease", "ci-dashboard", "/spec/postRenderers", []),
+            ("ExternalSecret", "ci-dashboard-api-clients", "/spec/dataFrom/0/extract/key", "flaky-raw-key"),
+            ("ExternalSecret", "ci-dashboard-oidc", "/spec/target/name", "wrong"),
+            ("HTTPRoute", "ci-dashboard-flaky-read", "/spec/hostnames/0", "other.invalid"),
+            ("SecurityPolicy", "ci-dashboard-oidc", "/spec/oidc/disableTokenEncryption", True),
         ]
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for key, operator, values, matching in cases:
-                with self.subTest(kind=kind, key=key, operator=operator, values=values):
-                    result = self.check(extra={"kind": kind, "metadata": {"name": "expression"},
-                        "spec": {"targetSelectors": [{"kind": "Gateway",
-                            "matchLabels": {tracking: "gateway-config"},
-                            "matchExpressions": [{"key": key, "operator": operator, "values": values},
-                                {"key": tracking, "operator": "Exists"}]}]}})
-                    self.assertEqual(result.returncode, int(matching), result.stdout + result.stderr)
+        for kind, name, path, value in cases:
+            def prepare(root):
+                file = root / "apps/gcp/kustomization.yaml"
+                config = yaml_object(file)
+                config["patches"] = [{"target": {"kind": kind, "name": name},
+                    "patch": json.dumps([{"op": "add", "path": path, "value": value}])}]
+                file.write_text(json.dumps(config))
+            with self.subTest(kind=kind, path=path):
+                result = self.check(prepare=prepare)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("effective", result.stderr)
 
-    def test_cross_namespace_selector_requires_matching_grant(self):
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for target_kind in ("Gateway", "HTTPRoute"):
-                for control in ("no-grant", "wrong-name", "matching", "no-label-match"):
-                    def prepare(root):
-                        gateway = target_kind == "Gateway"
-                        policy_namespace, target_namespace = ("apps", "infra") if gateway else ("infra", "apps")
-                        target_name = "eg-internal" if gateway else "ci-dashboard-machine-api"
-                        policy_scope, grant_scope = (Path("apps/gcp"), GATEWAY) if gateway else (GATEWAY, Path("apps/gcp"))
-                        register_fixture(root, policy_scope, "cross-policy.yaml", {
-                            "apiVersion": "gateway.envoyproxy.io/v1alpha1", "kind": kind,
-                            "metadata": {"name": "cross-policy", "namespace": policy_namespace},
-                            "spec": {"targetSelectors": [{"kind": target_kind, "namespaces": {"from": "All"},
-                                "matchLabels": {"kustomize.toolkit.fluxcd.io/name":
-                                    "unrelated" if control == "no-label-match" else ("gateway-config" if gateway else "apps")}}]}})
-                        if control != "no-grant":
-                            register_fixture(root, grant_scope, "grant.yaml", {
-                                "apiVersion": "gateway.networking.k8s.io/v1beta1", "kind": "ReferenceGrant",
-                                "metadata": {"name": "grant", "namespace": target_namespace},
-                                "spec": {"from": [{"group": "gateway.envoyproxy.io", "kind": kind,
-                                                   "namespace": policy_namespace}],
-                                         "to": [{"group": "gateway.networking.k8s.io", "kind": target_kind,
-                                                 "name": "unrelated" if control == "wrong-name" else target_name}]}})
-                    with self.subTest(kind=kind, target=target_kind, control=control):
-                        result = self.check(prepare=prepare)
-                        self.assertEqual(result.returncode, int(control == "matching"), result.stdout + result.stderr)
-
-    def test_gateway_listener_sections(self):
-        for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for section, matching in (("wildcard-pingcap-net-http", True),
-                                      ("wildcard-pingcap-net-https", False)):
-                with self.subTest(kind=kind, section=section):
-                    result = self.check(extra={"kind": kind, "metadata": {"name": "listener"},
-                        "spec": {"targetRefs": [{"kind": "Gateway", "name": "eg-internal", "sectionName": section}]}})
-                    self.assertEqual(result.returncode, int(matching), result.stdout + result.stderr)
-
-    def test_unsupported_namespace_selector_requires_review(self):
-        result = self.check(extra={"kind": "SecurityPolicy", "metadata": {"name": "namespace-selector"},
-            "spec": {"targetSelectors": [{"kind": "Gateway", "namespaces": {
-                "from": "Selector", "selector": {"matchLabels": {"team": "operations"}}}}]}})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("review required: policy namespace selector", result.stderr)
-
-    def test_external_policy_and_job_references_rejected(self):
-        for kind, target_kind, namespace, name in [
-            ("SecurityPolicy", "HTTPRoute", "apps", "ci-dashboard-machine-api"),
-            ("BackendTrafficPolicy", "HTTPRoute", "apps", "ci-dashboard-machine-api"),
-            ("SecurityPolicy", "HTTPRoute", "apps", "ci-dashboard-machine-flaky-pages"),
-            ("BackendTrafficPolicy", "HTTPRoute", "apps", "ci-dashboard-machine-flaky-pages"),
-            ("SecurityPolicy", "Gateway", "infra", "eg-internal"),
-            ("BackendTrafficPolicy", "Gateway", "infra", "eg-internal"),
-        ]:
-            with self.subTest(kind=kind, target=target_kind, name=name):
-                result = self.check(extra={"kind": kind, "metadata": {"name": "unsafe", "namespace": namespace},
-                                           "spec": {"targetRefs": [{"kind": target_kind, "name": name}]}})
+    def test_effective_external_consumer_rejected(self):
+        for directory in (Path("apps/gcp"), GATEWAY):
+            def prepare(root):
+                register_fixture(root, directory, "consumer.yaml", {
+                    "apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "unexpected-consumer"},
+                    "spec": {"selector": {"matchLabels": {"app": "unexpected-consumer"}},
+                             "template": {"metadata": {"labels": {"app": "unexpected-consumer"}},
+                                          "spec": {"containers": [{"name": "worker", "image": "busybox:1",
+                                              "envFrom": [{"secretRef": {"name": "ci-dashboard-api-clients"}}]}]}}}})
+            with self.subTest(directory=str(directory)):
+                result = self.check(prepare=prepare)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("must not inherit", result.stderr)
-        for reference in [
-            {"env": [{"name": "CI_DASHBOARD_API_CLIENTS_JSON", "value": "[]"}]},
-            {"envFrom": [{"secretRef": {"name": "ci-dashboard-api-clients"}}]},
+                self.assertIn("effective resources", result.stderr)
+
+    def test_effective_configmap_envfrom_rejected(self):
+        for variable, value in [("CI_DASHBOARD_API_CLIENTS_JSON", "[]"),
+                                ("CI_DASHBOARD_AUTH_DISABLED", "true")]:
+            def prepare(root):
+                register_fixture(root, Path("apps/gcp"), "config.yaml", {
+                    "apiVersion": "v1", "kind": "ConfigMap",
+                    "metadata": {"name": "indirect-api-config", "namespace": "apps"},
+                    "data": {variable: value}})
+                consumer = copy.deepcopy(self.documents["jenkins-worker.yaml"][0])
+                consumer["metadata"]["name"] = "indirect-consumer"
+                consumer["spec"]["template"]["spec"]["containers"][0]["envFrom"] = [
+                    {"configMapRef": {"name": "indirect-api-config"}}]
+                register_fixture(root, Path("apps/gcp"), "consumer.yaml", consumer)
+            with self.subTest(variable=variable):
+                result = self.check(prepare=prepare)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("effective resources", result.stderr)
+
+    def test_machine_routes_rejected_after_registration(self):
+        cases = [
+            ("ci-dashboard-machine-api", "/anything", "other"),
+            ("ci-dashboard-machine-flaky-pages", "/anything", "other"),
+            ("renamed-machine", "/dashboard-api/v1/flaky/trend", "other"),
+            ("renamed-machine", "/dashboard-api", "other"),
+            ("renamed-machine", "/unexpected", "ci-dashboard"),
+        ]
+        for directory in (Path("apps/gcp"), GATEWAY):
+            for name, path, backend in cases:
+                def prepare(root):
+                    register_fixture(root, directory, "route.yaml", {
+                        "apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+                        "metadata": {"name": name, "namespace": "apps"},
+                        "spec": {"parentRefs": [{"name": "eg-internal", "namespace": "infra"}],
+                                 "hostnames": ["prow.tidb.net"], "rules": [{
+                                     "matches": [{"method": "GET", "path": {"type": "Exact", "value": path}}],
+                                     "backendRefs": [{"name": backend, "namespace": "apps", "port": 80}]}]}})
+                with self.subTest(directory=str(directory), name=name, backend=backend):
+                    result = self.check(prepare=prepare)
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("Stage A must not", result.stderr)
+
+    def test_required_effective_resources_cannot_be_deleted(self):
+        for kind, name, version in [
+            ("ExternalSecret", "ci-dashboard-oidc", "external-secrets.io/v1"),
+            ("ExternalSecret", "ci-dashboard-api-clients", "external-secrets.io/v1"),
+            ("HTTPRoute", "ci-dashboard-flaky-read", "gateway.networking.k8s.io/v1"),
         ]:
-            with self.subTest(reference=reference):
-                result = self.check(extra={"kind": "Deployment", "spec": reference})
+            def prepare(root):
+                file = root / "apps/gcp/kustomization.yaml"
+                config = yaml_object(file)
+                config["patches"] = [{"target": {"kind": kind, "name": name}, "patch": json.dumps({
+                    "$patch": "delete", "apiVersion": version, "kind": kind,
+                    "metadata": {"name": name, "namespace": "apps"}})}]
+                file.write_text(json.dumps(config))
+            with self.subTest(kind=kind, name=name):
+                result = self.check(prepare=prepare)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("expected one effective", result.stderr)
+
+    def test_postbuild_presence_requires_review(self):
+        for path in ("clusters/gcp/02-apps.yaml", "infrastructure/gcp/gateways/gateway-config.yaml"):
+            for value in ({}, None, {"substitute": {"REVIEW_FIXTURE": "unused"}}):
+                def prepare(root):
+                    file = root / path
+                    config = yaml_object(file)
+                    config["spec"]["postBuild"] = value
+                    file.write_text(json.dumps(config))
+                with self.subTest(path=path, value=value):
+                    result = self.check(prepare=prepare)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("review any Flux postBuild addition", result.stderr)
+
+    def test_dashboard_envfrom_prefix_rejected(self):
+        for filename in ("cronjobs.yaml", "jenkins-worker.yaml", "pod-watcher.yaml"):
+            def mutate(d):
+                template = d["spec"]["jobTemplate"]["spec"]["template"] if d["kind"] == "CronJob" else d["spec"]["template"]
+                template["spec"]["containers"][0].setdefault("envFrom", []).append({
+                    "prefix": "CI_DASHBOARD_", "configMapRef": {"name": "partial-config"}})
+            with self.subTest(filename=filename):
+                result = self.check(filename, mutate)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("app-only", result.stderr)
+                self.assertIn("envFrom prefixes", result.stderr)
+
+        def prepare(root):
+            register_fixture(root, Path("apps/gcp"), "config.yaml", {
+                "apiVersion": "v1", "kind": "ConfigMap",
+                "metadata": {"name": "partial-config", "namespace": "apps"},
+                "data": {"API_CLIENTS_JSON": "[]"}})
+            file = root / "apps/gcp/kustomization.yaml"
+            config = yaml_object(file)
+            config["patches"] = [{"target": {"kind": "Deployment", "name": "ci-dashboard-jenkins-worker"},
+                "patch": json.dumps([{"op": "add", "path": "/spec/template/spec/containers/0/envFrom/-",
+                                      "value": {"prefix": "CI_DASHBOARD_", "configMapRef": {"name": "partial-config"}}}])}]
+            file.write_text(json.dumps(config))
+        result = self.check(prepare=prepare)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("effective Dashboard envFrom prefixes", result.stderr)
+
+    def test_unregistered_route_is_not_effective(self):
+        def prepare(root):
+            (root / GATEWAY / "unused.yaml").write_text(json.dumps({
+                "apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+                "metadata": {"name": "ci-dashboard-machine-api", "namespace": "apps"},
+                "spec": {"hostnames": ["prow.tidb.net"]}}))
+        result = self.check(prepare=prepare)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

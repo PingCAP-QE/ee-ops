@@ -13,10 +13,20 @@ same PR.
 | Credential class | Document | Source of truth | Cadence |
 |---|---|---|---|
 | GitHub bot machine user: classic PAT + SSH key | [`github-bot.md`](github-bot.md) | GCP Secret Manager `pingcap-testing-account` | yearly / at token expiry |
-| CI Dashboard per-client machine API keys | [`dashboard-api-key.md`](dashboard-api-key.md) | caller-owned raw-key Secret; GCP `ci-dashboard-api-clients` holds only server hashes/expiry/permissions | owner-approved UTC expiry; manual rotation/revoke; prepare-only until activation gates pass |
+| CI Dashboard per-client machine API keys | [`dashboard-api-key.md`](dashboard-api-key.md) | planned caller-only raw-key Secret/IAM; dedicated GCP `ci-dashboard-api-clients` config contains only hashes/expiry/permissions | owner-approved UTC expiry; manual rotation/revoke; current PR is Phase A ExternalSecret-only, no consumers/routes or credential issuance |
 | GitHub App private keys (App `214286`) | [`github-app.md`](github-app.md) | GCP Secret Manager `pingcap-testing-account` | yearly or on exposure |
 | GCP service account key behind the `ee-gcp-sm` ClusterSecretStore | [`eso-gcp-sm.md`](eso-gcp-sm.md) | manual Secret `gcp-sm-sa-secret`, key issued in `pingcap-testing-account` | 90 days |
 | In-cluster generated secrets (CLA MongoDB password, session secret) | this page, [below](#in-cluster-generated-secrets) | the Kubernetes Secret itself | install-time; rotate deliberately |
+
+Dashboard's supporting 1.10.5 backend is already deployed; primary-domain
+Google-authenticated smoke passed, not real-key acceptance. Phase A does not
+establish that a provider value or target Secret exists and authorizes no merge
+or production action. Future reviewed Phase B adds required app-only env and a
+full two-Pod rollout with routes absent; Phase C adds both 8+9 Exact GET routes
+only after real-key validation. See the runbook for version/key-presence gates,
+broad `ee-gcp-sm` trust-boundary warning, all-app-process revocation and
+both-routes-first rollback. Stage-specific guards/tests must change through
+review, not bypass flags.
 
 ## Conventions
 

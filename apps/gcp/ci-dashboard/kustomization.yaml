@@ -3,11 +3,8 @@ kind: Kustomization
 resources:
   - release.yaml
   - external-secret.yaml
-  # PREPARE ONLY: do not merge/apply before backend/config activation gates.
-  # See docs/credential-rotation/dashboard-api-key.md; current image is unchanged.
+  # Stage A only: sync the hash Secret without app consumers or machine routes.
   - api-clients-secret.yaml
-  - machine-api-route.yaml
-  - machine-flaky-pages-route.yaml
   - utilization-access-secret.yaml
   - security-policy.yaml
   - flaky-read-route.yaml
