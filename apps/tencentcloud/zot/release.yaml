@@ -106,7 +106,16 @@ spec:
       # A failed first merge blocks all regular containers until inputs recover.
       - name: config-init
         image: ghcr.io/project-zot/zot:v2.1.22@sha256:96cda11459ce6f8c60da3b03f03e9f67fd11b3ae2d82c4c04c92b3c608996080
-        command: [/tools/busybox, sh, /config/merge-config.sh, --once]
+        command: [/tools/busybox, sh, -ec]
+        args:
+          - |
+            /tools/sh /config/merge-config.sh --once
+            # Wait for zot-pre to publish the OIDC providers and their ACLs
+            # before starting Zot, which loads authentication at startup.
+            /tools/yq -e '
+              .http.auth.openid.providers.google.claimMapping.groups == "hd" and
+              ([.http.auth.bearer.oidc[].issuer] | any_c(. == "https://token.actions.githubusercontent.com"))
+            ' /run/zot/config.yaml >/dev/null
         env:
           - {name: PATH, value: /tools:/usr/local/bin:/usr/bin:/bin}
           - {name: YQ_BINARY, value: /tools/yq}

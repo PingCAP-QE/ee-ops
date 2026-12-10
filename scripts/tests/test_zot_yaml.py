@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 PARTS = ROOT / "apps/tencentcloud/zot/config"
 SCRIPT = PARTS / "merge-config.sh"
+CONFIG_PARTS = ("base.yaml", "bearer-oidc.yaml", "access-control.yaml", "sync.yaml")
 
 
 class YamlMergeTests(unittest.TestCase):
@@ -28,13 +29,13 @@ class YamlMergeTests(unittest.TestCase):
         self.inputs, self.output = self.root / "inputs", self.root / "output"
         self.inputs.mkdir()
         self.output.mkdir()
-        for name in ("base", "access-control", "sync"):
-            shutil.copyfile(PARTS / (name + ".yaml"), self.inputs / (name + ".yaml"))
+        for name in CONFIG_PARTS:
+            shutil.copyfile(PARTS / name, self.inputs / name)
         self.values = {
             "region": "test-region", "bucket": "test-bucket",
             "accessKey": "test-access-key", "accessSecret": "test-access-secret",
             "redisPassword": "test-redis-password", "clientId": "test-client-id",
-            "clientSecret": "test-client-secret", "personalUsers": '["alice@pingcap.com"]',
+            "clientSecret": "test-client-secret",
         }
         for key, value in self.values.items():
             (self.inputs / key).write_text(value)
@@ -74,11 +75,53 @@ class YamlMergeTests(unittest.TestCase):
 
     def test_baseline_semantics_and_plain_yaml(self):
         config = self.merge()
+        # Check the intended auth changes before comparing the remaining
+        # configuration with the baseline.
+        auth = config["http"]["auth"]
+        provider, = auth.pop("bearer")["oidc"]
+        self.assertEqual(provider["issuer"], "https://token.actions.githubusercontent.com")
+        self.assertEqual(provider["audiences"], ["https://cr.pingcap.net"])
+        claims = provider["claimMapping"]
+        variables = {entry["name"]: entry["expression"] for entry in claims["variables"]}
+        self.assertEqual(variables["repoKey"],
+                         "claims.repository_owner_id + ':' + claims.repository_id + ':' + claims.repository")
+        allowed_repos = json.loads(variables["allowedRepos"])
+        self.assertIn("refs/heads/main", allowed_repos["69240164:533638042:tidbcloud/docker-image-controller"])
+        self.assertEqual(claims["username"], "'github-actions:' + claims.repository")
+        self.assertEqual(claims["groups"], "['github-actions-pullers']")
+        self.assertEqual(auth["openid"]["providers"]["google"].pop("claimMapping"), {"groups": "hd"})
+        acl = config["http"]["accessControl"]
+        for ttl in ("1h", "1d", "1w"):
+            key = f"ttl-{ttl}/**"
+            self.assertEqual(acl["repositories"][key], {
+                "policies": [{"groups": ["pingcap.com"], "actions": ["read", "create"]}],
+            })
+            acl["repositories"][key] = {"anonymousPolicy": [], "defaultPolicy": ["read", "create"]}
+        personal = acl["repositories"]["personal/**"]
+        self.assertEqual(len(personal["policies"]), 2)
+        self.assertEqual(personal["policies"].pop(),
+                         {"groups": ["pingcap.com", "pullers", "pushers"], "actions": ["read"]})
+        self.assertNotIn("defaultPolicy", personal)
+        owner_policy, = personal["policies"]
+        self.assertNotIn("users", owner_policy)
+        self.assertEqual(owner_policy.pop("groups"), ["pingcap.com"])
+        owner_policy["users"] = ["alice@pingcap.com"]
+        personal.update(anonymousPolicy=[], defaultPolicy=["read"])
+        general = acl["repositories"]["**"]
+        groups, workload = general["policies"][-2:]
+        self.assertEqual(groups, {"groups": ["pingcap.com"], "actions": ["read"]})
+        self.assertEqual(workload["groups"], ["github-actions-pullers"])
+        self.assertEqual(workload["actions"], ["read"])
+        self.assertEqual(workload["conditions"][0]["expression"],
+                         "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'")
+        self.assertNotIn("defaultPolicy", general)
+        del general["policies"][-2:]
+        general.update(anonymousPolicy=[], defaultPolicy=["read"])
         canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
                          "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
-        for name in ("base", "access-control", "sync"):
-            source = (self.inputs / (name + ".yaml")).read_text()
+        for name in CONFIG_PARTS:
+            source = (self.inputs / name).read_text()
             self.assertNotIn("{{", source)
             self.assertNotIn("$input", source)
             self.assertFalse(source.lstrip().startswith("{"))
@@ -88,6 +131,8 @@ class YamlMergeTests(unittest.TestCase):
         baseline = self.merge()
         cases = [
             ("base", ("log", "level"), "debug", ("log",)),
+            ("bearer-oidc", ("http", "auth", "bearer", "oidc", 0, "audiences"),
+             ["test-audience"], ("http", "auth", "bearer")),
             ("access-control", ("http", "accessControl", "adminPolicy", "users"),
              ["test-admin"], ("http", "accessControl")),
             ("sync", ("extensions", "sync", "downloadDir"), "/tmp/test-sync",
@@ -135,7 +180,7 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.output.iterdir()), ["config.yaml"])
 
     def test_missing_input_never_creates_output(self):
-        for name in (*self.values, "base.yaml", "access-control.yaml", "sync.yaml"):
+        for name in (*self.values, *CONFIG_PARTS):
             with self.subTest(input=name):
                 path = self.inputs / name
                 value = path.read_bytes()
@@ -153,6 +198,8 @@ class YamlMergeTests(unittest.TestCase):
         path.write_text(before)
         for name, mutation in [
             ("base", lambda p: p["http"].update(accessControl={})),
+            ("base", lambda p: p["http"]["auth"].update(bearer={})),
+            ("bearer-oidc", lambda p: p["http"]["auth"].update(openid={})),
             ("base", lambda p: p["storage"]["storageDriver"].update(secretkey="forbidden")),
             ("access-control", lambda p: p.update(storage={})),
             ("sync", lambda p: p["extensions"].update(ui={})),
@@ -176,15 +223,20 @@ class YamlMergeTests(unittest.TestCase):
                 self.merge(success=False)
                 self.assertFalse((self.output / "config.yaml").exists())
 
-    def test_invalid_personal_users_and_empty_required_value(self):
-        path = self.inputs / "personalUsers"
-        for invalid in ("null", "{}", "[42]", '[""]', "[invalid", ""):
-            with self.subTest(value=invalid):
-                path.write_text(invalid)
-                self.merge(success=False)
-        path.write_text("[]")
-        config = self.merge()
-        self.assertEqual(config["http"]["accessControl"]["repositories"]["personal/**"]["policies"][0]["users"], [])
+    def test_older_personal_acl_does_not_replace_the_current_config(self):
+        self.merge()
+        before = (self.output / "config.yaml").read_bytes()
+        path = self.inputs / "access-control.yaml"
+        acl = self.read_yaml(path)
+        owner_policy = acl["http"]["accessControl"]["repositories"]["personal/**"]["policies"][0]
+        owner_policy.pop("groups")
+        owner_policy["users"] = []
+        self.write_yaml(path, acl)
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
+    def test_empty_required_value(self):
+        self.merge()
         before = (self.output / "config.yaml").read_bytes()
         for name in self.values:
             with self.subTest(empty_input=name):
@@ -205,8 +257,12 @@ class YamlMergeTests(unittest.TestCase):
         bootstrap = init[-1]
         self.assertEqual([c["name"] for c in values["extraContainers"]], ["config-merge"])
         sidecar = values["extraContainers"][0]
-        self.assertEqual(bootstrap["command"],
-                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--once"])
+        self.assertEqual(bootstrap["command"], ["/tools/busybox", "sh", "-ec"])
+        self.assertIn("/tools/sh /config/merge-config.sh --once", bootstrap["args"][0])
+        self.assertIn('.http.auth.openid.providers.google.claimMapping.groups == "hd"',
+                      bootstrap["args"][0])
+        self.assertIn('any_c(. == "https://token.actions.githubusercontent.com")',
+                      bootstrap["args"][0])
         self.assertEqual(sidecar["command"],
                          ["/tools/busybox", "sh", "/config/merge-config.sh", "--watch"])
         for container in (bootstrap, sidecar):

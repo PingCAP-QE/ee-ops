@@ -29,6 +29,8 @@ data:
       - base: https://internal.pingcap.net/jira/
         projects: [ONCALL, TIBUG]
         apiVer: v1
+    googleClientID:
+      890604261603-it7uhb0fqvhdo1f88l9uqo4g75ndan5n.apps.googleusercontent.com
 ---
 apiVersion: v1
 kind: ConfigMap

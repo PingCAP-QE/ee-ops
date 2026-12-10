@@ -5,6 +5,7 @@ configMapGenerator:
   - name: zot-config-parts
     files:
       - base.yaml
+      - bearer-oidc.yaml
       - access-control.yaml
       - sync.yaml
   - name: zot-config-merge
