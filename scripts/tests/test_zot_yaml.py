@@ -74,6 +74,8 @@ class YamlMergeTests(unittest.TestCase):
 
     def test_baseline_semantics_and_plain_yaml(self):
         config = self.merge()
+        google = config["http"]["auth"]["openid"]["providers"]["google"]
+        self.assertEqual(google.pop("claimMapping"), {"groups": "hd"})
         canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
                          "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
@@ -205,8 +207,10 @@ class YamlMergeTests(unittest.TestCase):
         bootstrap = init[-1]
         self.assertEqual([c["name"] for c in values["extraContainers"]], ["config-merge"])
         sidecar = values["extraContainers"][0]
-        self.assertEqual(bootstrap["command"],
-                         ["/tools/busybox", "sh", "/config/merge-config.sh", "--once"])
+        self.assertEqual(bootstrap["command"], ["/tools/busybox", "sh", "-ec"])
+        self.assertIn("/tools/sh /config/merge-config.sh --once", bootstrap["args"][0])
+        self.assertIn('.http.auth.openid.providers.google.claimMapping.groups == "hd"',
+                      bootstrap["args"][0])
         self.assertEqual(sidecar["command"],
                          ["/tools/busybox", "sh", "/config/merge-config.sh", "--watch"])
         for container in (bootstrap, sidecar):
