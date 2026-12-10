@@ -17,25 +17,33 @@ http:
             conditions:
               - expression: "req.repository.startsWith('personal/' + req.user.username.split('@')[0].lowerAscii() + '/')"
                 message: only your personal namespace
-        anonymousPolicy: []
-        defaultPolicy: [read]
+          - groups: [pingcap.com, pullers, pushers]
+            actions: [read]
       ttl-1h/**:
-        anonymousPolicy: []
-        defaultPolicy: [read, create]
+        policies:
+          - groups: [pingcap.com]
+            actions: [read, create]
       ttl-1d/**:
-        anonymousPolicy: []
-        defaultPolicy: [read, create]
+        policies:
+          - groups: [pingcap.com]
+            actions: [read, create]
       ttl-1w/**:
-        anonymousPolicy: []
-        defaultPolicy: [read, create]
+        policies:
+          - groups: [pingcap.com]
+            actions: [read, create]
       "**":
         policies:
           - groups: [pullers]
             actions: [read]
           - groups: [pushers]
             actions: [read, create, update]
-        anonymousPolicy: []
-        defaultPolicy: [read]
+          - groups: [pingcap.com]
+            actions: [read]
+          - users: [github-actions:tidbcloud/docker-image-controller]
+            actions: [read]
+            conditions:
+              - expression: "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'"
+                message: A GitHub Actions OIDC token is required
     adminPolicy:
       users: [admin, wuhui.zuo@pingcap.com]
       actions: [read, create, update, delete]

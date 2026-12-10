@@ -74,8 +74,39 @@ class YamlMergeTests(unittest.TestCase):
 
     def test_baseline_semantics_and_plain_yaml(self):
         config = self.merge()
-        google = config["http"]["auth"]["openid"]["providers"]["google"]
-        self.assertEqual(google.pop("claimMapping"), {"groups": "hd"})
+        # Check the intended auth changes before comparing the remaining
+        # configuration with the baseline.
+        auth = config["http"]["auth"]
+        provider, = auth.pop("bearer")["oidc"]
+        self.assertEqual(provider["issuer"], "https://token.actions.githubusercontent.com")
+        self.assertEqual(provider["audiences"], ["https://cr.pingcap.net"])
+        self.assertEqual(provider["claimMapping"]["variables"],
+                         [{"name": "repo", "expression": "claims.repository"}])
+        self.assertEqual(provider["claimMapping"]["username"], "'github-actions:' + vars.repo")
+        self.assertEqual(auth["openid"]["providers"]["google"].pop("claimMapping"), {"groups": "hd"})
+        acl = config["http"]["accessControl"]
+        for ttl in ("1h", "1d", "1w"):
+            key = f"ttl-{ttl}/**"
+            self.assertEqual(acl["repositories"][key], {
+                "policies": [{"groups": ["pingcap.com"], "actions": ["read", "create"]}],
+            })
+            acl["repositories"][key] = {"anonymousPolicy": [], "defaultPolicy": ["read", "create"]}
+        personal = acl["repositories"]["personal/**"]
+        self.assertEqual(len(personal["policies"]), 2)
+        self.assertEqual(personal["policies"].pop(),
+                         {"groups": ["pingcap.com", "pullers", "pushers"], "actions": ["read"]})
+        self.assertNotIn("defaultPolicy", personal)
+        personal.update(anonymousPolicy=[], defaultPolicy=["read"])
+        general = acl["repositories"]["**"]
+        groups, workload = general["policies"][-2:]
+        self.assertEqual(groups, {"groups": ["pingcap.com"], "actions": ["read"]})
+        self.assertEqual(workload["users"], ["github-actions:tidbcloud/docker-image-controller"])
+        self.assertEqual(workload["actions"], ["read"])
+        self.assertEqual(workload["conditions"][0]["expression"],
+                         "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'")
+        self.assertNotIn("defaultPolicy", general)
+        del general["policies"][-2:]
+        general.update(anonymousPolicy=[], defaultPolicy=["read"])
         canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
                          "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
@@ -210,6 +241,8 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(bootstrap["command"], ["/tools/busybox", "sh", "-ec"])
         self.assertIn("/tools/sh /config/merge-config.sh --once", bootstrap["args"][0])
         self.assertIn('.http.auth.openid.providers.google.claimMapping.groups == "hd"',
+                      bootstrap["args"][0])
+        self.assertIn('any_c(. == "https://token.actions.githubusercontent.com")',
                       bootstrap["args"][0])
         self.assertEqual(sidecar["command"],
                          ["/tools/busybox", "sh", "/config/merge-config.sh", "--watch"])

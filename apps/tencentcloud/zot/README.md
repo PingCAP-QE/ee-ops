@@ -72,9 +72,9 @@ Helm values, Git, shell tracing, logs or CI artifacts.
 
 `Secret/zot-secret` still supplies htpasswd, session keys and `sync_auth.json`.
 The Internal-type Google OAuth client controls Workspace login. Zot maps the
-Google ID token's `hd` claim to a group. A Google sign-in refreshes the stored
-group used by browser sessions and existing Zot API keys. Repository
-permissions still follow the existing access policies.
+Google `hd` claim to the group used by the shared TTL read/create rules. See
+[TTL scratch namespaces](../../../docs/zot-ttl-namespaces.md) for the access policy
+and the one-time sign-in to refresh existing identities.
 
 Only the merger reads the combined projected input directory. It resolves one
 Kubelet `..data` revision, copies it into a private staging directory, validates
@@ -89,8 +89,8 @@ mounted. Existing SecretStore/RBAC administration is outside this change.
 The three ordinary init containers run in order: stage BusyBox, stage yq, then
 merge and verify the initial configuration. `config-init --once` must exit
 successfully before Kubernetes starts either zot or `config-merge --watch`.
-The init container waits for the Google claim mapping from `zot-pre` before
-Zot starts. Missing or invalid initial inputs cause init retries and leave both regular
+The init container waits for the OIDC providers and their ACLs from
+`zot-pre` before Zot starts. Missing or invalid initial inputs cause init retries and leave both regular
 containers gated. No readiness probe is used to enforce startup ordering.
 A failed later update never replaces the last valid file; rejected candidates
 and snapshots are removed. The watcher retries every five seconds, with a
@@ -111,6 +111,28 @@ restart. Authentication helper Secret changes also require explicit checking;
 do not assume a file projection refresh reloads all consumers.
 **SIGHUP shuts zot down; it is not a reload request.**
 
+## GitHub Actions image pulls
+
+Jobs from `tidbcloud/docker-image-controller` on `refs/heads/main` can request
+a short-lived GitHub OIDC token with `id-token: write` and audience
+`https://cr.pingcap.net`. Zot checks the issuer, audience, stable owner and
+repository IDs, branch, and event. Trusted events are `push`, `schedule`, and
+`workflow_dispatch`.
+
+The workflow sends the token directly as Bearer using
+`oras cp --from-header`. Repository permissions are evaluated by Zot.
+Private repository reads for the workflow require GitHub OIDC claims on each
+request. The `personal/**` and TTL policies apply separately and grant no
+access to the workflow. Zot API keys do not carry those claims. Private reads for people and
+robots use the Google Workspace, puller and pusher groups.
+The existing Basic challenge serves htpasswd and API-key clients.
+Existing Google users need to sign in with Google once after rollout to
+refresh the group used by browser sessions and their existing API keys.
+
+After rollout, dispatch **Pull image from cr.pingcap.net** in the controller
+repository on `main` to verify an image pull and denied reads under TTL and
+`personal/**`.
+
 ## Operational acceptance and changes
 
 1. Before changing a source, confirm `zot-config-inputs` and `zot-secret` are
@@ -126,6 +148,10 @@ do not assume a file projection refresh reloads all consumers.
    required; do not inject invalid configurations into production for testing.
 
 ## Cleanup and rollback
+
+To roll back GitHub OIDC, remove the GitHub issuer and restart Zot before
+restoring any previous authenticated-user write defaults. ACLs can reload
+while the earlier OIDC settings are still active.
 
 The legacy full-config `ExternalSecret/zot-config` and its intermediate
 `ExternalSecret/zot-config-secrets` have been removed after production

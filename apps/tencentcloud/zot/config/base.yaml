@@ -40,6 +40,27 @@ http:
       path: /secret/htpasswd
     sessionKeysFile: /secret/sessionKeys.json
     apikey: true
+    bearer:
+      # Workloads send Bearer directly. Leaving realm/service unset keeps the
+      # existing Basic challenge for htpasswd and API-key clients.
+      oidc:
+        - issuer: https://token.actions.githubusercontent.com
+          audiences: [https://cr.pingcap.net]
+          claimMapping:
+            variables:
+              - name: repo
+                expression: claims.repository
+            username: "'github-actions:' + vars.repo"
+            validations:
+              - expression: >-
+                  claims.repository_owner_id == '69240164' &&
+                  claims.repository_id == '533638042' &&
+                  vars.repo == 'tidbcloud/docker-image-controller'
+                message: Only tidbcloud/docker-image-controller is trusted
+              - expression: >-
+                  claims.ref == 'refs/heads/main' &&
+                  claims.event_name in ['push', 'schedule', 'workflow_dispatch']
+                message: Only trusted events running on main may pull images
     openid:
       providers:
         google:
