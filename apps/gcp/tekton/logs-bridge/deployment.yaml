@@ -1,0 +1,43 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tekton-logs-bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tekton-logs-bridge
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tekton-logs-bridge
+    spec:
+      serviceAccountName: tekton-logs-bridge
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tekton-logs-bridge
+          image: ghcr.io/pingcap-qe/ee-apps/tekton-logs-bridge:v2026.12.6-9-g5b1eba2d@sha256:519fdd35296b4829f989df4486c7b9c5e895d25fe6b52db0d8839690136528fc
+          args:
+            # The bridge has no caller authentication and this cluster does
+            # not enforce NetworkPolicy. Validate via pod port-forward only.
+            - -addr=127.0.0.1:8080
+            - -project=pingcap-testing-account
+            - -lookback=168h
+            - -max-bytes=8388608
+            - -allow-namespaces=ee-cd
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
