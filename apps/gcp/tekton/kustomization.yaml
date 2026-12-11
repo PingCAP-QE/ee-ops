@@ -5,3 +5,4 @@ resources:
   - setup.yaml
   - dashboard-ext.yaml
   - configs.yaml
+  - logs-bridge.yaml
