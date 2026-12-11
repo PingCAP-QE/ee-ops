@@ -63,7 +63,7 @@ spec:
       accessToken: ee-apps-access-token
       idToken: ee-apps-id-token
     forwardIDToken:
-      header: X-Tibuild-Id-Token
+      header: X-Authzd-Id-Token
     redirectURL: "https://%REQ(:authority)%/tibuild/oauth2/callback"
     logoutPath: /tibuild/logout
     scopes:

@@ -247,7 +247,7 @@ check_browser_ext_authz() {
   local policy="$repo_root/apps/gcp/tibuild/v2/security-policy.yaml"
   local credentials="$repo_root/apps/gcp/authzd/credential-modes.json"
   yq eval -e '
-    .spec.oidc.forwardIDToken.header == "X-Tibuild-Id-Token" and
+    .spec.oidc.forwardIDToken.header == "X-Authzd-Id-Token" and
     .spec.extAuth.failOpen == false and
     .spec.extAuth.statusOnError == 503 and
     (.spec.extAuth.grpc.backendRefs | length == 1) and
@@ -262,7 +262,7 @@ check_browser_ext_authz() {
   ' "$policy" > /dev/null
   yq eval -e '
     (has("tibuild-browser") | not) and
-    .browser.header == "x-tibuild-id-token" and
+    .browser.header == "x-authzd-id-token" and
     .browser.issuer == "https://accounts.google.com" and
     .browser.jwks_url == "https://www.googleapis.com/oauth2/v3/certs" and
     .browser.principal_prefix == "user:google/sub/" and
