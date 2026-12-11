@@ -1,4 +1,5 @@
-# Phase B, mode 1: browser identity handoff through the isolated PoC Gateway.
+# Archived browser identity handoff experiment. The shared authzd browser mode
+# now verifies the TiBuild OIDC client and header.
 #
 # Resources live in `tibuild` because that namespace is already allowed by the
 # ee-gcp-sm ClusterSecretStore and the canary backend is the TiBuild Service in

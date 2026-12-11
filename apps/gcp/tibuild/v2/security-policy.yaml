@@ -41,7 +41,7 @@ spec:
     statusOnError: 503
     contextExtensions:
       - name: identity_mode
-        value: tibuild-browser
+        value: browser
       - name: route_id
         value: tibuild-v2-browser
     grpc:

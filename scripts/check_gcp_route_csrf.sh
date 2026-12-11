@@ -242,7 +242,7 @@ check_machine_ext_authz() {
 check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 
 # The same browser policy preserves the OIDC session and checks creation with
-# authzd. Keep the forwarded token header aligned with the dedicated verifier.
+# authzd. Keep the forwarded token header aligned with the browser verifier.
 check_browser_ext_authz() {
   local policy="$repo_root/apps/gcp/tibuild/v2/security-policy.yaml"
   local credentials="$repo_root/apps/gcp/authzd/credential-modes.json"
@@ -256,24 +256,22 @@ check_browser_ext_authz() {
     .spec.extAuth.grpc.backendRefs[0].port == 9002 and
     (.spec.extAuth.contextExtensions | length == 2) and
     .spec.extAuth.contextExtensions[0].name == "identity_mode" and
-    .spec.extAuth.contextExtensions[0].value == "tibuild-browser" and
+    .spec.extAuth.contextExtensions[0].value == "browser" and
     .spec.extAuth.contextExtensions[1].name == "route_id" and
     .spec.extAuth.contextExtensions[1].value == "tibuild-v2-browser"
   ' "$policy" > /dev/null
   yq eval -e '
-    [
-      [ (."tibuild-browser".header == "x-tibuild-id-token"),
-        (."tibuild-browser".issuer == "https://accounts.google.com"),
-        (."tibuild-browser".principal_prefix == "user:google/sub/"),
-        (."tibuild-browser".subject_claim == "sub"),
-        (."tibuild-browser".audience != .browser.audience),
-        (."tibuild-browser".audience != .machine.audiences[0]),
-        (."tibuild-browser".audience != .machine.audiences[1]),
-        (."tibuild-browser".audience != null)
-      ] | .[] | select(. != true)
-    ] | length == 0
+    (has("tibuild-browser") | not) and
+    .browser.header == "x-tibuild-id-token" and
+    .browser.issuer == "https://accounts.google.com" and
+    .browser.jwks_url == "https://www.googleapis.com/oauth2/v3/certs" and
+    .browser.principal_prefix == "user:google/sub/" and
+    .browser.subject_claim == "sub" and
+    .browser.audience != null and
+    .browser.audience != "" and
+    (.browser | has("audiences") | not)
   ' "$credentials" > /dev/null
-  echo "PASS: tibuild browser route authorizes through authzd with a separate browser audience"
+  echo "PASS: tibuild browser route uses the shared browser credential mode"
 }
 
 check_browser_ext_authz

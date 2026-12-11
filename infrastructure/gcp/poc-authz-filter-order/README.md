@@ -7,6 +7,12 @@ any change to the shared `eg-internal` proxy.
 and is not referenced by `infrastructure/` or `apps/`. Apply and delete by hand
 while running the PoC; see the runbook below.
 
+The old browser experiment is preserved in `canary.yaml.example` for
+reference. It used a dedicated OAuth client. The shared authzd `browser`
+mode now verifies the TiBuild client, and the PoC commands below run only the
+machine JWT probe. If the old browser resources were applied by hand, the
+archived manifest can be passed on stdin to `kubectl delete -f -` for cleanup.
+
 ## Why an isolated Gateway
 
 `filterOrder` is `EnvoyProxy`-scoped, and `EnvoyProxy` is attached per Gateway
