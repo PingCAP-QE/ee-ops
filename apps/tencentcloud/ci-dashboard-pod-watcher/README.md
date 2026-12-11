@@ -48,7 +48,9 @@ not a single-namespace canary:
 
 The `jenkins` controller namespace is excluded. RoleBindings target each listed
 namespace; do not add a Kustomize-wide `namespace:` override that would move them
-all to `ee-cd`. The ServiceAccount has only namespaced Pod/Event get/list/watch.
+all to `ee-cd`. The ServiceAccount has namespaced Pod/Event get/list/watch and Pod log get.
+The log subresource does not grant exec, attach, Secret reads, or access to
+any namespace outside the eight RoleBindings.
 
 Source identity: `tencent:ap-beijing:cls-9zpon9y1`.
 The independent state key is `ci-watch-pods:tencent:ap-beijing:cls-9zpon9y1`.
@@ -103,3 +105,39 @@ startup timings are acceptable, use a reviewed GitOps change to scale only this
 Deployment to zero or remove this app. Adjust any source-specific alerts. Do not
 stop GCP collection, delete TiDB history, or change retention as a side effect.
 The app's removal may prune its Kubernetes resources/Secret, not database rows.
+
+## Container exit archive rollout
+
+The watcher implementation in `PingCAP-QE/ee-apps/ci-dashboard` can retain
+container exit reason, code, signal, termination message, timestamps and bounded
+failed-container log tails in `ci_l1_pod_container_exits`. This remains separate
+from the Pod-level abnormal summary, which may contain later cleanup events.
+
+This change prepares `pods/log` read permission only. The current pinned image
+and deployment do not enable container exit archiving. Complete these steps in
+order before claiming that new failures are covered:
+
+1. Apply `034_create_ci_l1_pod_container_exits.sql` to the existing Dashboard
+   database through the normal migration procedure. No schema is created by the
+   watcher and no historical logs can be recovered from this migration.
+2. Merge and reconcile this namespace-scoped `pods/log` RBAC addition.
+3. After both dashboard app/jobs release images succeed, pin the new jobs image
+   by its verified immutable digest. Do not substitute a guessed digest or tag.
+4. Set `CI_DASHBOARD_POD_EXIT_ARCHIVE_ENABLED=true` in `deployment.yaml` and roll
+   out that reviewed image/config change. The flag defaults to false; an enabled
+   watcher checks for the new table on startup.
+5. Validate a real failed container while its Pod exists: its exit code/reason
+   and `CAPTURED` log tail must be stored, and remain queryable after Pod deletion.
+   Also verify init-container failures and restarts (`previous=true`).
+
+The collector reads at most 200 timestamped log lines / 64 KiB per failed exit,
+with two log workers, a bounded queue, short request timeouts and up to three
+capture attempts on subsequent observations. Exit metadata commits before log
+requests. A denied/unavailable log request is retained as an explicit status;
+queue pressure does not discard exit metadata. Raw application logs remain in
+the existing access-controlled database, with no new public endpoint. Review
+storage growth with the existing Pod history; no retention purge is added here.
+
+Rollback: set the flag to false and restore the previous jobs image. Keep the
+additive table and its evidence. Disabling collection cannot recover logs from
+Pods that have already disappeared.
