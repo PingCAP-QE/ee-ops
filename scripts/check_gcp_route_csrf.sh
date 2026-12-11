@@ -345,6 +345,7 @@ check_write_methods() {
   local route_file=$1 browser_file=$2
 
   if ! yq eval -e '
+    (.spec.values.service.port // 80) as $servicePort |
     .spec.values.service.browserCreatePort as $browserPort |
     .spec.values.httpRoute.rules as $rules |
     [$rules[].matches[] | select(.method != "GET") | select(.method != "HEAD") | select(.method != "OPTIONS")] as $writes |
@@ -355,10 +356,9 @@ check_write_methods() {
         ($writes[0].path.type == "Exact"),
         ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
         (($writes[0] | has("headers")) == false),
-        ($browserPort == 8081),
-        (([$rules[] | select(.backendPort == $browserPort)] | length) == 1),
-        (([$rules[] | select(.matches[0].method == "POST") | select(.backendPort == $browserPort)] | length) == 1),
-        (([$rules[] | select(.matches[0].method != "POST") | select(.backendPort != null and .backendPort != 80)] | length) == 0),
+        ($servicePort == 80),
+        ($browserPort == null),
+        (([$rules[] | select(.backendPort != null)] | length) == 0),
         (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
           | .filters[] | select(.type == "URLRewrite")
           | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
@@ -366,7 +366,7 @@ check_write_methods() {
       ] | .[] | select(. != true)
     ] | length == 0
   ' "$repo_root/$browser_file" > /dev/null; then
-    echo "FAIL: $browser_file must route only the exact DevBuild create to the dedicated port, without a header match" >&2
+    echo "FAIL: $browser_file must route the exact browser create POST to the shared port 80 without a header match" >&2
     return 1
   fi
 
@@ -421,10 +421,8 @@ check_browser_strips_identity_headers() {
 
 check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 
-# tibuild cannot authenticate its callers, so the Gateway has to be the only way
-# in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
-# every SecurityPolicy above — the authentication finding this closes.
-# The admitted namespaces are reviewed: infra is the Envoy data plane, tibuild
+# Keep direct access to the shared TiBuild port scoped to the reviewed
+# namespaces. infra is the Envoy data plane, tibuild
 # is the release itself, chatops-lark proxies through the in-cluster Service
 # (creating devbuilds and hotfix tags), and ee-cd runs the Tekton delivery
 # tasks that present a service-account token and therefore cannot use the
@@ -447,26 +445,19 @@ check_tibuild_service_isolation() {
     .spec.podSelector.matchLabels."app.kubernetes.io/instance" == "v2" and
     (.spec.policyTypes | length == 1) and
     .spec.policyTypes[0] == "Ingress" and
-    (.spec.ingress | length == 2) and
+    (.spec.ingress | length == 1) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
      == "infra,tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
     .spec.ingress[0].ports[0].port == 80 and
-    (.spec.ingress[0].ports[0].endPort == null) and
-    (.spec.ingress[1].ports | length == 1) and
-    .spec.ingress[1].ports[0].port == 8081 and
-    .spec.ingress[1].ports[0].protocol == "TCP" and
-    (.spec.ingress[1].ports[0].endPort == null) and
-    (.spec.ingress[1].from | length == 1) and
-    .spec.ingress[1].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "infra" and
-    .spec.ingress[1].from[0].podSelector.matchLabels."app.kubernetes.io/name" == "envoy" and
-    .spec.ingress[1].from[0].podSelector.matchLabels."gateway.envoyproxy.io/owning-gateway-name" == "eg-internal"
+    .spec.ingress[0].ports[0].protocol == "TCP" and
+    (.spec.ingress[0].ports[0].endPort == null)
   ' "$repo_root/$file" > /dev/null; then
-    echo "FAIL: $file must isolate browser create port 8081 from the general API port 80" >&2
+    echo "FAIL: $file must restrict the shared API port 80 to the reviewed namespaces" >&2
     return 1
   fi
-  echo "PASS: only eg-internal Envoy Pods can reach the browser create port"
+  echo "PASS: TiBuild port 80 is limited to the reviewed namespaces"
 }
 
 check_tibuild_service_isolation

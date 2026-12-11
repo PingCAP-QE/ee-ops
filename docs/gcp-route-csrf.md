@@ -18,16 +18,21 @@ host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
 alias) is removed from this repo. The TiBuild browser route accepts reads and
-`POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The listener
-on port 8081 verifies the forwarded browser ID token and validates the build
-inputs. The shared
-Gateway SecurityPolicy calls authzd after OIDC. The registry evaluates
+`POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The shared
+Gateway SecurityPolicy calls authzd after OIDC, then forwards traffic to
+TiBuild on port 80. TiBuild verifies the browser ID token and validates the
+build inputs. The registry evaluates
 registered browser reads against `capability:tibuild.devbuild.read` in
 `observe` mode and records would-deny decisions. The create POST enforces
 `capability:tibuild.devbuild.create`.
 The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
 no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
 skip the OIDC login. Bearer clients must use the machine route below.
+
+Cluster-local callers in the namespaces allowed by NetworkPolicy can also
+create builds on port 80 with a verified browser ID token. These direct
+requests do not pass through Gateway CSRF or authzd. Machine calls on the
+same port still use their existing credential and allowlist checks.
 
 ## Machine requests
 
@@ -76,19 +81,16 @@ pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
 Stage the authzd credential mode and registry and verify both replicas before
-applying the browser external-authorization policy. Apply the TiBuild NetworkPolicy
-and verify the dedicated port 8081 rule restricts traffic to the `eg-internal`
-Envoy Pods before deploying the TiBuild image that opens the listener. The
-previous image ignores the new environment variable and has no listener on that
-port. Browser creation stays unavailable until the new image lands. Reads and
-machine traffic continue using port 80.
+applying the browser external-authorization policy. Sync the Gateway route,
+SecurityPolicy and NetworkPolicy before updating to the TiBuild image that
+accepts browser creates on port 80.
 
-In a staging rollout, verify the Envoy Pods can connect to 8081 while a Pod
-permitted on port 80, such as a chatops-lark caller, cannot connect to it.
-Verify that a create sent to port 80 with a browser ID token is refused and
-that machine authentication on port 80 continues to work. Apply the reviewed OpenFGA
-caller grants for `capability:tibuild.devbuild.create` and verify that only
-granted users can submit. Verify that browser reads with and without a read
+In staging, verify that a Pod from an allowed namespace can authenticate
+with a valid browser ID token on the direct create path and that machine
+authentication on port 80 continues to work. Verify ingress remains limited to
+the reviewed namespaces. Apply the reviewed OpenFGA caller grants for
+`capability:tibuild.devbuild.create` and verify that only granted users can
+submit through the Gateway. Verify that browser reads with and without a read
 grant succeed, and review the observed would-deny decisions for accounts
 missing a grant before changing browser reads to enforce mode. Keep create
 enforcement in place throughout the rollout. An authzd transport failure

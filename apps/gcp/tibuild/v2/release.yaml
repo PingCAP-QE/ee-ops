@@ -6,7 +6,7 @@ spec:
   chart:
     spec:
       chart: tibuild-v2
-      version: 2.0.0-alpha.10
+      version: 2.0.0-alpha.9
       sourceRef:
         kind: HelmRepository
         name: ee-apps
@@ -109,9 +109,6 @@ spec:
         limits:
           cpu: "500m"
           memory: 512Mi
-    service:
-      # Keep this port restricted to eg-internal in networkpolicy.yaml.
-      browserCreatePort: 8081
     httpRoute:
       enabled: true
       parentRefs:
@@ -195,7 +192,6 @@ spec:
                 type: Exact
                 value: /tibuild/api/v2/devbuilds
               method: POST
-          backendPort: 8081
           filters:
             - type: URLRewrite
               urlRewrite:

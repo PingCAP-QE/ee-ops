@@ -231,11 +231,11 @@ service code and is therefore the fallback, not the preferred design.
    JWT-only route.
 4. **Done:** the browser route strips client-supplied `X-User-*` headers on
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
-   verified email as the creator. The browser create POST is forwarded to
-   TiBuild's dedicated port 8081, where NetworkPolicy admits only the
-   `eg-internal` Envoy Pods. The general API port 80 refuses create requests
-   presenting a browser ID token. The UI reports refused or unavailable authorization after
-   submission.
+   verified email as the creator. The Gateway forwards browser and machine
+   requests to the same Service on port 80. Cluster-local callers in the
+   NetworkPolicy's allowed namespaces can also create with a verified browser
+   ID token on this port without a Gateway authzd decision. The UI reports
+   refused or unavailable Gateway authorization after submission.
    Machine routes use JWT claims and `authzd`, and existing service accounts
    retain their in-service policy.
 5. **Done for the TiBuild write path:** the machine and privileged routes call
