@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: authzd
-          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.6-15-gce396773@sha256:1b6c67552ed47d4e15ae2cbc13fcae0c74a9f7d034f538e79434adb07af29017
+          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.6-39-g68ee1c7c@sha256:90d0b7ad021ce188a15bbfe5dcd2ff6a3024b75771faaa3da58c3340e2d183a7
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
