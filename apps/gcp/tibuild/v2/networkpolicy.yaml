@@ -1,12 +1,7 @@
-# tibuild does not authenticate its own callers: the Gateway does (OIDC for the
-# browser route, a Google ID token plus a service-account allowlist for every
-# mutating method). That split only holds while the Gateway is the sole way in.
-# The Service is a ClusterIP, so without this policy any Pod in the cluster
-# could call `/api/v2/devbuilds/{id}` directly, arrive with no verified
-# identity, and skip every SecurityPolicy on the way.
-#
-# This policy makes the Gateway the only entry point for the API and names the
-# in-cluster consumers that legitimately call it:
+# Port 80 serves Gateway traffic and cluster-local calls. TiBuild accepts a
+# verified browser ID token for DevBuild creation and applies its machine
+# authorization policy to machine writes. Gateway traffic also goes through
+# the route's authzd policy. The reviewed consumers are:
 # - `infra`: the `eg-internal` Envoy data plane (all Gateway routes).
 # - `tibuild`: the chart's own Pods, so the Helm test hook and any same-release
 #   caller keep working.

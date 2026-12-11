@@ -1,6 +1,8 @@
 # Authentication for /tibuild on both Prow hostnames:
-# - Browser route: OIDC (Google) only. Browser users authenticate through a
-#   redirect-based login and carry the OIDC session cookies.
+# - Browser route: Google OIDC, CSRF and authzd. A shared policy keeps the
+#   existing OAuth session across the UI and the create POST. The registry
+#   evaluates browser reads in observe mode and enforces OpenFGA on the
+#   create POST.
 # - Machine route: Bearer clients select the more-specific route in
 #   machine-access.yaml, where a Google-issued ID token is required and
 #   allowlisted by service-account / domain claims. OIDC cookies cannot
@@ -33,6 +35,20 @@ spec:
       kind: HTTPRoute
       name: v2-tibuild-v2
   csrf: {}
+  extAuth:
+    failOpen: false
+    timeout: 2s
+    statusOnError: 503
+    contextExtensions:
+      - name: identity_mode
+        value: browser
+      - name: route_id
+        value: tibuild-v2-browser
+    grpc:
+      backendRefs:
+        - name: authzd
+          namespace: ee-authz
+          port: 9002
   oidc:
     provider:
       issuer: https://accounts.google.com
@@ -47,7 +63,7 @@ spec:
       accessToken: ee-apps-access-token
       idToken: ee-apps-id-token
     forwardIDToken:
-      header: X-Tibuild-Id-Token
+      header: X-Authzd-Id-Token
     redirectURL: "https://%REQ(:authority)%/tibuild/oauth2/callback"
     logoutPath: /tibuild/logout
     scopes:

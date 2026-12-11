@@ -101,11 +101,11 @@ check_machine_policy() {
     return 1
   fi
   # GET + Bearer must outrank the browser GET match; retain the method-less
-  # Bearer fallback for other methods with the same rewrite and backend.
+  # Bearer fallback and an exact create POST match to outrank the browser POST.
   ROUTE="$route" yq eval -e '
     select(.kind == "HTTPRoute") |
     .metadata.name == strenv(ROUTE) and
-    (.spec.rules | length == 2) and
+    (.spec.rules | length == 3) and
     .spec.rules[0].matches[0].method == "GET" and
     (.spec.rules[1].matches[0] | has("method") | not) and
     ([.spec.rules[] |
@@ -127,6 +127,31 @@ check_machine_policy() {
       )
     ] | length == 2)
   ' "$repo_root/$file" > /dev/null
+  if ! yq eval -e '
+    select(.kind == "HTTPRoute") |
+    [.spec.rules[] |
+      select(
+        (.matches | length == 1) and
+        .matches[0].method == "POST" and
+        .matches[0].path.type == "Exact" and
+        .matches[0].path.value == "/tibuild/api/v2/devbuilds" and
+        (.matches[0].headers | length == 1) and
+        .matches[0].headers[0].name == "Authorization" and
+        .matches[0].headers[0].type == "RegularExpression" and
+        .matches[0].headers[0].value == "^Bearer .+$" and
+        (.filters | length == 1) and
+        .filters[0].type == "URLRewrite" and
+        .filters[0].urlRewrite.path.type == "ReplaceFullPath" and
+        .filters[0].urlRewrite.path.replaceFullPath == "/api/v2/devbuilds" and
+        (.backendRefs | length == 1) and
+        .backendRefs[0].name == "v2-tibuild-v2" and
+        .backendRefs[0].port == 80
+      )
+    ] | length == 1
+  ' "$repo_root/$file" > /dev/null; then
+    echo "FAIL: $file must match the exact DevBuild create POST with Bearer credentials on port 80" >&2
+    return 1
+  fi
   # The policy may cover the privileged-path route as well, so allow up to two
   # targets. Counted in bash: the yq release CI installs (v4.6.1) cannot parse
   # array construction inside this expression.
@@ -216,12 +241,48 @@ check_machine_ext_authz() {
 
 check_machine_ext_authz apps/gcp/tibuild/v2/machine-access.yaml
 
-# Headerless browser fallbacks must remain available to cookie clients.
-for file in apps/gcp/tibuild/v2/release.yaml apps/gcp/ci-dashboard/release.yaml; do
+# The same browser policy preserves the OIDC session and checks creation with
+# authzd. Keep the forwarded token header aligned with the browser verifier.
+check_browser_ext_authz() {
+  local policy="$repo_root/apps/gcp/tibuild/v2/security-policy.yaml"
+  local credentials="$repo_root/apps/gcp/authzd/credential-modes.json"
   yq eval -e '
-    [.spec.values.httpRoute.rules[].matches[] | select(has("headers"))] | length == 0
-  ' "$repo_root/$file" > /dev/null
-done
+    .spec.oidc.forwardIDToken.header == "X-Authzd-Id-Token" and
+    .spec.extAuth.failOpen == false and
+    .spec.extAuth.statusOnError == 503 and
+    (.spec.extAuth.grpc.backendRefs | length == 1) and
+    .spec.extAuth.grpc.backendRefs[0].name == "authzd" and
+    .spec.extAuth.grpc.backendRefs[0].namespace == "ee-authz" and
+    .spec.extAuth.grpc.backendRefs[0].port == 9002 and
+    (.spec.extAuth.contextExtensions | length == 2) and
+    .spec.extAuth.contextExtensions[0].name == "identity_mode" and
+    .spec.extAuth.contextExtensions[0].value == "browser" and
+    .spec.extAuth.contextExtensions[1].name == "route_id" and
+    .spec.extAuth.contextExtensions[1].value == "tibuild-v2-browser"
+  ' "$policy" > /dev/null
+  yq eval -e '
+    (has("tibuild-browser") | not) and
+    .browser.header == "x-authzd-id-token" and
+    .browser.issuer == "https://accounts.google.com" and
+    .browser.jwks_url == "https://www.googleapis.com/oauth2/v3/certs" and
+    .browser.principal_prefix == "user:google/sub/" and
+    .browser.subject_claim == "sub" and
+    .browser.audience != null and
+    .browser.audience != "" and
+    (.browser | has("audiences") | not)
+  ' "$credentials" > /dev/null
+  echo "PASS: tibuild browser route uses the shared browser credential mode"
+}
+
+check_browser_ext_authz
+
+# Headerless browser fallbacks must remain available to cookie clients.
+yq eval -e '
+  [.spec.values.httpRoute.rules[].matches[] | select(has("headers"))] | length == 0
+' "$repo_root/apps/gcp/ci-dashboard/release.yaml" > /dev/null
+yq eval -e '
+  [.spec.values.httpRoute.rules[].matches[] | select(.method != "POST") | select(has("headers"))] | length == 0
+' "$repo_root/apps/gcp/tibuild/v2/release.yaml" > /dev/null
 # The Portal must stay unrouted. It is reached with a port-forward; exposing it
 # again needs its own authorization model, and this check is what makes that a
 # deliberate change rather than an accident.
@@ -277,21 +338,33 @@ check_privileged_prefixes() {
 
 check_privileged_prefixes apps/gcp/tibuild/v2/privileged-access.yaml
 
-# `/tibuild` is read-only for browsers: every mutating method goes to the
-# machine-only route. The split only works because the two method sets are
-# disjoint — Envoy Gateway orders same-path routes by path length and header
-# count, not by method, so a method-less browser rule would tie with the write
-# rule and the winner would be arbitrary.
+# The exact DevBuild create POST is the only browser write.
 check_write_methods() {
   local route_file=$1 browser_file=$2
 
   if ! yq eval -e '
-    [ .spec.values.httpRoute.rules[].matches[]
-      | select(.method == null or
-               (.method != "GET" and .method != "HEAD" and .method != "OPTIONS"))
+    (.spec.values.service.port // 80) as $servicePort |
+    .spec.values.service.browserCreatePort as $browserPort |
+    .spec.values.httpRoute.rules as $rules |
+    [$rules[].matches[] | select(.method != "GET") | select(.method != "HEAD") | select(.method != "OPTIONS")] as $writes |
+    [
+      [
+        (($writes | length) == 1),
+        ($writes[0].method == "POST"),
+        ($writes[0].path.type == "Exact"),
+        ($writes[0].path.value == "/tibuild/api/v2/devbuilds"),
+        (($writes[0] | has("headers")) == false),
+        ($servicePort == 80),
+        ($browserPort == null),
+        (([$rules[] | select(.backendPort != null)] | length) == 0),
+        (([$rules[] | select((.matches[0].method == "POST") and ((.matches | length) == 1))
+          | .filters[] | select(.type == "URLRewrite")
+          | .urlRewrite.path | select((.type == "ReplaceFullPath") and (.replaceFullPath == "/api/v2/devbuilds"))
+        ] | length) == 1)
+      ] | .[] | select(. != true)
     ] | length == 0
   ' "$repo_root/$browser_file" > /dev/null; then
-    echo "FAIL: $browser_file must match only GET/HEAD/OPTIONS; a method-less or mutating match lets a browser session reach writes" >&2
+    echo "FAIL: $browser_file must route the exact browser create POST to the shared port 80 without a header match" >&2
     return 1
   fi
 
@@ -313,7 +386,7 @@ check_write_methods() {
     echo "FAIL: $route_file must serve these mutating methods on /tibuild:$missing" >&2
     return 1
   fi
-  echo "PASS: tibuild writes are machine-only and reads stay on OIDC"
+  echo "PASS: only DevBuild creation uses browser OIDC; machine writes remain protected"
 }
 
 check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/v2/release.yaml
@@ -346,10 +419,8 @@ check_browser_strips_identity_headers() {
 
 check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 
-# tibuild cannot authenticate its callers, so the Gateway has to be the only way
-# in. Without this policy any Pod in the cluster reaches the ClusterIP and skips
-# every SecurityPolicy above — the authentication finding this closes.
-# The admitted namespaces are reviewed: infra is the Envoy data plane, tibuild
+# Keep direct access to the shared TiBuild port scoped to the reviewed
+# namespaces. infra is the Envoy data plane, tibuild
 # is the release itself, chatops-lark proxies through the in-cluster Service
 # (creating devbuilds and hotfix tags), and ee-cd runs the Tekton delivery
 # tasks that present a service-account token and therefore cannot use the
@@ -377,12 +448,14 @@ check_tibuild_service_isolation() {
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
      == "infra,tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
-    .spec.ingress[0].ports[0].port == 80
+    .spec.ingress[0].ports[0].port == 80 and
+    .spec.ingress[0].ports[0].protocol == "TCP" and
+    (.spec.ingress[0].ports[0].endPort == null)
   ' "$repo_root/$file" > /dev/null; then
-    echo "FAIL: $file must admit only the Gateway and the reviewed in-cluster consumers on port 80" >&2
+    echo "FAIL: $file must restrict the shared API port 80 to the reviewed namespaces" >&2
     return 1
   fi
-  echo "PASS: tibuild's API is reachable only through the Gateway and reviewed consumers"
+  echo "PASS: TiBuild port 80 is limited to the reviewed namespaces"
 }
 
 check_tibuild_service_isolation

@@ -56,7 +56,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.12.6-24-gd428991d
+      tag: v2026.12.6-35-g53b3624b
     server:
       debug: false
       config:
@@ -119,10 +119,10 @@ spec:
         - prow.tidb.net
         - prow.pingcap.net
       rules:
-        # Reads only. Every mutating method under /tibuild is served by the
-        # machine-only route in privileged-access.yaml; keeping the two method
-        # sets disjoint is what makes the split deterministic, because Envoy
-        # Gateway orders same-path routes without considering the method.
+        # Reads and the browser create POST share one OIDC
+        # session. The route SecurityPolicy applies CSRF and authzd. Authzd
+        # observes reads and requires a grant on the create POST. Other writes
+        # use the machine route in privileged-access.yaml.
         #
         # One rule per method: the Gateway API only allows a ReplacePrefixMatch
         # URLRewrite when the rule carries exactly one path match, so a single
@@ -181,6 +181,23 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-User-Id
+                  - X-User-Email
+                  - X-User-Name
+        - matches:
+            - path:
+                type: Exact
+                value: /tibuild/api/v2/devbuilds
+              method: POST
+          filters:
+            - type: URLRewrite
+              urlRewrite:
+                path:
+                  type: ReplaceFullPath
+                  replaceFullPath: /api/v2/devbuilds
             - type: RequestHeaderModifier
               requestHeaderModifier:
                 remove:

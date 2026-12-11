@@ -17,18 +17,30 @@ falling back to `Referer` only when `Origin` is absent. Missing both headers,
 host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
-alias) is removed from this repo; `/tibuild/api/v2/*` is covered by the TiBuild
-policy, except the privileged prefixes listed below.
+alias) is removed from this repo. The TiBuild browser route accepts reads and
+`POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The shared
+Gateway SecurityPolicy calls authzd after OIDC, then forwards traffic to
+TiBuild on port 80. TiBuild verifies the browser ID token and validates the
+build inputs. The registry evaluates
+registered browser reads against `capability:tibuild.devbuild.read` in
+`observe` mode and records would-deny decisions. The create POST enforces
+`capability:tibuild.devbuild.create`.
 The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
 no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
 skip the OIDC login. Bearer clients must use the machine route below.
 
+Cluster-local callers in the namespaces allowed by NetworkPolicy can also
+create builds on port 80 with a verified browser ID token. These direct
+requests do not pass through Gateway CSRF or authzd. Machine calls on the
+same port still use their existing credential and allowlist checks.
+
 ## Machine requests
 
 TiBuild also has a `machine-access.yaml` route on the **same URL** with an
-additional `Authorization: Bearer ...` header match. Gateway API's header match
-precedence selects it ahead of the path-only browser route. It has a separate
-JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
+additional `Authorization: Bearer ...` header match on the exact create POST.
+Both create rules match the same path and method. Gateway API header match
+precedence selects the Bearer rule when it matches. The machine route has a
+separate JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
 audience `prow.tidb.net`. This route deliberately has no CSRF policy: clients
 such as production Tirelease (`apps/prod2/tirelease/configmaps.yaml`, which sets
 `baseURL: https://prow.tidb.net/tibuild`) do not send browser Origin headers.
@@ -57,17 +69,33 @@ bash scripts/check_gcp_route_csrf.sh
 ```
 
 Render the affected Kustomize packages and validate SecurityPolicies against the
-pinned Envoy Gateway v1.9.0-rc.1 CRD. In a non-production environment, verify:
+pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 
-- Cookie-authenticated POST/PUT/PATCH/DELETE with foreign, absent and null origins
-  fail; matching Origin and Referer fallback work. Include bodyless TiBuild
-  rerun through **both aliases**.
-- Valid machine JWTs work without Origin on the original URLs. Invalid/missing
-  JWTs cannot authenticate via the machine route, even with browser cookies.
+- DevBuild creation with a browser session rejects foreign, absent and null
+  origins. Verify matching Origin and the Referer fallback. DevBuild rerun
+  still requires machine credentials.
+- Valid machine JWTs reach the create API without Origin. A matching Bearer
+  header with an invalid or expired JWT is rejected, even with browser cookies.
 - Adding a dummy Bearer header cannot bypass CSRF/authentication. Matching Origin
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
+Stage the authzd credential mode and registry and verify both replicas before
+applying the browser external-authorization policy. Sync the Gateway route,
+SecurityPolicy and NetworkPolicy before updating to the TiBuild image that
+accepts browser creates on port 80.
+
+In staging, verify that a Pod from an allowed namespace can authenticate
+with a valid browser ID token on the direct create path and that machine
+authentication on port 80 continues to work. Verify ingress remains limited to
+the reviewed namespaces. Apply the reviewed OpenFGA caller grants for
+`capability:tibuild.devbuild.create` and verify that only granted users can
+submit through the Gateway. Verify that browser reads with and without a read
+grant succeed, and review the observed would-deny decisions for accounts
+missing a grant before changing browser reads to enforce mode. Keep create
+enforcement in place throughout the rollout. An authzd transport failure
+returns 503 for both reads and creation. A would-deny result from a browser
+read check, including an OpenFGA evaluation error, is logged and allowed.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the

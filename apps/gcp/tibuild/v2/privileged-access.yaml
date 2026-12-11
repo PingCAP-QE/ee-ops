@@ -18,11 +18,9 @@
 # so rewriting to `/` would drop the `api/v2/<kind>` part of the path. The
 # method rule at the end matches exactly `/tibuild`, so `/` is correct there.
 #
-# The method rule is the invariant that survives new endpoints: whatever the
-# path, a mutating request under `/tibuild` is machine-only. It works because
-# the browser rule in release.yaml matches only GET/HEAD/OPTIONS — the two
-# method sets are disjoint, so ordering does not matter (Envoy Gateway sorts
-# same-path routes by path length and header count, not by method).
+# Mutations under /tibuild use this machine policy by default. The sole
+# browser exception is the exact DevBuild create path with the browser marker
+# in release.yaml. Its longer path takes precedence over the method rule.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
