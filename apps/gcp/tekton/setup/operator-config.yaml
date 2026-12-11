@@ -59,6 +59,40 @@ spec:
         value: "true"
   dashboard:
     readonly: true
+    external-logs: http://127.0.0.1:8080/logs
+    options:
+      deployments:
+        tekton-dashboard:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: tekton-logs-bridge
+                    image: ghcr.io/pingcap-qe/ee-apps/tekton-logs-bridge:v2026.12.6-42-gf06ee91d@sha256:12827c3000c7e7faaacaf45e809406cf2492f4ec1a321191a5b432a0b67aa180
+                    args:
+                      # Dashboard and the bridge share this Pod's network and identity.
+                      # No Service is needed; IAM grants access only to this log view.
+                      - -addr=127.0.0.1:8080
+                      - -project=pingcap-testing-account
+                      - -log-view=projects/pingcap-testing-account/locations/global/buckets/_Default/views/tekton-ee-cd
+                      - -lookback=168h
+                      - -max-bytes=8388608
+                      - -allow-namespaces=ee-cd
+                    securityContext:
+                      runAsNonRoot: true
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      seccompProfile:
+                        type: RuntimeDefault
+                      capabilities:
+                        drop:
+                          - ALL
+                    resources:
+                      requests:
+                        cpu: 50m
+                        memory: 64Mi
+                      limits:
+                        memory: 256Mi
   config:
     nodeSelector:
       kubernetes.io/os: linux
