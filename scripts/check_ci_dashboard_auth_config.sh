@@ -79,7 +79,7 @@ for filename, name, paths in (
     }, "retain the reviewed API-key route exemption: " + name)
     require(route["spec"] == {
         "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
-        "hostnames": ["prow.tidb.net"],
+        "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
         "rules": [{"matches": [{"method": "GET", "path": {
                        "type": "Exact", "value": "/dashboard" + path},
                        "headers": [{"name": "X-CI-Dashboard-API-Key",
