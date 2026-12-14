@@ -21,7 +21,7 @@ process; the mounts do not provide process isolation.
 
 ## Activation gates
 
-1. Complete the [shared-cluster network change review](../../../../docs/gsa-prow-network-policy-rollout.md).
+1. Complete the [shared-cluster network change review](../../../docs/gsa-prow-network-policy-rollout.md).
    Confirm enforcement on every eligible node and run positive and negative
    probes. Applying NetworkPolicy objects alone does not enforce them.
 2. Audit existing namespace/cluster RoleBindings and Cloud Logging/project IAM
