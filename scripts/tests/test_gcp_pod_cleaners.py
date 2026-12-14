@@ -14,7 +14,8 @@ CLEANERS = ROOT / "infrastructure/gcp/cleaners/pod-cleaner"
 
 
 def yaml_documents(path):
-    output = subprocess.check_output(["yq", "eval-all", "-o=json", "-I=0", ".", str(path)], text=True)
+    # CI pins yq v4.6.1: use -j and suppress its YAML document separators.
+    output = subprocess.check_output(["yq", "eval-all", "-j", "-I=0", "-N", ".", str(path)], text=True)
     return [json.loads(line) for line in output.splitlines() if line != "null"]
 
 
