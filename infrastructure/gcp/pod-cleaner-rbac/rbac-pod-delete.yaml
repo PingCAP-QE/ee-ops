@@ -9,8 +9,9 @@
 #
 # The list is explicit, never a wildcard. A new CI/build namespace needs a Role
 # + RoleBinding added here; otherwise its OOMKilled / NotReady leftovers are
-# never cleaned. The CronJob scripts run under `set -eo pipefail`, so a refused
-# delete fails the Job visibly (red Job) rather than silently skipping.
+# never cleaned. Keep cleaners/pod-cleaner/configmap.yaml aligned with this list;
+# both scripts filter to that allowlist before selecting cleanup candidates.
+# An unexpected refused delete still fails the Job visibly under `set -eo pipefail`.
 #
 # Every binding points at the ServiceAccount created by
 # infrastructure/<cluster>/cleaners (its kustomization pins namespace: infra).

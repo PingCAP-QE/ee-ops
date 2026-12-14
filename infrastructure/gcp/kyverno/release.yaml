@@ -23,3 +23,16 @@ spec:
       replicas: 2
     reportsController:
       replicas: 2
+      # Both replicas exceeded the 128Mi chart default during startup/cache sync.
+      resources:
+        requests:
+          memory: 128Mi
+        limits:
+          memory: 512Mi
+      rbac:
+        clusterRole:
+          extraResources:
+            # Required by the background report scan of ClusterRoleBinding policies.
+            - apiGroups: ["rbac.authorization.k8s.io"]
+              resources: ["clusterrolebindings"]
+              verbs: ["get", "list", "watch"]

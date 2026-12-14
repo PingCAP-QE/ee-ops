@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pod-cleaner-config
+data:
+  # Keep aligned with the RoleBindings in infrastructure/gcp/pod-cleaner-rbac.
+  # Infrastructure namespaces deliberately have no delete grant.
+  CLEANUP_NAMESPACES: >-
+    apps prow-test-pods ee-cd arc-runners jenkins-agents
+    jenkins-pd jenkins-tidb jenkins-tikv jenkins-tiflash jenkins-tiflow jenkins-ticdc
