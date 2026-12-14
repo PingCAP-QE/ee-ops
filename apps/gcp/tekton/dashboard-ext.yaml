@@ -6,7 +6,6 @@ metadata:
 spec:
   dependsOn:
     - name: tekton-setup
-    - name: tekton-configs
   interval: 1m0s
   sourceRef:
     kind: GitRepository
