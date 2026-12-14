@@ -6,18 +6,19 @@ metadata:
 spec:
   default:
     config:
-      httpHealthCheck:
+      httpsHealthCheck:
         portSpecification: USE_SERVING_PORT
         requestPath: /eg-healthz
-      type: HTTP
+      type: HTTPS
   targetRef:
     group: ""
     kind: Service
     name: eg-internal
 ---
 # Routes the hosts served only via the Envoy Gateway (eg-internal) from the
-# GKE gateway (external-https). TLS is terminated at GKE; Envoy handles
-# hostname + path routing and SecurityPolicy (OIDC/JWT).
+# GKE gateway (external-https). GKE terminates client TLS, then establishes a
+# second, authenticated TLS connection to Envoy; Envoy handles hostname + path
+# routing and SecurityPolicy (OIDC/JWT). The HTTP Host header is unchanged.
 #
 # prow.tidb.net: still has other hostname-specific GKE routes (jenkins /jenkins,
 # dl /dl), so GKE keeps a host rule for it; this / catch-all forwards everything
@@ -45,4 +46,4 @@ spec:
         # The Envoy data plane Service managed by Envoy Gateway, named via the
         # `internal` EnvoyProxy (envoyService.name).
         - name: eg-internal
-          port: 80
+          port: 8443
