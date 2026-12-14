@@ -55,6 +55,7 @@ require(flaky["spec"] == {
                            "/api/v1/pages/flaky/issue_case_rates")],
 }, "retain the existing flaky browser GET/rewrite/timeout contract")
 routes = {}
+# Require both hosts until existing API-key clients complete the domain migration.
 for filename, name, paths in (
     ("api-key-read-route.yaml", "ci-dashboard-key-read", (
         "/api/v1/flaky/trend", "/api/v1/flaky/composition",
@@ -79,7 +80,7 @@ for filename, name, paths in (
     }, "retain the reviewed API-key route exemption: " + name)
     require(route["spec"] == {
         "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
-        "hostnames": ["prow.tidb.net"],
+        "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
         "rules": [{"matches": [{"method": "GET", "path": {
                        "type": "Exact", "value": "/dashboard" + path},
                        "headers": [{"name": "X-CI-Dashboard-API-Key",

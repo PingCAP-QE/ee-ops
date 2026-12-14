@@ -22,7 +22,7 @@ spec:
       PROWJOB_NAMESPACE: prow
       TEST_PODS_NAMESPACE: prow-test-pods
       BUCKET_NAME: prow-tidb-logs
-      DOMAIN_NAME: prow.tidb.net
+      DOMAIN_NAME: prow.pingcap.net
   patches:
     - target:
         kind: CronJob

@@ -169,7 +169,9 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("wrong rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/pages/cost")),
             ("retry", lambda d: d["spec"]["rules"][0].update(retry={"attempts": 1})),
             ("timeout", lambda d: d["spec"]["rules"][0].update(timeouts={"request": "15s"})),
-            ("alias host", lambda d: d["spec"]["hostnames"].append("prow.pingcap.net")),
+            ("missing legacy host", lambda d: d["spec"]["hostnames"].remove("prow.tidb.net")),
+            ("missing alias host", lambda d: d["spec"]["hostnames"].remove("prow.pingcap.net")),
+            ("unapproved host", lambda d: d["spec"]["hostnames"].append("other.invalid")),
             ("wrong gateway", lambda d: d["spec"]["parentRefs"][0].update(name="other")),
             ("wrong backend", lambda d: d["spec"]["rules"][0]["backendRefs"][0].update(name="other")),
             ("no exemption", lambda d: d["metadata"].pop("annotations")),
@@ -214,7 +216,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
                 ("HTTPRoute", name, "/spec/rules/0/matches/0/headers/0/value", ".+"),
                 ("HTTPRoute", name, "/spec/rules/0/matches/0/headers", []),
                 ("HTTPRoute", name, "/metadata/annotations", {}),
-                ("HTTPRoute", name, "/spec/hostnames/-", "prow.pingcap.net"),
+                ("HTTPRoute", name, "/spec/hostnames/1", "other.invalid"),
             ]
         for kind, name, path, value in cases:
             def prepare(root):
@@ -452,7 +454,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
         for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
             for section, matching in (("gke-backend-https", True),
                                       ("wildcard-pingcap-net-http", False),
-                                      ("wildcard-pingcap-net-https", False)):
+                                      ("wildcard-pingcap-net-https", True)):
                 with self.subTest(kind=kind, section=section):
                     result = self.check(extra={"kind": kind, "metadata": {"name": "listener"},
                         "spec": {"targetRefs": [{"kind": "Gateway", "name": "eg-internal", "sectionName": section}]}})

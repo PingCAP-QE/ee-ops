@@ -72,7 +72,7 @@ spec:
       config:
         listen: ":8080"
         health_address: ":8081"
-        public_url: https://prow.tidb.net/dl/grants
+        public_url: https://prow.pingcap.net/dl/grants
         dl_base_url: http://dl-management.dl.svc.cluster.local
         allowed_email_domains:
           - pingcap.com
