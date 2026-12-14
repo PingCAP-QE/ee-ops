@@ -41,6 +41,9 @@ jobs:
         run: |
           python3 scripts/check_gcp_gateway_tls.py
           python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py -v
+      - name: Verify GCP pod cleanup scope and selection
+        if: matrix.path == 'infrastructure'
+        run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v
       - name: Verify the vendored authz registry matches its pinned revision
         if: matrix.path == 'apps'
         # The registry is reviewed in ee-apps and applied from a copy here, so the

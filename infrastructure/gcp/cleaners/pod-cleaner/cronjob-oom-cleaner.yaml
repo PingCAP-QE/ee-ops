@@ -13,17 +13,35 @@ spec:
           containers:
             - name: kubectl-container
               image: bitnami/kubectl:latest
+              env:
+                - name: CLEANUP_NAMESPACES
+                  valueFrom:
+                    configMapKeyRef:
+                      name: pod-cleaner-config
+                      key: CLEANUP_NAMESPACES
               command:
                 - /bin/sh
                 - -c
                 - |
                   #!/usr/bin/env bash
                   set -eo pipefail
+                  : "${CLEANUP_NAMESPACES:?cleanup namespace allowlist is required}"
 
                   echo "Starting cleanup of OOMKilled pods..."
-                  kubectl get pods -A -o json | jq -r '.items[] | select(.status.containerStatuses[]?.lastState.terminated.reason=="OOMKilled" or .status.containerStatuses[]?.state.terminated.reason=="OOMKilled") | .metadata.namespace + " " + .metadata.name' | while read -r ns name; do
+                  kubectl get pods -A -o json | jq -r --arg namespaces "$CLEANUP_NAMESPACES" '
+                    .items[] |
+                    select(.metadata.namespace as $ns | $namespaces | split(" ") | index($ns)) |
+                    select(.status.phase != "Succeeded") |
+                    # A historical OOM alone must not remove a recovered, Ready pod.
+                    select(any(.status.conditions[]?; .type == "Ready" and .status == "True") | not) |
+                    select(any(.status.containerStatuses[]?;
+                      .lastState.terminated.reason == "OOMKilled" or
+                      .state.terminated.reason == "OOMKilled"
+                    )) |
+                    .metadata.namespace + " " + .metadata.name
+                  ' | while read -r ns name; do
                     echo "Deleting pod $ns/$name due to OOMKilled status"
-                    kubectl delete pod "$name" -n "$ns" --wait=false
+                    kubectl delete pod "$name" -n "$ns" --wait=false --ignore-not-found=true
                   done
                   echo "Cleanup complete."
           restartPolicy: OnFailure

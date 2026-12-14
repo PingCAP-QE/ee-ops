@@ -13,25 +13,33 @@ spec:
           containers:
             - name: kubectl-container
               image: bitnami/kubectl:latest
+              env:
+                - name: CLEANUP_NAMESPACES
+                  valueFrom:
+                    configMapKeyRef:
+                      name: pod-cleaner-config
+                      key: CLEANUP_NAMESPACES
               command:
                 - /bin/sh
                 - -c
                 - |
                   #!/usr/bin/env bash
                   set -eo pipefail
+                  : "${CLEANUP_NAMESPACES:?cleanup namespace allowlist is required}"
 
                   echo "Starting cleanup of NotReady pods with ready container count > 0 and age > 3 hours..."
-                  kubectl get pods -A -o json | jq -r '
+                  kubectl get pods -A -o json | jq -r --arg namespaces "$CLEANUP_NAMESPACES" '
                     .items[] |
+                    select(.metadata.namespace as $ns | $namespaces | split(" ") | index($ns)) |
                     select(
-                      (.status.conditions[] | select(.type=="Ready" and .status=="False")) and
-                      (.status.containerStatuses[]? | select(.ready == true)) and
+                      any(.status.conditions[]?; .type == "Ready" and .status == "False") and
+                      any(.status.containerStatuses[]?; .ready == true) and
                       (.metadata.creationTimestamp | fromdateiso8601 < (now - 10800))
                     ) |
                     .metadata.namespace + " " + .metadata.name
                   ' | while read -r ns name; do
                     echo "Deleting pod $ns/$name due to NotReady status with ready containers and age > 3 hours"
-                    kubectl delete pod "$name" -n "$ns" --wait=false
+                    kubectl delete pod "$name" -n "$ns" --wait=false --ignore-not-found=true
                   done
                   echo "Cleanup complete."
           restartPolicy: OnFailure
