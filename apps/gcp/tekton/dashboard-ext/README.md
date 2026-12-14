@@ -20,6 +20,13 @@ Flux and the operator share these three bindings; keep their role references
 aligned when upgrading the operator. The old CronJob ClusterRole and
 ClusterRoleBinding are removed by Flux pruning.
 
+Kyverno v1.18.2 checks the reports controller's resource-read permissions when
+computing MutatingPolicy readiness, even for admission-only policies.
+`reporting-rbac.yaml` grants that controller `get`, `list` and `watch` on
+ClusterRoleBindings through its aggregated role. These reads are cluster-wide
+because the readiness checks do not specify resource names. No write or bind
+permissions are granted, and Dashboard permissions are unchanged.
+
 ## Validation
 
 ```sh
@@ -34,6 +41,11 @@ Check API permissions independently of the UI:
 
 ```sh
 kubectl get mutatingpolicy restrict-tekton-dashboard-bindings
+for verb in get list watch; do
+  # Expected: yes for all three reporting reads.
+  kubectl auth can-i "$verb" clusterrolebindings \
+    --as=system:serviceaccount:infra:kyverno-reports-controller
+done
 for resource in pipelines.tekton.dev tasks.tekton.dev pipelineruns.tekton.dev \
   taskruns.tekton.dev cronjobs.batch jobs.batch macbuilds.tibuild.pingcap.net; do
   # Expected: yes in ee-cd; no in default; no across all namespaces.
