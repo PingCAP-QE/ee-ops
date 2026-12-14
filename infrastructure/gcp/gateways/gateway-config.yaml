@@ -8,6 +8,9 @@ spec:
   targetNamespace: infra
   dependsOn:
     - name: envoy-gateway-release
+    # Wait for the backend certificate and its CA ConfigMap before adding the
+    # TLS listener or asking GKE to validate it.
+    - name: cert-manager-post
   interval: 10m0s
   sourceRef:
     kind: GitRepository

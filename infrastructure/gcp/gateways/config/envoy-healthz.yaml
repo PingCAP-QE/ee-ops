@@ -3,7 +3,7 @@
 #
 # GKE probes the backend Service (eg-internal) on "/" by default, which the
 # Envoy data plane answers with 404 (no route matches "/"), marking the backend
-# unhealthy. HealthCheckPolicy points the probe at /healthz, and this
+# unhealthy. HealthCheckPolicy points the HTTPS probe at /eg-healthz, and this
 # HTTPRouteFilter answers it with a static 200, independent of any backend app.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: HTTPRouteFilter
@@ -27,6 +27,7 @@ metadata:
 spec:
   parentRefs:
     - name: eg-internal
+      sectionName: gke-backend-https
   rules:
     - matches:
         - path:

@@ -14,3 +14,17 @@ spec:
     namespace: flux-system
   path: ./infrastructure/gcp/cert-manager/post
   prune: true
+  timeout: 5m
+  healthChecks:
+    - apiVersion: cert-manager.io/v1
+      kind: Certificate
+      name: eg-internal-backend
+      namespace: infra
+    - apiVersion: trust.cert-manager.io/v1alpha1
+      kind: Bundle
+      name: eg-internal-backend-ca
+  healthCheckExprs:
+    - apiVersion: trust.cert-manager.io/v1alpha1
+      kind: Bundle
+      # Bundle uses Synced, rather than Ready, for target ConfigMap delivery.
+      current: status.conditions.exists(c, c.type == 'Synced' && c.status == 'True' && c.observedGeneration == metadata.generation)
