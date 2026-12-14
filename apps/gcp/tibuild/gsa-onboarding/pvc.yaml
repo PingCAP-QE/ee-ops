@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gsa-onboarding-ledger
+  annotations:
+    # The ledger owns grant/revocation history. Removing a GitOps path must not
+    # silently destroy it and allow a fresh worker to forget that history.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gsa-onboarding
+spec:
+  # Three distinct credentials validated before activation; no registrations initially.
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gsa-onboarding
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gsa-onboarding
+    spec:
+      serviceAccountName: gsa-onboarding
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      nodeSelector:
+        cloud.google.com/gke-nodepool: pool-apps-t2d
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        # Avoid recursively broadening permissions on the private 0700 ledger.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          # v2026.12.13-4-gae74a870; ee-apps#1097 merge, amd64 + arm64 index.
+          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:344622b4e5aafe7b9475e7f72c8e083edbaa44fa14e761b6a8e5b20f2e01e2e6
+          imagePullPolicy: IfNotPresent
+          args:
+            - -config=/var/run/secrets/gsa-config/config.json
+            - -ledger=/var/lib/gsa-broker/ledger
+            - -interval=1m
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: ledger
+              mountPath: /var/lib/gsa-broker
+            - name: config
+              mountPath: /var/run/secrets/gsa-config
+              readOnly: true
+            - name: management
+              mountPath: /var/run/secrets/gsa-management
+              readOnly: true
+            - name: invitations
+              mountPath: /var/run/secrets/gsa-invitations
+              readOnly: true
+            - name: source
+              mountPath: /var/run/secrets/gsa-source
+              readOnly: true
+      volumes:
+        - name: ledger
+          persistentVolumeClaim:
+            claimName: gsa-onboarding-ledger
+        - name: config
+          secret:
+            secretName: gsa-onboarding-config
+            defaultMode: 0440
+        - name: management
+          secret:
+            secretName: gsa-management
+            defaultMode: 0440
+        - name: invitations
+          secret:
+            secretName: gsa-invitations
+            defaultMode: 0440
+        - name: source
+          secret:
+            secretName: gsa-source
+            defaultMode: 0440

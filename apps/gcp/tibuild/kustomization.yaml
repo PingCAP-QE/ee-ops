@@ -5,3 +5,4 @@ resources:
   - namespace.yaml
   - tibuild-packages-config.yaml
   - v2
+  - gsa-onboarding
