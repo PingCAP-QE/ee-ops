@@ -43,7 +43,8 @@ spec:
         namespace: cert-manager
       # Keep trust-manager from writing targets outside the namespaces that
       # actually verify the CA: the runners' GitInsight client and the broker's
-      # own gateway backend (BackendTLSPolicy re-encryption).
+      # own gateway backend, plus the GKE-to-Envoy backend in infra.
       targetNamespaces:
         - arc-runners
         - github-token-broker
+        - infra

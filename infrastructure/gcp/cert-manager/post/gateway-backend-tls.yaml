@@ -1,0 +1,39 @@
+# A dedicated identity for the GKE-to-Envoy hop. Public HTTP Host headers stay
+# unchanged; GKE verifies this internal DNS SAN during its backend handshake.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eg-internal-backend
+  namespace: infra
+spec:
+  secretName: eg-internal-backend-tls
+  dnsNames:
+    - eg-internal.infra.svc
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Only the CA certificate is published. The CA private key stays in
+# cert-manager/internal-ca and the server private key stays in infra.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: eg-internal-backend-ca
+spec:
+  sources:
+    - secret:
+        name: internal-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: infra

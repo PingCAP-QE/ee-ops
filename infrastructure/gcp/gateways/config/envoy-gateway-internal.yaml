@@ -44,6 +44,16 @@ spec:
         # HTTPRoute, so no external LB is needed.
         name: eg-internal
         type: ClusterIP
+        # GKE chooses its backend protocol from appProtocol, not the port
+        # number. Merge by port so Envoy keeps ownership of targetPort/name.
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              ports:
+                - port: 8443
+                  protocol: TCP
+                  appProtocol: HTTPS
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -57,6 +67,24 @@ spec:
       kind: EnvoyProxy
       name: internal
   listeners:
+    # Dedicated GKE backend. No hostname constraint: HTTPS health probes may
+    # omit SNI, and both prow.tidb.net and prow.pingcap.net retain their original
+    # Host header. Application HTTPRoutes still constrain the public hostnames.
+    # GKE authenticates this listener as eg-internal.infra.svc, independently of
+    # the public Host header, using BackendTLSPolicy/eg-internal-backend.
+    - name: gke-backend-https
+      protocol: HTTPS
+      port: 8443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: eg-internal-backend-tls
+      allowedRoutes:
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute
+        namespaces:
+          from: All
     - name: wildcard-pingcap-net-http
       protocol: HTTP
       port: 80

@@ -1,0 +1,20 @@
+# appProtocol enables encryption; this policy also verifies the backend's
+# identity. Target only the dedicated GKE port, leaving internal callers on
+# public-certificate port 443 unchanged.
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: eg-internal-backend
+  namespace: infra
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: eg-internal
+      sectionName: https-8443
+  validation:
+    hostname: eg-internal.infra.svc
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: eg-internal-backend-ca
