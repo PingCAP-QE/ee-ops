@@ -67,11 +67,6 @@ spec:
             template:
               spec:
                 containers:
-                  - name: tekton-dashboard
-                    args:
-                      # The UI scope must match dashboard-ext's namespaced RBAC.
-                      - --namespaces=ee-cd
-                      - --default-namespace=ee-cd
                   - name: tekton-logs-bridge
                     image: ghcr.io/pingcap-qe/ee-apps/tekton-logs-bridge:v2026.12.6-42-gf06ee91d@sha256:12827c3000c7e7faaacaf45e809406cf2492f4ec1a321191a5b432a0b67aa180
                     args:
