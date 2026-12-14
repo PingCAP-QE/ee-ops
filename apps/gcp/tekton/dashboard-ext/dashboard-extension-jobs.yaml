@@ -1,0 +1,9 @@
+apiVersion: dashboard.tekton.dev/v1alpha1
+kind: Extension
+metadata:
+  name: jobs
+  namespace: ee-cd
+spec:
+  apiVersion: batch/v1
+  name: jobs
+  displayName: Jobs

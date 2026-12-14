@@ -1,0 +1,9 @@
+apiVersion: dashboard.tekton.dev/v1alpha1
+kind: Extension
+metadata:
+  name: macbuilds
+  namespace: ee-cd
+spec:
+  apiVersion: tibuild.pingcap.net/v1alpha1
+  name: macbuilds
+  displayName: MacBuilds

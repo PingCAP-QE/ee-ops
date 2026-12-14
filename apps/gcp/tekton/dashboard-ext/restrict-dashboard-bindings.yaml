@@ -1,0 +1,38 @@
+# Operator v0.77.0 cannot override RBAC via dashboard.options. Remove only the
+# Dashboard subject from tenant ClusterRoleBindings recreated on an operator
+# upgrade. Flux clears the existing bindings in rbac.yaml. Keep backend-view
+# (CRD discovery) intact. Namespaced replacements are also in rbac.yaml.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: restrict-tekton-dashboard-bindings
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    mutateExisting:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["clusterrolebindings"]
+        resourceNames:
+          - tekton-dashboard-pipelines-view
+          - tekton-dashboard-triggers-view
+          - tekton-dashboard-tenant-view
+  matchConditions:
+    - name: has-dashboard-subject
+      expression: >-
+        has(object.subjects) && object.subjects.exists(s,
+          s.kind == 'ServiceAccount' && s.name == 'tekton-dashboard' &&
+          has(s.namespace) && s.namespace == 'tekton-pipelines')
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          [JSONPatch{op: "replace", path: "/subjects", value:
+            object.subjects.filter(s, !(s.kind == 'ServiceAccount' &&
+              s.name == 'tekton-dashboard' && has(s.namespace) &&
+              s.namespace == 'tekton-pipelines'))}]

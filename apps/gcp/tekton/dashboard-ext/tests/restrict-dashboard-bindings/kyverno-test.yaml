@@ -1,0 +1,41 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: restrict-dashboard-bindings
+policies:
+  - ../../restrict-dashboard-bindings.yaml
+resources:
+  - resource-0.yaml
+  - resource-1.yaml
+  - resource-2.yaml
+  - resource-3.yaml
+  - resource-4.yaml
+results:
+  - policy: restrict-tekton-dashboard-bindings
+    resources:
+      - tekton-dashboard-pipelines-view
+    kind: ClusterRoleBinding
+    result: pass
+    patchedResources: patched-0.yaml
+  - policy: restrict-tekton-dashboard-bindings
+    resources:
+      - tekton-dashboard-triggers-view
+    kind: ClusterRoleBinding
+    result: pass
+    patchedResources: patched-1.yaml
+  - policy: restrict-tekton-dashboard-bindings
+    resources:
+      - tekton-dashboard-tenant-view
+    kind: ClusterRoleBinding
+    result: pass
+    patchedResources: patched-2.yaml
+  - policy: restrict-tekton-dashboard-bindings
+    resources:
+      - tekton-dashboard-backend-view
+    kind: ClusterRoleBinding
+    result: skip
+  - policy: restrict-tekton-dashboard-bindings
+    resources:
+      - unrelated-binding
+    kind: ClusterRoleBinding
+    result: skip
