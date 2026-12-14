@@ -1,0 +1,8 @@
+{
+  "bot_user_id": 368864941,
+  "admin_user_id": 71242396,
+  "admin_token_file": "/var/run/secrets/gsa-management/token",
+  "invitation_token_file": "/var/run/secrets/gsa-invitations/token",
+  "source_token_file": "/var/run/secrets/gsa-source/token",
+  "registrations": []
+}

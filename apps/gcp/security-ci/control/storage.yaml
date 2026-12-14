@@ -1,0 +1,21 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gsa-ledger-retain
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: pd-balanced
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gsa-onboarding-ledger
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: gsa-ledger-retain
+  resources:
+    requests:
+      storage: 10Gi
