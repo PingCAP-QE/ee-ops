@@ -31,6 +31,7 @@ jobs:
       - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6.0.0
         with:
           go-version: '1.27'
+          # The compiler's go.sum in the nested checkout determines the cache key.
           cache-dependency-path: _ci/ee-apps/experiments/portal/cmd/portal-config/go.sum
       - name: Compile registry
         working-directory: _ci/ee-apps/experiments/portal/cmd/portal-config
