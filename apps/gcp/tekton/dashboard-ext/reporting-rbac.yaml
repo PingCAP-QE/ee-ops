@@ -1,0 +1,13 @@
+# Kyverno v1.18.2 checks reporting permissions for MutatingPolicy readiness,
+# including admission-only policies. The check uses unfiltered get/list/watch
+# SubjectAccessReviews, so resourceNames cannot restrict these read permissions.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno-tekton-dashboard-reports
+  labels:
+    rbac.kyverno.io/aggregate-to-reports-controller: "true"
+rules:
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterrolebindings"]
+    verbs: ["get", "list", "watch"]
