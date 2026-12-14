@@ -21,7 +21,7 @@ spec:
     substitute:
       BUCKET_NAME: prow-tidb-logs
       TEST_PODS_NAMESPACE: prow-test-pods
-      DOMAIN_NAME: prow.tidb.net
+      DOMAIN_NAME: prow.pingcap.net
 
       ### need secret `prow-jenkins-operator-0-auth` with keys:
       # - user
@@ -37,4 +37,4 @@ spec:
       JENKINS_OPERATOR_1_AUTH_SEC_NAME: prow-jenkins-operator-1-auth
       JENKINS_OPERATOR_1_AUTH_SEC_KEY_USER: user
       JENKINS_OPERATOR_1_AUTH_SEC_KEY_TOKEN: token
-      JENKINS_OPERATOR_1_BASE_URL: https://prow.tidb.net/jenkins
+      JENKINS_OPERATOR_1_BASE_URL: https://prow.pingcap.net/jenkins

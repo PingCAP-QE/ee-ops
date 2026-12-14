@@ -16,7 +16,7 @@
 # Machine clients obtain an ID token, e.g.:
 #   gcloud auth print-identity-token \
 #     --impersonate-service-account=tibuild-v2-api-client@<project>.iam.gserviceaccount.com \
-#     --audiences=prow.pingcap.net (or prow.tidb.net during the migration)
+#     --audiences=prow.pingcap.net (or prow.pingcap.net during the migration)
 # or via Workload Identity Federation in CI (google-github-actions/auth,
 # token_format: id_token, target_audience: prow.pingcap.net).
 # Browser writes require same-host Origin/Referer; verified JWT clients do not.

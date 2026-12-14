@@ -33,7 +33,7 @@ through the trusted Gateway path.
 ## Not exposed through the Gateway
 
 This Portal has no HTTPRoute and is intentionally reachable only in-cluster
-(`kubectl -n ee-portal port-forward`). Its former route (`prow.tidb.net/ee`,
+(`kubectl -n ee-portal port-forward`). Its former route (`prow.pingcap.net/ee`,
 including the `/ee/api/tibuild` proxy) authenticated any OIDC employee but
 authorized no principal, and the TiBuild pages only called `/tibuild/api/v2`.
 Exposing it again requires an authorization model of its own;

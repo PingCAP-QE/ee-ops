@@ -17,7 +17,7 @@ spec:
   postBuild:
     substitute:
       AGENT_NAMESPACE: jenkins-agents
-      INGRESS_HOST: prow.tidb.net
+      INGRESS_HOST: prow.pingcap.net
       INGRESS_PATH: /jenkins
       ADMIN_EMAIL: wuhui.zuo@pingcap.com
       PERSISTENCE_STORAGE_CLASS: standard-rwo

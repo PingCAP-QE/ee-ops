@@ -2,7 +2,7 @@
 #
 # Only `/d/{token}` is routed here: management, the legacy download paths and
 # the private :8001 listener must never be reachable through this hostname.
-# dl.pingcap.net is a separate origin, so the OIDC policy on prow.tidb.net/dl is
+# dl.pingcap.net is a separate origin, so the OIDC policy on prow.pingcap.net/dl is
 # unaffected.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
