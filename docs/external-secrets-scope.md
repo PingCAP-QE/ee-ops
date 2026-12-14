@@ -73,10 +73,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 71 | 52 |
+| `gcp` | 22 | 22 | 0 | 75 | 56 |
 | `tencentcloud` | 17 | 17 | 0 | 41 | 37 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **125** | **86** |
+| **Total** | **45** | **45** | **0** | **129** | **90** |
 
 ### Consumers by namespace
 
@@ -105,7 +105,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `prow` | CI | 8 | `gcp_gcs_sa_json`, `gcp_prow_external_clusters_kubeconfig`, `gcp_prow_github_app_json`, `gcp_prow_github_app_oauth_cookie_secret`, `gcp_prow_github_app_webhook_hmac`, `gcp_prow_jenkins_operator_0_auth_json`, `gcp_prow_jenkins_operator_1_auth_json`, `gcp_prow_openai_json`, `github-bot-token` |
 | `prow-test-pods` | CI | 8 | `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-ssh-rsa-json`, `github-bot-token`, `tencentcloud_ci_terraform_creds` |
 | `tekton-pipelines` | CI | 1 | `google-oauth2-client-ee-apps` |
-| `tibuild` | APP | 4 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `gcp_tibuild_cloudevent_hmac`, `github-bot-token`, `google-oauth2-client-ee-apps`, `tcms_public_api_json`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbcloud_ops_api_dev_json`, `tidbcloud_ops_api_prod_json` |
+| `tibuild` | APP | 8 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `gcp_tibuild_cloudevent_hmac`, `github-bot-token`, `github__ti_security_bot__pat`, `google-oauth2-client-ee-apps`, `gsa__onboarding__config`, `gsa__onboarding__invitation_pat`, `gsa__onboarding__management_pat`, `tcms_public_api_json`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbcloud_ops_api_dev_json`, `tidbcloud_ops_api_prod_json` |
 
 #### `tencentcloud`
 
@@ -150,7 +150,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 25 | 22 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
-| APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 16 | 22 |
+| APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 20 | 26 |
 
 `JENKINS-AGENTS` is served by an identity and store owned by the External Secrets work in `pingcap-qe/ee-infra`; this repository does not create that store. `JENKINS` is the controller namespace only.
 
@@ -235,11 +235,15 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `github-bot-username` | `tencentcloud` | `jenkins` |
 | `github-token-broker-policy` | `gcp` | `github-token-broker` |
 | `github-token-broker-policy` | `tencentcloud` | `github-token-broker` |
+| `github__ti_security_bot__pat` | `gcp` | `tibuild` |
 | `google-oauth2-client-ee-apps` | `gcp` | `apps`, `dl`, `dl-approval`, `tekton-pipelines`, `tibuild` |
 | `google-oauth2-client-jenkins` | `gcp` | `jenkins` |
 | `google-oauth2-client-jenkins` | `tencentcloud` | `jenkins` |
 | `google-oauth2-client-zot` | `tencentcloud` | `zot` |
 | `google-oauth2-client-zot` | `prod2` | `zot` |
+| `gsa__onboarding__config` | `gcp` | `tibuild` |
+| `gsa__onboarding__invitation_pat` | `gcp` | `tibuild` |
+| `gsa__onboarding__management_pat` | `gcp` | `tibuild` |
 | `prod2_dl_config_json` | `prod2` | `dl` |
 | `prod2_ee-releasor_dockerconfig_json` | `prod2` | `tibuild` |
 | `prod2_jenkins_beta_codecov_tokens_json` | `gcp` | `jenkins` |
