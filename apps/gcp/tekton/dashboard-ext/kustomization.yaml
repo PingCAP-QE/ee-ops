@@ -6,3 +6,4 @@ resources:
   - dashboard-extension-macbuilds.yaml
   - rbac.yaml
   - restrict-dashboard-bindings.yaml
+  - reporting-rbac.yaml
