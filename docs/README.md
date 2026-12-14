@@ -13,6 +13,7 @@ This directory contains repository design notes, migration guides, and operation
 - `zot-personal-namespaces.md`: `personal/**` namespaces on `cr.pingcap.net` (tencentcloud zot): Workspace permissions, namespace ownership and troubleshooting
 - `zot-ttl-namespaces.md`: `ttl-*` scratch namespaces on `cr.pingcap.net`: the ttl.sh-style shared-write design, the employee-only OIDC principal set, and why tags are immutable (`read` + `create`, no `update`)
 - `external-secrets-scope.md`: generated inventory of the namespaces and GCP secrets reachable through `ClusterSecretStore/ee-gcp-sm`, plus the trust-domain split planned to narrow it
+- `gcp-gateway-backend-tls.md`: authenticated GKE-to-Envoy TLS, caller audit, staged rollout and runtime acceptance gates
 
 ## Notes
 

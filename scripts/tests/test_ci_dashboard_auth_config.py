@@ -450,7 +450,9 @@ class DashboardAuthConfigTest(unittest.TestCase):
 
     def test_listener_sections_and_unsupported_selectors(self):
         for kind in ("SecurityPolicy", "BackendTrafficPolicy"):
-            for section, matching in (("wildcard-pingcap-net-http", True), ("wildcard-pingcap-net-https", False)):
+            for section, matching in (("gke-backend-https", True),
+                                      ("wildcard-pingcap-net-http", False),
+                                      ("wildcard-pingcap-net-https", False)):
                 with self.subTest(kind=kind, section=section):
                     result = self.check(extra={"kind": kind, "metadata": {"name": "listener"},
                         "spec": {"targetRefs": [{"kind": "Gateway", "name": "eg-internal", "sectionName": section}]}})

@@ -36,6 +36,11 @@ jobs:
       - name: Verify browser route CSRF policies
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_route_csrf.sh
+      - name: Verify authenticated GKE-to-Envoy backend TLS
+        if: matrix.path == 'infrastructure'
+        run: |
+          python3 scripts/check_gcp_gateway_tls.py
+          python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py -v
       - name: Verify the vendored authz registry matches its pinned revision
         if: matrix.path == 'apps'
         # The registry is reviewed in ee-apps and applied from a copy here, so the

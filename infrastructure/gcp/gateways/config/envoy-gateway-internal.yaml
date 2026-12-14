@@ -85,15 +85,6 @@ spec:
             kind: HTTPRoute
         namespaces:
           from: All
-    - name: wildcard-pingcap-net-http
-      protocol: HTTP
-      port: 80
-      allowedRoutes:
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute
-        namespaces:
-          from: All
     # In-cluster HTTPS for callers that carry a credential. The data plane is a
     # ClusterIP service (see the EnvoyProxy above), so this listener is reachable
     # from pods only -- never from the internet. The certificate is the public
