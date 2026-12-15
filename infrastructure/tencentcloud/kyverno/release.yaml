@@ -24,6 +24,12 @@ spec:
         compute-class: system
 
     admissionController:
+      # Component defaults override global.nodeSelector in this chart.
+      nodeSelector:
+        compute-class: system
+      updateStrategy:
+        rollingUpdate:
+          maxUnavailable: 0
       container:
         image:
           registry: ghcr.io
@@ -37,6 +43,11 @@ spec:
         minReplicas: 1
         maxReplicas: 3
     backgroundController:
+      nodeSelector:
+        compute-class: system
+      updateStrategy:
+        rollingUpdate:
+          maxUnavailable: 0
       image:
         registry: ghcr.io
         tag: v1.18.2@sha256:d62566ce41bd0d4a32bf2cf44b9ebfc02c36374f821f83070890287f62f68671
@@ -52,6 +63,11 @@ spec:
               resources: ["pods"]
               verbs: ["get", "list", "watch", "delete"]
     cleanupController:
+      nodeSelector:
+        compute-class: system
+      updateStrategy:
+        rollingUpdate:
+          maxUnavailable: 0
       image:
         registry: ghcr.io
         tag: v1.18.2@sha256:b0395d29ae332276e6910eb40418be9bc127c068d659f90aa1bcddd6be99ccb4
@@ -60,6 +76,11 @@ spec:
         minReplicas: 1
         maxReplicas: 2
     reportsController:
+      nodeSelector:
+        compute-class: system
+      updateStrategy:
+        rollingUpdate:
+          maxUnavailable: 0
       image:
         registry: ghcr.io
         tag: v1.18.2@sha256:f09cf305170014e191b94e1c54f5be73163d8824eefad49349675c4efe43159a
