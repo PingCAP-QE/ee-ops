@@ -29,6 +29,8 @@ spec:
     ignoreFailures: false
   values:
     replicaCount: 2
+    nodeSelector:
+      compute-class: ee-application
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/github-token-broker
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
