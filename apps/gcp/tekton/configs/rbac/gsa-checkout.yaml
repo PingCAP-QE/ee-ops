@@ -1,7 +1,0 @@
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: gsa-checkout
-# No source PAT, App key or registry credential. The checkout Task projects its
-# own Kubernetes identity to authenticate to github-token-broker.
-automountServiceAccountToken: false

@@ -28,7 +28,7 @@ class GSAEventRuntimeTest(unittest.TestCase):
         policy = json.loads(policy)
         self.assertEqual(policy['relay'], {'namespace': 'github-token-broker', 'service_account': 'github-token-broker'})
         self.assertEqual(policy['callers'], [
-            {'namespace': 'ee-cd', 'service_account': 'gsa-checkout'},
+            {'namespace': 'ee-cd', 'service_account': 'github-bot'},
             {'namespace': 'tibuild', 'service_account': 'v2-tibuild-v2'},
         ])
 
