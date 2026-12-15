@@ -38,11 +38,16 @@ allocatable vCPU and about 5.81 GiB allocatable memory. Current combined pod CPU
 requests already totaled 4.4 vCPU. The remaining controller moves were estimated
 to add another 1.45 vCPU. One surviving machine cannot fit that request total.
 
-Persist `native.replicas: 3` and `native.scaling.min_replicas: 3` in `ee-infra`,
-review the controller plan, and verify three Ready nodes before migrating system
-components. Recheck actual memory usage, rollout surge, daemon overhead and
-replica anti-affinity; extra aggregate capacity alone does not prove failover.
-Keep operational snapshots outside Git.
+Keep the current `min_replicas: 2`, `max_replicas: 3`, `replicas: 2` with
+autoscaling disabled for the initial staged migration. The two nodes provide
+7.84 allocatable vCPU against approximately 5.85 vCPU requests after the planned
+moves. A third node is a failure-headroom option, not a prerequisite for normal
+operation; `ee-infra` PR #230 remains a draft pending peak-usage, memory and
+replica-placement evidence. Recheck rollout surge, daemon overhead and service
+availability before each batch. A surviving node's inability to fit every
+requested replica does not by itself mean that every service becomes unavailable.
+Keep operational snapshots outside Git. Any future capacity change must be
+persisted in `ee-infra` and its controller-backed plan reviewed before merge.
 
 ## Placement and migration gates
 
