@@ -11,3 +11,8 @@ spec:
   path: ./tekton/v1/triggers/triggers/env-gcp
   prune: true
   force: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: tibuild-build-scenarios
+        optional: false

@@ -9,8 +9,9 @@ network policy, publisher, or artifact promotion service is introduced.
 - `gsa-checkout` has no automatic service account token and no GitHub App,
   shared Git, or registry credentials. Only checkout binds the source workspace.
 - `tibuild-build-scenarios` maps dev/hotfix/gsa to their GAR bases. The GSA pipeline
-  preflight mounts this ConfigMap and rejects any other destination. Keep the
-  trusted tibuild/operator resolver configuration synchronized with this mapping.
+  resolver mounts this ConfigMap and resolves the destination itself. Triggers
+  receive the same map through Flux `postBuild.substituteFrom`. Tibuild and the
+  operator source resolver carry only the scene and have no GAR configuration.
 
 The `security` repository is prepared by
 [ee-infra PR 229](https://github.com/PingCAP-QE/ee-infra/pull/229). Its private IAM
@@ -18,7 +19,7 @@ must be verified after controller apply. Existing dev/hotfix IAM is unchanged.
 Existing project-level roles continue to inherit; this does not create a new
 cross-run or node isolation boundary.
 
-Deploy these resources before the corresponding CI private-checkout Pipeline
+Deploy these resources before the scene-aware CI Triggers and private-checkout Pipeline
 and before creating a registered GSA PipelineRun. Resource creation alone does
 not trigger a build. The common tibuild API continues to reject GSA until its
 registered-source integration is enabled. Operator plans must independently
