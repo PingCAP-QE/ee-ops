@@ -86,7 +86,7 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.push', 'net.pingcap.tibuild.hotfix.push', 'net.pingcap.tibuild.gsa.push']
+                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.push', 'net.pingcap.tibuild.hotfix.push']
             - name: overlays
               value:
                 - key: short-ref
@@ -105,10 +105,8 @@ spec:
           matchNames:
             - ee-cd
         labelSelector:
-          matchExpressions:
-            - key: type
-              operator: In
-              values: [fake-github-branch-push, fake-github-gsa]
+          matchLabels:
+            type: fake-github-branch-push
     - name: tibuild-fake-github-tag-create
       interceptors:
         - name: verify tibuild CloudEvent signature

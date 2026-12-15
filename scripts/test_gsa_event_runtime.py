@@ -7,10 +7,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 class GSAEventRuntimeTest(unittest.TestCase):
-    def test_gsa_pr_and_push_keep_hmac_before_trigger_selection(self):
+    def test_gsa_only_pr_keeps_hmac_before_trigger_selection(self):
         doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
         groups = {g['name']: g for g in doc['spec']['triggerGroups']}
-        for suffix, event in [('pr', 'pull_request'), ('branch-push', 'push')]:
+        for suffix, event in [('pr', 'pull_request')]:
             group = groups['tibuild-fake-github-' + suffix]
             signature = group['interceptors'][0]
             self.assertEqual(signature['ref']['name'], 'github')
@@ -21,6 +21,14 @@ class GSAEventRuntimeTest(unittest.TestCase):
             self.assertEqual(selector[0]['key'], 'type')
             self.assertEqual(selector[0]['operator'], 'In')
             self.assertIn('fake-github-gsa', selector[0]['values'])
+
+    def test_gsa_push_and_create_are_not_admitted(self):
+        doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
+        for group in doc['spec']['triggerGroups']:
+            if group['name'] == 'tibuild-fake-github-pr':
+                continue
+            self.assertNotIn('net.pingcap.tibuild.gsa.', json.dumps(group['interceptors']))
+            self.assertNotIn('fake-github-gsa', json.dumps(group['triggerSelector']))
 
     def test_gsa_broker_authorizes_only_checkout_and_tibuild_callers(self):
         docs = yaml.safe_load_all((ROOT / 'apps/gcp/tibuild/gsa-onboarding/credential-api.yaml').read_text())
