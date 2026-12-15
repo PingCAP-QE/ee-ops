@@ -22,4 +22,5 @@ metadata:
   name: jenkins
 spec:
   interval: 24h
-  url: https://charts.jenkins.io
+  # Same official index; avoid slow Pages downloads when the Flux cache is cold.
+  url: https://raw.githubusercontent.com/jenkinsci/helm-charts/gh-pages
