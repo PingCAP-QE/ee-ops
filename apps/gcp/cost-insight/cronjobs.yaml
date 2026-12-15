@@ -31,7 +31,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-gcp-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-1-g50642d9
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args: [sync-gcp-daily]
@@ -99,8 +99,8 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-alibaba-billing-summary
-              # Official main release v2026.11.22-13-g78f7ddb; release run 45337474960.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.22-13-g78f7ddb
+              # Official main release v2026.12.13-17-g5e1a84f4; release run 49544365515 (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -223,7 +223,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-gcp-unmatched-resources
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.22-13-g78f7ddb
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -350,7 +350,7 @@ metadata:
     app.kubernetes.io/part-of: cost-insight
   annotations:
     repair.pingcap.com/source: warehouse-f80fbbe8e8.raw_aws_billing.cur_line_items
-    repair.pingcap.com/source-commit: 462f6518c4078b6636793000633e0b2a6fd591b5
+    repair.pingcap.com/source-commit: 5e1a84f4680d13d53c16163a8327428dbe0b214f
     repair.pingcap.com/account: "380838443567"
 spec:
   # Historical recovery is verified. Stage this new template while the live hold
@@ -377,8 +377,8 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-aws-f04-billing-summary
-              # Release run 46802188673: F04 64 GiB query cap (linux/amd64).
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-25-g21995494
+              # Release run 49544365515: official main release (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args:
@@ -456,7 +456,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-aws-unmatched-resources
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.22-13-g78f7ddb
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh

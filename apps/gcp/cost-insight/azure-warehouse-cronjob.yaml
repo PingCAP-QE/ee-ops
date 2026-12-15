@@ -8,7 +8,7 @@ metadata:
     app.kubernetes.io/part-of: cost-insight
   annotations:
     repair.pingcap.com/source: warehouse-f80fbbe8e8.raw_azure_billing.azure_billing_cost_*
-    repair.pingcap.com/source-commit: 20e7d9e7042d12eea0268889066fd03e0fca33ab
+    repair.pingcap.com/source-commit: 5e1a84f4680d13d53c16163a8327428dbe0b214f
     repair.pingcap.com/account: aaa5414d-7537-4e24-99bd-a7a841221810
 spec:
   # Keep separate from the held legacy source and the 15:10 AWS route.
@@ -37,8 +37,8 @@ spec:
           terminationGracePeriodSeconds: 60
           containers:
             - name: sync-azure-warehouse-summary
-              # Release run 46229145383: verification retry and bounded catch-up.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-1-g50642d9
+              # Release run 49544365515: official main release (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args:
