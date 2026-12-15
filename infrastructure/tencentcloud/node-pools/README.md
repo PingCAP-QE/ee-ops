@@ -80,11 +80,16 @@ One surviving node cannot fit even those existing requests. Increase or resize
 system capacity and verify placement and failure headroom before moving Flux,
 CoreDNS, Kyverno or certificate/secret controllers there.
 
-The initial preparation expanded the TKE-managed system MachineSet
-`np-2gjjp0ux` from two to three machines, with all three Ready. That native pool
-is managed through TKE, separately from these Karpenter manifests, and its
-autoscaling is disabled. Retain the additional capacity until controller
-placement, runtime memory usage and one-node failure headroom have been checked.
+The system MachineSet `np-2gjjp0ux` is owned by the `ee-infra` Terraform resource
+`tencentcloud_kubernetes_native_node_pool.system` in
+`terraform/tencentcloud/tidb-cicd/modules/tke-cluster/node-pools.tf`.
+The GCP-hosted Tofu controller applies that stack automatically every hour.
+A direct TKE scale-up to three nodes was reverted to the declared two nodes on
+the next reconciliation. Persist both `native.replicas` and
+`native.scaling.min_replicas` as three in `ee-infra` before relying on this
+capacity. Its autoscaling remains disabled. Verify three Ready system nodes,
+controller placement, runtime memory usage and one-node failure headroom before
+migrating system components.
 
 Keep node and workload snapshots outside Git, and remeasure actual usage,
 requests, rollout surge and daemon overhead before each migration batch. Ready
