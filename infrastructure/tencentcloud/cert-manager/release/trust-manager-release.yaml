@@ -25,6 +25,16 @@ spec:
       retries: 3
   values:
     replicaCount: 2
+    nodeSelector:
+      compute-class: system
+    # Keep spreading soft so the two-node pool can also host a rollout surge.
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app: trust-manager
     # Bundles here only assemble a private CA certificate, so the system trust
     # package and its extra image are not needed.
     defaultPackage:

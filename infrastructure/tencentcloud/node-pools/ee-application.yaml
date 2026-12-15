@@ -8,7 +8,9 @@ spec:
       labels:
         compute-class: ee-application
     spec:
-      expireAfter: 168h
+      # Rotate application nodes through controlled maintenance rather than
+      # starting expiration while protected singleton pods still run on them.
+      expireAfter: Never
       nodeClassRef:
         group: karpenter.k8s.tke
         kind: TKEMachineNodeClass
@@ -36,3 +38,11 @@ spec:
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1h
+    budgets:
+      - nodes: "1"
+      # Changing expireAfter drifts existing NodeClaims. Hold automatic drift
+      # replacement during the staged migration; existing expiration and
+      # deletion requests are unaffected. Release after controlled migration.
+      - nodes: "0"
+        reasons:
+          - Drifted

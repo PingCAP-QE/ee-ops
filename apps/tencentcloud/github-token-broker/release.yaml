@@ -7,7 +7,7 @@ spec:
   chart:
     spec:
       chart: github-token-broker
-      version: 0.2.3
+      version: 0.2.4
       sourceRef:
         kind: HelmRepository
         name: ee-apps
@@ -34,9 +34,9 @@ spec:
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
       tag: v2026.11.22-39-g53753c8
     server:
-      # Native HTTPS listener on the cluster-internal CA leaf, enabled for parity
-      # with the GCP cluster. No client uses it yet: the consumers here still call
-      # the plaintext listener, and no namespace is granted 8443.
+      # Bind HTTP inside the Pod only. Chart 0.2.4 exposes HTTPS and probes it.
+      address: "127.0.0.1:8080"
+      # The gateway verifies this cluster-internal CA leaf on its backend hop.
       tls:
         enabled: true
         port: 8443
@@ -70,8 +70,8 @@ spec:
     networkPolicy:
       # The plaintext listener has no consumers left: Jenkins (the only caller
       # in the 24h mint log) goes through the gateway, `ee-cd` has no Tekton any
-      # more, and `tibuild` minted nothing. The Service no longer publishes the
-      # port either (see postRenderers), so nothing may be granted to it.
+      # more, and `tibuild` minted nothing. HTTP binds loopback and the chart
+      # publishes only HTTPS, so nothing may be granted the plaintext port.
       tlsIngressNamespaces: []
       ingressNamespaces: []
       egress:
@@ -118,22 +118,3 @@ spec:
       minAvailable: 1
     serviceMonitor:
       enabled: false
-
-  # The app keeps its plaintext listener on 8080 for the kubelet probes, but no
-  # Service port publishes it: the only reachable endpoint is the TLS one the
-  # gateway re-encrypts to. The chart always renders `port: 80`, so the rendered
-  # Service is rewritten here rather than upstream.
-  postRenderers:
-    - kustomize:
-        patches:
-          - target:
-              kind: Service
-              name: github-token-broker
-            patch: |
-              - op: replace
-                path: /spec/ports
-                value:
-                  - name: https
-                    port: 443
-                    targetPort: https
-                    protocol: TCP

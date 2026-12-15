@@ -137,7 +137,7 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         gcp = load('apps/gcp/github-token-broker/release.yaml')['spec']
         tke = load('apps/tencentcloud/github-token-broker/release.yaml')['spec']
         for release in (gcp, tke):
-            self.assertEqual(release['chart']['spec']['version'], '0.2.3')
+            self.assertEqual(release['chart']['spec']['version'], '0.2.4')
             self.assertEqual(release['values']['image'], gcp['values']['image'])
             self.assertIs(release['values']['server']['tls']['enabled'], True)
             self.assertEqual(release['values']['server']['tls']['port'], 8443)
@@ -146,11 +146,9 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
             # repository set, so the lifetime floor has to stay explicit.
             self.assertEqual(release['values']['cache'], {'minRemaining': '15m'})
 
-        # The listener is activated for parity, but nobody on that cluster is
-        # granted it and there is no dedicated 8443 policy.
+        # Gateway access has its own TLS policy; no namespace gets plaintext.
         self.assertEqual(tke['values']['networkPolicy']['tlsIngressNamespaces'], [])
-        self.assertEqual(tke['values']['networkPolicy']['ingressNamespaces'],
-                         ['ee-cd', 'tibuild', 'jenkins-tidb'])
+        self.assertEqual(tke['values']['networkPolicy']['ingressNamespaces'], [])
         self.assertFalse((ROOT / 'apps/tencentcloud/github-token-broker/networkpolicy-arc-https.yaml').exists())
         # The mounted Secret is the leaf that cluster's internal CA signs.
         certificate = load('apps/tencentcloud/github-token-broker/tls.yaml')['spec']
@@ -282,9 +280,9 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         self.assertIn(variable, result.stderr)
                         self.assertNotIn('unexpected-kubectl', result.stderr)
 
-    def test_release_pins_published_tls_capable_artifacts(self):
+    def test_release_pins_tls_capable_artifacts(self):
         release = load('apps/gcp/github-token-broker/release.yaml')['spec']
-        self.assertEqual(release['chart']['spec']['version'], '0.2.3')
+        self.assertEqual(release['chart']['spec']['version'], '0.2.4')
         self.assertEqual(release['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
             'tag': 'v2026.11.22-39-g53753c8',
