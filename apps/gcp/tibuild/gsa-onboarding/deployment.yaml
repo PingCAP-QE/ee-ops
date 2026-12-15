@@ -96,7 +96,7 @@ spec:
             sources:
               - serviceAccountToken:
                   path: token
-                  expirationSeconds: 3600
+                  expirationSeconds: 600
               - configMap:
                   name: kube-root-ca.crt
                   items:

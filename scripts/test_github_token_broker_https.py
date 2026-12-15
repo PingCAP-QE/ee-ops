@@ -291,7 +291,7 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         self.assertIn(variable, result.stderr)
                         self.assertNotIn('unexpected-kubectl', result.stderr)
 
-    def test_release_pins_tls_capable_artifacts(self):
+    def test_gcp_release_pins_published_delegation_artifacts(self):
         release = load('apps/gcp/github-token-broker/release.yaml')['spec']
         self.assertEqual(release['chart']['spec']['version'], '0.2.5')
         self.assertEqual(release['values']['image'], {

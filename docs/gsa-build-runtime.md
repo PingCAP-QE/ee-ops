@@ -31,6 +31,14 @@ is limited to the GSA service identity. This adds no dedicated namespace or
 candidate-code isolation boundary. Source PAT permissions/lifetime remain those
 of the original bot token; request approval is not GitHub token narrowing.
 
+TokenReview is a cluster-scoped API. Its role grants only `create tokenreviews`
+and is bound only to `tibuild/gsa-onboarding`; a namespaced Role cannot grant
+this access. Adding `resourceNames` would prevent top-level creation rather than
+limit the identities being reviewed; see the
+[Kubernetes RBAC documentation](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources).
+The projected API identity requests a 600-second expiration. Kubelet rotates the
+file, which the published reviewer reads again for every Kubernetes API request.
+
 ## Rollout prerequisites
 
 This is the preparation rollout: `gsa.url` stays empty, so the updated token
@@ -79,3 +87,44 @@ broker with its GSA URL and CA. Deploy the updated CI helper/checkout and source
 plan contract next. Recheck private GAR IAM and authenticated dashboard/API/log
 reads before submitting a fresh fixed-SHA canary. Resource creation does not
 trigger a build. The common tibuild GSA create/rerun API remains disabled.
+
+## Listener and denial checks
+
+After the new API is deployed, open this local-only port forward in one terminal:
+
+```bash
+set -euo pipefail
+: "${CONTEXT:?Set CONTEXT to the approved GCP kubeconfig context}"
+kubectl --context "$CONTEXT" -n tibuild port-forward \
+  --address 127.0.0.1 service/gsa-onboarding 18443:8443
+```
+
+In another terminal, verify the actual certificate hostname with the public CA
+bundle. These requests contain no identity tokens or repository identifiers and
+discard response bodies:
+
+```bash
+set -euo pipefail
+: "${CONTEXT:?Set CONTEXT to the same GCP kubeconfig context}"
+gsa_check_dir=$(mktemp -d)
+trap 'rm -rf "$gsa_check_dir"' EXIT
+kubectl --context "$CONTEXT" -n github-token-broker get configmap github-token-broker-ca \
+  -o jsonpath='{.data.ca\.crt}' > "$gsa_check_dir/ca.crt"
+gsa_origin=https://gsa-onboarding.tibuild.svc:18443
+gsa_curl=(curl --silent --show-error --max-time 10 --noproxy '*' \
+  --cacert "$gsa_check_dir/ca.crt" \
+  --resolve gsa-onboarding.tibuild.svc:18443:127.0.0.1 \
+  --output /dev/null --write-out '%{http_code}')
+test "$("${gsa_curl[@]}" "$gsa_origin/healthz")" = 200
+test "$("${gsa_curl[@]}" --request POST --header 'Content-Type: application/json' \
+  --data '{}' "$gsa_origin/v1/source-credential")" = 401
+echo 'TLS listener and unauthenticated denial passed'
+```
+
+Stop the port forward after verification. These checks establish listener TLS
+and rejection of missing relay authentication. They do not establish eligibility
+for any registration. Missing/expired registrations, unauthorized caller proofs,
+stale ledgers, revocation and source-token rotation are covered in the published
+[credential API tests](https://github.com/PingCAP-QE/ee-apps/blob/78724cc78a904861e17ca45b446ad541ea1f624a/gsa-broker/internal/credentials/handler_test.go).
+The activation canary must additionally exercise the protected path and record
+only sanitized status/audit evidence; never print returned credentials.
