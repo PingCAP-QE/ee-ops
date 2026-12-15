@@ -10,7 +10,7 @@ class GSAEventRuntimeTest(unittest.TestCase):
     def test_gsa_pr_and_push_keep_hmac_before_trigger_selection(self):
         doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
         groups = {g['name']: g for g in doc['spec']['triggerGroups']}
-        for suffix, event in [('pr', 'pull_request'), ('branch-push', 'push')]:
+        for suffix, event in [('pr', 'pull_request'), ('branch-push', 'push'), ('tag-create', 'create')]:
             group = groups['tibuild-fake-github-' + suffix]
             signature = group['interceptors'][0]
             self.assertEqual(signature['ref']['name'], 'github')
