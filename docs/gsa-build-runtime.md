@@ -92,7 +92,7 @@ the two broker images and helper release. Then enable the updated token
 broker with its GSA URL and CA. Deploy the updated CI helper/checkout and simulated-event
 receiver before enabling tibuild GSA requests. Recheck private GAR IAM and authenticated dashboard/API/log
 reads before submitting a fresh fixed-SHA canary. Resource creation does not
-trigger a build. Tibuild uses its existing create/rerun API and HMAC-signed PR/branch/tag event
+trigger a build. Tibuild uses its existing create/rerun API and HMAC-signed pull-request event
 sender after the receiver/runtime changes reconcile; the web form stays dev.
 The retired operator-generated PipelineRun plan is not the submission path.
 
@@ -136,3 +136,7 @@ stale ledgers, revocation and source-token rotation are covered in the published
 [credential API tests](https://github.com/PingCAP-QE/ee-apps/blob/78724cc78a904861e17ca45b446ad541ea1f624a/gsa-broker/internal/credentials/handler_test.go).
 The activation canary must additionally exercise the protected path and record
 only sanitized status/audit evidence; never print returned credentials.
+
+GSA submission accepts only `pull/<positive PR number>`. Only the existing PR
+listener group admits GSA; branch push and tag create remain ordinary
+dev/hotfix routes. Reruns preserve the PR record and its original SHA.
