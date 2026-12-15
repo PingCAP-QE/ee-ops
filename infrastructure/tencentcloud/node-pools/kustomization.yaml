@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - ci-worker.yaml
   - ee-application.yaml
+  - ee-application-stable.yaml

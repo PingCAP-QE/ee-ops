@@ -3,6 +3,9 @@ kind: NodePool
 metadata:
   name: ee-application
 spec:
+  # Prefer ordinary application capacity over the stable pool for pods without
+  # an explicit compute-class selector. Weight changes do not drift nodes.
+  weight: 10
   template:
     metadata:
       labels:

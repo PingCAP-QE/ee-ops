@@ -1,0 +1,51 @@
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: ee-application-stable
+spec:
+  weight: 1
+  template:
+    metadata:
+      labels:
+        compute-class: ee-application-stable
+    spec:
+      # Rotate protected single-replica services in a maintenance window.
+      expireAfter: Never
+      nodeClassRef:
+        group: karpenter.k8s.tke
+        kind: TKEMachineNodeClass
+        name: ee-application
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values:
+            - amd64
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values:
+            - on-demand
+        - key: karpenter.k8s.tke/instance-family
+          operator: In
+          values:
+            - BF1
+            - SA2
+            - SA3
+            - SA9
+            - S5
+            - S6
+        - key: karpenter.k8s.tke/instance-cpu
+          operator: Lte
+          values:
+            - "16"
+        - key: karpenter.k8s.tke/instance-memory-gb
+          operator: Lte
+          values:
+            - "64"
+  limits:
+    cpu: "64"
+    memory: 256Gi
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 10m
+    budgets:
+      - nodes: "1"
