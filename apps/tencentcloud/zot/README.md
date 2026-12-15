@@ -175,8 +175,17 @@ COS/Redis afterward.
 Flux zot-pre seeds zot-projects and seven backup slots using IfNotPresent.
 Reconciliation skips existing objects. Pruning is disabled. Do not use
 ordinary kubectl apply on these seed manifests. Only projects.yaml is projected.
-The merger rejects missing input, reserved prefixes, malformed roles and fields
-outside the project schema. It retains the prior verified config on failure.
+Managed ACLs now live exclusively under `projects/NAME/**`, including nested
+names such as `projects/a/b/**`. CLI names remain relative (`a` or `a/b`).
+The static `projects/**` rule denies unallocated top-level project namespaces.
+No other static rule may live under `projects/`, including wildcard rules.
+A more specific child rule replaces its parent's permissions; without a child
+rule, the parent policy applies. Creating a child defaults to private without
+inheriting members. Retiring a parent does not revoke independent child rules.
+
+The merger rejects missing input, active top-level project rules, malformed
+roles and fields outside the project schema. Legacy top-level rules are accepted
+only as deny tombstones (`policies: []`, with no other fields). It retains the prior verified config on failure.
 A cold start requires valid inputs. Old pods can reject the new merge script
 until the Helm rollout adds the new projection.
 
@@ -214,3 +223,23 @@ After review, replace using the same resourceVersion with
 `kubectl -n zot replace -f reviewed.yaml`. On conflict, fetch again and review.
 Verify the published ACL and access tests before restoring traffic. Never
 remove a prefix merely to delete its project. Zot would fall back to **.
+
+### Moving existing projects under projects/
+
+1. Back up the live `zot-projects` ConfigMap, retaining its resourceVersion.
+   Inventory any images already pushed and consumers using the old prefix.
+   ACL migration does not copy or rename registry data.
+2. Retire existing top-level projects with the old CLI before deploying the new
+   merger, or the new merger will reject the active legacy rules. Retain their
+   explicit deny entries throughout the migration. Confirm publication and
+   plan the interruption with users.
+3. Merge and reconcile the namespace validation and static `projects/**` deny
+   rule in this repository. Confirm merger acceptance before using the new CLI.
+4. Install the companion ee-apps CLI. Create each relative project name and
+   restore the reviewed memberships. Keep the old deny tombstones. Use
+   resourceVersion concurrency protection for any bulk replacement.
+5. Verify runtime publication, Zot reload and member/outsider requests. Update
+   push/pull addresses to `cr.pingcap.net/projects/NAME/IMAGE:TAG`.
+
+Do not restore a pre-migration snapshot verbatim. Transform its active rules to
+`projects/` paths and retain deny entries for old and later private prefixes.

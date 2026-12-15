@@ -92,6 +92,7 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(claims["groups"], "['github-actions-pullers']")
         self.assertEqual(auth["openid"]["providers"]["google"].pop("claimMapping"), {"groups": "hd"})
         acl = config["http"]["accessControl"]
+        self.assertEqual(acl["repositories"].pop("projects/**"), {"policies": []})
         for ttl in ("1h", "1d", "1w"):
             key = f"ttl-{ttl}/**"
             self.assertEqual(acl["repositories"][key], {
@@ -252,15 +253,17 @@ class YamlMergeTests(unittest.TestCase):
         self.merge()
         path = self.inputs / "projects.yaml"
         rule = {"anonymousPolicy": [], "policies": [{"users": ["a@example.org"], "actions": ["read"]}]}
-        repos = {"demo/**": rule}
+        repos = {"projects/demo/**": rule}
         doc = {"http": {"accessControl": {"repositories": repos}}}
         self.write_yaml(path, doc)
         result = self.merge()["http"]["accessControl"]["repositories"]
-        self.assertEqual(result["demo/**"], rule)
-        del result["demo/**"]
+        self.assertEqual(result["projects/demo/**"], rule)
+        del result["projects/demo/**"]
         self.assertEqual(result, self.read_yaml(PARTS / "access-control.yaml")["http"]["accessControl"]["repositories"])
-        repos["public/**"] = {"policies": [], "anonymousPolicy": ["read"], "defaultPolicy": ["read"]}
-        repos["retired/**"] = {"policies": []}
+        repos["projects/public/**"] = {"policies": [], "anonymousPolicy": ["read"], "defaultPolicy": ["read"]}
+        repos["projects/demo/child/**"] = {"policies": [], "anonymousPolicy": []}
+        repos["projects/retired/**"] = {"policies": []}
+        repos["legacy/**"] = {"policies": []}
         self.write_yaml(path, doc)
         merged = self.merge()["http"]["accessControl"]["repositories"]
         for name, expected in repos.items():
@@ -268,13 +271,35 @@ class YamlMergeTests(unittest.TestCase):
         before = (self.output / "config.yaml").read_bytes()
         for invalid in ({"storage": {}}, {**doc, "http": {"accessControl": {"adminPolicy": {}}}},
                         *({"http": {"accessControl": {"repositories": {key: rule}}}}
-                          for key in ("personal/**", "ttl-1h/**", "mirrors/**", "**", "a/b/**"))):
+                          for key in ("personal/**", "ttl-1h/**", "mirrors/**", "**", "a/b/**", "demo/**",
+                                      "projects/**", "projects/UPPER/**", "projects/a//b/**",
+                                      "projects/a/../b/**", "projects/*/**", "projects/a-/b/**"))):
             self.write_yaml(path, invalid)
             self.merge(success=False)
         rule["anonymousPolicy"] = ["create"]
         self.write_yaml(path, doc)
         self.merge(success=False)
         path.unlink()
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
+    def test_project_namespace_has_one_owner(self):
+        self.merge()
+        before = (self.output / "config.yaml").read_bytes()
+        path = self.inputs / "access-control.yaml"
+        original = self.read_yaml(path)
+        for key in ("projects/demo/**", "projects/demo/child/**", "projects/*/**"):
+            with self.subTest(static_key=key):
+                part = copy.deepcopy(original)
+                part["http"]["accessControl"]["repositories"][key] = {"policies": []}
+                self.write_yaml(path, part)
+                self.merge(success=False)
+                self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+        self.write_yaml(path, original)
+        legacy = {"http": {"accessControl": {"repositories": {"conflict/**": {"policies": []}}}}}
+        self.write_yaml(self.inputs / "projects.yaml", legacy)
+        original["http"]["accessControl"]["repositories"]["conflict/locked/**"] = {"policies": []}
+        self.write_yaml(path, original)
         self.merge(success=False)
         self.assertEqual((self.output / "config.yaml").read_bytes(), before)
 
