@@ -33,10 +33,11 @@ of the original bot token; request approval is not GitHub token narrowing.
 
 ## Rollout prerequisites
 
-Keep this PR draft until the ee-apps delegation code and chart `0.2.5` are
-merged and published. Update **both** broker image references in this PR to that
-release (the current pinned images predate the new API/config). Do not activate
-new listener arguments or GSA configuration with the old images.
+This is the preparation rollout: `gsa.url` stays empty, so the updated token
+broker keeps its original App-only behavior. Both broker images are pinned to the published ee-apps#1101 release
+`v2026.12.13-9-g78724cc7`; chart `0.2.5` is published. The new GSA API can reconcile
+and be validated while client consumers are upgraded separately. Enable the
+URL only in a follow-up after those client rollouts are observed healthy.
 
 Before activation, add the following read-only caller rule to the existing
 private `github-token-broker-policy` GCP Secret, preserving all other grants:
@@ -62,7 +63,9 @@ a successful reconciliation to bind readiness to the current source-token
 fingerprint; token rotation must also pass that check before issuance resumes.
 Keep the credential listener reconciliation interval at most one minute.
 
-Before enabling the token broker GSA URL, deploy the updated HTTP client
+The release dependency fix is tracked in
+[ee-apps#1103](https://github.com/PingCAP-QE/ee-apps/pull/1103), which rebuilds
+consumer images when the shared client changes. Before enabling the token broker GSA URL, deploy the updated HTTP client
 consumers (including tibuild and chatops) as well as the new helper. Older HTTP
 clients can cache a GSA PAT and do not honor the terminal `gsa_unavailable` error
 marker. Their new image pins are an activation prerequisite, in addition to

@@ -32,7 +32,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/github-token-broker
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
-      tag: v2026.11.22-39-g53753c8
+      tag: v2026.12.13-9-g78724cc7
     server:
       # Bind HTTP inside the Pod only. Chart 0.2.4 exposes HTTPS and probes it.
       address: "127.0.0.1:8080"
@@ -57,7 +57,8 @@ spec:
       existingSecret: github-token-broker-policy
       key: policy.yaml
     gsa:
-      url: https://gsa-onboarding.tibuild.svc:8443
+      # Enable in a follow-up after the updated HTTP clients/helper are healthy.
+      url: ""
       caConfigMap: github-token-broker-ca
     cache:
       # Never hand a caller a cached installation token with less than this
