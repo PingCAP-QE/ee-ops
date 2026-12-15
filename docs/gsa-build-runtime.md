@@ -54,7 +54,8 @@ private `github-token-broker-policy` GCP Secret, preserving all other grants:
     namespace: ee-cd
     service_account: gsa-checkout
   allow:
-    - owner: pingcap
+    # Repeat for each registered upstream owner (for example pingcap or tikv).
+    - owner: "<registered-upstream-owner>"
       repositories: ["*"]
       max_permissions:
         contents: read
@@ -91,7 +92,7 @@ the two broker images and helper release. Then enable the updated token
 broker with its GSA URL and CA. Deploy the updated CI helper/checkout and simulated-event
 receiver before enabling tibuild GSA requests. Recheck private GAR IAM and authenticated dashboard/API/log
 reads before submitting a fresh fixed-SHA canary. Resource creation does not
-trigger a build. Tibuild uses its existing create/rerun API and HMAC-signed PR/branch event
+trigger a build. Tibuild uses its existing create/rerun API and HMAC-signed PR/branch/tag event
 sender after the receiver/runtime changes reconcile; the web form stays dev.
 The retired operator-generated PipelineRun plan is not the submission path.
 

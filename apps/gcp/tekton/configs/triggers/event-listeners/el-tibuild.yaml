@@ -125,7 +125,7 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.create', 'net.pingcap.tibuild.hotfix.create']
+                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.create', 'net.pingcap.tibuild.hotfix.create', 'net.pingcap.tibuild.gsa.create']
                 &&
                 body.ref_type == 'tag'
             - name: overlays
@@ -143,5 +143,7 @@ spec:
           matchNames:
             - ee-cd
         labelSelector:
-          matchLabels:
-            type: fake-github-tag-create
+          matchExpressions:
+            - key: type
+              operator: In
+              values: [fake-github-tag-create, fake-github-gsa]
