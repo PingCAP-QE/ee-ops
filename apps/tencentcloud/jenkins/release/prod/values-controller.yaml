@@ -1,5 +1,15 @@
 # please see: https://github.com/jenkinsci/helm-charts/blob/main/charts/jenkins/VALUES.md
 controller:
+  # Hold controller updates until builds are drained for the node migration.
+  # Remove the partition after both controller migrations are verified.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      partition: 1
+
+  nodeSelector:
+    compute-class: ee-application
+
   # Protect the single controller pod from voluntary Karpenter disruption.
   podAnnotations:
     karpenter.sh/do-not-evict: "true"
