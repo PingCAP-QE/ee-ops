@@ -42,7 +42,7 @@ spec:
       - nodes: "1"
       # Changing expireAfter drifts existing NodeClaims. Hold automatic drift
       # replacement during the staged migration; existing expiration and
-      # deletion requests are unaffected. See README.md for the release gate.
+      # deletion requests are unaffected. Release after controlled migration.
       - nodes: "0"
         reasons:
           - Drifted
