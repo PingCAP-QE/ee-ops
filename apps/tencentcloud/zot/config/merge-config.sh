@@ -91,7 +91,20 @@ done
   (.extensions.sync | tag == "!!map")
 ' "$stage/sync.yaml" >/dev/null 2>&1
 
-# Permit only project ACLs. A missing input must never fall back to "**".
+# projects/ belongs exclusively to dynamic ACLs, except for the static deny
+# fallback. Reject nested static rules (including globs) that could shadow them.
+"$YQ_BINARY" -e '
+  (.http.accessControl.repositories | to_entries |
+   map(select(.key | test("^projects/[*][*]$"))) | length == 1) and
+  (.http.accessControl.repositories | to_entries | all_c(
+    (.key | test("^projects/") | not) or
+    ((.key | test("^projects/[*][*]$")) and
+     ((.value | @json) == ({"policies": []} | @json)))
+  ))
+' "$stage/access-control.yaml" >/dev/null 2>&1
+
+# Permit only projects/ ACLs and deny-only legacy tombstones. A missing input
+# must never fall back to "**".
 "$YQ_BINARY" -e '
   ((keys | @json) == (["http"] | @json)) and (.http | (keys | @json) == (["accessControl"] | @json)) and
   (.http.accessControl | (keys | @json) == (["repositories"] | @json)) and
@@ -101,8 +114,13 @@ done
 "$YQ_BINARY" -e '
   .http.accessControl.repositories | to_entries |
   all_c(
-    (.key | test("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/[*][*]$")) and
-    (.key | test("^(personal|mirrors|ttl-[^/]+)/") | not) and
+    (
+      (.key | test("^projects/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/)+[*][*]$")) or
+      ((.key | test("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/[*][*]$")) and
+       (.key | test("^(projects|personal|mirrors|ttl-[^/]+)/") | not) and
+       ((.value | keys | @json) == (["policies"] | @json)) and
+       ((.value.policies | @json) == ([] | @json)))
+    ) and
     (.value | tag == "!!map") and
     (.value | keys | all_c(. == "policies" or . == "anonymousPolicy" or . == "defaultPolicy")) and
     (.value.policies | tag == "!!seq") and
@@ -124,8 +142,9 @@ done
 ' "$stage/projects.yaml" >/dev/null 2>&1
 "$YQ_BINARY" -e '
   (load(strenv(SNAPSHOT_DIR) + "/access-control.yaml").http.accessControl.repositories | keys |
-   map(split("/")[0])) as $reserved |
-  (.http.accessControl.repositories | keys | map(split("/")[0])) as $projects |
+   map(select(test("^projects/[*][*]$") | not) | split("/")[0])) as $reserved |
+  (.http.accessControl.repositories | keys |
+   map(select(test("^projects/") | not) | split("/")[0])) as $projects |
   (($reserved + $projects | unique | length) == (($reserved | unique | length) + ($projects | length)))
 ' "$stage/projects.yaml" >/dev/null 2>&1
 

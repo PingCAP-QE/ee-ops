@@ -6,6 +6,10 @@ http:
       pushers:
         users: [cd-bot]
     repositories:
+      # Reserve one root for managed projects. Unallocated project paths deny
+      # access instead of inheriting the global CI/Workspace catch-all policy.
+      projects/**:
+        policies: []
       mirrors/registry.gitlab.com/**:
         anonymousPolicy: [read]
         defaultPolicy: [read]
