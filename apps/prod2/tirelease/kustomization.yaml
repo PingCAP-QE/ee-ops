@@ -4,10 +4,10 @@ namespace: tirelease
 images:
   - name: hub.pingcap.net/ee/tirelease
     newName: &tirelease-image hub.pingcap.net/ee/tirelease
-    newTag: &tirelease-tag 1b1c731c-dirty-amd64
+    newTag: &tirelease-tag 4537dd89-dirty-amd64
   - name: tirelease-webhook
     newName: *tirelease-image
-    newTag: 2bbf6976-dirty-amd64
+    newTag: *tirelease-tag
   - name: jobs
     newName: *tirelease-image
     newTag: *tirelease-tag
