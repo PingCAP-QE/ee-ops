@@ -4,3 +4,14 @@ resources:
 - gotk-components.yaml
 - gotk-sync.yaml
 - notification.yaml
+patches:
+  # Keep GitOps controllers on the native system pool.
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      labelSelector: app.kubernetes.io/part-of=flux
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector/compute-class
+        value: system
