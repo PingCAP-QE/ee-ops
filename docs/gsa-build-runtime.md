@@ -57,7 +57,16 @@ responsible for exact registered repository IDs, expiry and access. Its separate
 caller policy allows only `ee-cd/gsa-checkout`, and trusts only the
 `github-token-broker/github-token-broker` relay identity.
 
-Deploy GSA TLS/API/RBAC and verify access denials, then enable the updated token
+Deploy GSA TLS/API/RBAC and verify access denials. A legacy ledger must complete
+a successful reconciliation to bind readiness to the current source-token
+fingerprint; token rotation must also pass that check before issuance resumes.
+Keep the credential listener reconciliation interval at most one minute.
+
+Before enabling the token broker GSA URL, deploy the updated HTTP client
+consumers (including tibuild and chatops) as well as the new helper. Older HTTP
+clients can cache a GSA PAT and do not honor the terminal `gsa_unavailable` error
+marker. Their new image pins are an activation prerequisite, in addition to
+the two broker images and helper release. Then enable the updated token
 broker with its GSA URL and CA. Deploy the updated CI helper/checkout and source
 plan contract next. Recheck private GAR IAM and authenticated dashboard/API/log
 reads before submitting a fresh fixed-SHA canary. Resource creation does not
