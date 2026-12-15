@@ -35,7 +35,7 @@ spec:
           terminationGracePeriodSeconds: 60
           containers:
             - name: materialize-resource-serving
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-12-g0a6ff40a
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh

@@ -62,8 +62,8 @@ metadata:
   name: cost-insight-warehouse-recovery-inspector
   namespace: apps
   annotations:
-    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/47633237275
-    rollout.pingcap.com/source-commit: 1c697fed1a4399ea603ccf5db8de4d547ca8c549
+    rollout.pingcap.com/release-run: https://github.com/PingCAP-QE/ee-apps/actions/runs/49544365515
+    rollout.pingcap.com/source-commit: 5e1a84f4680d13d53c16163a8327428dbe0b214f
 spec:
   schedule: 0 * * * *
   timeZone: Asia/Shanghai
@@ -94,13 +94,13 @@ spec:
             kubernetes.io/arch: amd64
           containers:
             - name: inspect
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-2-g1c697fed@sha256:c5e54fbd912b3df26a38d30cb248ad0636202a92627f85a41bd3d1ca5dec4999
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               command:
                 - cost-insight
               args:
                 - retry-failed-warehouse-jobs
                 - --image
-                - ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-2-g1c697fed@sha256:c5e54fbd912b3df26a38d30cb248ad0636202a92627f85a41bd3d1ca5dec4999
+                - ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
               envFrom:
                 - secretRef:
                     name: ci-dashboard-eq-prd-insight-db
