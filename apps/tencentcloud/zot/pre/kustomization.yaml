@@ -7,3 +7,5 @@ resources:
   - redis-release.yaml
   - external-secrets.yaml
   - inputs-secret.yaml
+  - projects.yaml
+  - backup.yaml

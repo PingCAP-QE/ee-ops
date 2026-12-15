@@ -62,6 +62,11 @@ spec:
           sources:
             - configMap:
                 name: zot-config-parts
+            - configMap:
+                name: zot-projects
+                items:
+                  - key: projects.yaml
+                    path: projects.yaml
             - secret:
                 name: zot-config-inputs
       - name: config-script
