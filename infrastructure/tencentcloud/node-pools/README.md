@@ -1,105 +1,96 @@
-# Tencent application node placement
+# Tencent application node lifecycle
 
-`ci-worker` is for disposable CI agents. `ee-application` is for ordinary
-application capacity. `ee-application-stable` is an on-demand destination for
-protected services that need an operator-controlled maintenance window.
+`ci-worker` is for disposable CI agents. All persistent applications continue to
+use the existing `compute-class: ee-application`; no extra application pool or
+taints are introduced.
 
-## Stable pool
+## Staged lifecycle change
 
-The stable pool uses the existing `TKEMachineNodeClass/ee-application`, so it
-inherits its security group, system disk and subnet selection. It disables
-periodic expiration and only consolidates empty nodes after ten minutes. It
-does not configure a forced termination deadline. NodeClass changes and other
-disruption causes still need review; `expireAfter: Never` does not replace node
-patching or application backups.
+The application pool disables periodic expiration (`expireAfter: Never`) while
+retaining `WhenEmptyOrUnderutilized` consolidation after one hour. Application
+PDBs, disruption annotations, replica placement and controlled maintenance
+protect service availability. Disabling expiration does not disable all
+consolidation, node repair or infrastructure maintenance.
 
-The initial pool limit is 64 vCPU / 256 GiB, with individual machines limited to
-16 vCPU / 64 GiB. This leaves room for the initial protected applications and
-controlled replacement capacity without allowing CI-sized machines. Limits
-are provisioning caps, not reserved capacity or a strict billing ceiling.
+Voluntary disruption is limited to one node at a time. A second budget temporarily
+blocks `Drifted` disruption because changing `expireAfter` marks existing
+NodeClaims drifted. This holds automatic template-driven replacement during the
+migration. Do not set a forced termination deadline just to clear protected
+single-replica applications.
 
-Applications opt in with:
+These settings do not cancel existing deletion requests. Existing NodeClaims
+retain their original `expireAfter: 168h`; neither the new NodePool expiration
+setting nor the drift budget stops their inherited expiration. Monitor those
+claims and replace their nodes through the application migration procedure.
+New NodeClaims inherit `Never`.
 
-```yaml
-spec:
-  template:
-    spec:
-      nodeSelector:
-        compute-class: ee-application-stable
-```
+## System pool ownership and capacity
 
-The ordinary pool has weight 10 and the stable pool has weight 1. This prefers
-the ordinary pool when a pod matches both. Weights are a provisioning preference,
-not scheduling isolation: without taints, an unconstrained pod can still land on
-an existing stable node or use the lower-weight pool as fallback. Application
-templates and admission validation must provide the placement constraints.
-
-## Rollout gates
-
-Adding this pool does not change application templates, evict existing pods or
-cancel nodes already being deleted. Merge and let Flux reconcile the
-infrastructure layer, then check:
-
-```bash
-kubectl --context tke-pingcap-cicd get nodepool ee-application-stable
-kubectl --context tke-pingcap-cicd get tkemachinenodeclass ee-application
-```
-
-Both resources must be Ready before provisioning probes or changing workloads.
-An empty pool does not prove that a particular machine type is currently
-available in every zone. Before migrating PVC-backed services, use temporary
-placement probes to verify provisioning in each required zone, then clean up
-the probes and verify empty-node consolidation. The initial services require
-`ap-beijing-3` (Jenkins staging), `ap-beijing-6` (Jenkins production) and
-`ap-beijing-8` (both git-cdn PVCs). git-cdn additionally requires two distinct
-nodes. Keep PVC zone affinity and application anti-affinity intact.
-
-Before opting in a workload, update
-`apps/tencentcloud/cluster-policies/make-application-pods-run-on-low-cost-nodes.yaml`
-to preserve an explicitly selected stable compute class. Its current mutation
-unconditionally assigns `ee-application` in the matched namespaces, including
-`jenkins` and `ee-cd`; changing only the controller template would be overwritten
-when its pods are admitted.
-
-Migrate application replicas in separate changes with health checks between
-steps. Do not remove protection from both git-cdn replicas together. Jenkins
-controllers require a build-drain and maintenance window; the singleton watcher
-requires an explicit collection-gap plan. Leave existing PDBs and disruption
-annotations in place until the corresponding migration step.
-
-After all workloads have left an old node, verify its Node, NodeClaim, Machine,
-VolumeAttachments and temporary disks are released. Do not remove finalizers to
-make a blocked cloud operation appear complete.
-
-## Baseline before system-component migration
-
-At the 2026-12-15 preflight, the two `compute-class: system` machines each had
-3.92 allocatable vCPU and about 5.81 GiB allocatable memory. Existing pod CPU
-requests totaled 4.4 vCPU across them, before moving the remaining controllers.
-One surviving node cannot fit even those existing requests. Increase or resize
-system capacity and verify placement and failure headroom before moving Flux,
-CoreDNS, Kyverno or certificate/secret controllers there.
-
-The system MachineSet `np-2gjjp0ux` is owned by the `ee-infra` Terraform resource
+The native system MachineSet `np-2gjjp0ux` is owned by the `ee-infra` resource
 `tencentcloud_kubernetes_native_node_pool.system` in
 `terraform/tencentcloud/tidb-cicd/modules/tke-cluster/node-pools.tf`.
-The GCP-hosted Tofu controller applies that stack automatically every hour.
-A direct TKE scale-up to three nodes was reverted to the declared two nodes on
-the next reconciliation. Persist both `native.replicas` and
-`native.scaling.min_replicas` as three in `ee-infra` before relying on this
-capacity. Its autoscaling remains disabled. Verify three Ready system nodes,
-controller placement, runtime memory usage and one-node failure headroom before
-migrating system components.
+The GCP-hosted Tofu controller automatically applies that stack every hour.
+Direct cloud scaling is not durable: a temporary scale-up to three was reverted
+to the declared two nodes by the next reconciliation.
 
-Keep node and workload snapshots outside Git, and remeasure actual usage,
-requests, rollout surge and daemon overhead before each migration batch. Ready
-applications, PDBs and PVC bindings are acceptance gates, not a guarantee of
-zero interruption for single-replica services.
+At the 2026-12-15 preflight, each of the two 4C8G system machines had 3.92
+allocatable vCPU and about 5.81 GiB allocatable memory. Current combined pod CPU
+requests already totaled 4.4 vCPU. The remaining controller moves were estimated
+to add another 1.45 vCPU. One surviving machine cannot fit that request total.
+
+Persist `native.replicas: 3` and `native.scaling.min_replicas: 3` in `ee-infra`,
+review the controller plan, and verify three Ready nodes before migrating system
+components. Recheck actual memory usage, rollout surge, daemon overhead and
+replica anti-affinity; extra aggregate capacity alone does not prove failover.
+Keep operational snapshots outside Git.
+
+## Placement and migration gates
+
+Set explicit selectors in workload controller templates. Place infrastructure
+controllers on `compute-class: system` and applications on
+`compute-class: ee-application`; exclude necessary node DaemonSets from blanket
+namespace mutations. Verify the rendered Helm selectors, not only the values.
+For example, Kyverno 3.8.2's non-empty controller defaults override a global
+selector, requiring explicit selectors for all four controllers.
+
+First roll replicated stateless controllers in small batches, checking readiness
+and service behavior after each. Plan Redis migration separately around actual
+replication/failover capability. Do not drain CI nodes carrying running jobs to
+move a few infrastructure pods; update those workloads and let CI finish.
+
+For already-deleting application nodes:
+
+- Move Flux and CoreDNS off the Jenkins production node before its controller.
+- Migrate git-cdn one replica at a time. Retain the other replica's disruption
+  protection until the replacement is Ready and actual clone/fetch succeeds.
+  Account for existing connections and avoid concurrent Helm updates and node
+  eviction. PDBs do not gate direct Pod deletion or controller rolling updates.
+- Keep PVC zone affinity intact: Jenkins staging uses `ap-beijing-3`, production
+  uses `ap-beijing-6`, and both git-cdn PVCs use `ap-beijing-8`. git-cdn also
+  requires different nodes. Verify new-node capacity and CSI attachment before
+  moving the next replica.
+- Keep the watcher singleton; use a planned collection gap and verify every watch
+  stream and DB write after restart. A fresh LIST cannot recover short-lived pods
+  that disappeared entirely during the gap.
+- Quiet Jenkins staging first, verify all running builds including Pipelines have
+  drained, check backups, and migrate its controller/PVC. Verify agents and a
+  build before scheduling the separate production maintenance window.
+
+After each old node empties, verify its Node, NodeClaim, Machine, VolumeAttachments
+and temporary disks are released. Do not remove finalizers to hide cloud failures.
+
+## Releasing the temporary drift hold
+
+Remove the zero-node `Drifted` budget only in a separate reviewed maintenance
+change after the protected services have migrated, node expiration settings and
+backups have been checked, and there is replacement capacity in each required
+zone. Retain the one-node voluntary disruption budget and monitor availability
+through the resulting replacement process. Do not leave the drift hold in place
+as a substitute for security patching.
 
 ## Rollback
 
-Before any workload migration, revert this change through GitOps. The stable
-pool should have no consumers. If probes or applications have already created
-NodeClaims, inspect and move or remove those consumers first: deleting a
-NodePool cascades deletion to its NodeClaims. Do not prune an occupied stable
-pool as a configuration-only rollback.
+Reverting the NodePool settings does not undo deletions already in progress or
+restore expiration settings on existing NodeClaims. Review the inherited settings
+and drift implications before reverting. Keep service protections and migration
+capacity until the workload has been verified on its destination node.

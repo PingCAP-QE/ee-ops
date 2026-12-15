@@ -3,15 +3,14 @@ kind: NodePool
 metadata:
   name: ee-application
 spec:
-  # Prefer ordinary application capacity over the stable pool for pods without
-  # an explicit compute-class selector. Weight changes do not drift nodes.
-  weight: 10
   template:
     metadata:
       labels:
         compute-class: ee-application
     spec:
-      expireAfter: 168h
+      # Rotate application nodes through controlled maintenance rather than
+      # starting expiration while protected singleton pods still run on them.
+      expireAfter: Never
       nodeClassRef:
         group: karpenter.k8s.tke
         kind: TKEMachineNodeClass
@@ -39,3 +38,11 @@ spec:
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1h
+    budgets:
+      - nodes: "1"
+      # Changing expireAfter drifts existing NodeClaims. Hold automatic drift
+      # replacement during the staged migration; existing expiration and
+      # deletion requests are unaffected. See README.md for the release gate.
+      - nodes: "0"
+        reasons:
+          - Drifted
