@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: gsa-onboarding
 spec:
-  # Three distinct credentials validated before activation; no registrations initially.
+  # Preserve operator registrations and the single-writer ledger during upgrades.
   replicas: 1
   revisionHistoryLimit: 2
   strategy:
@@ -46,6 +46,8 @@ spec:
           ports:
             - name: credentials
               containerPort: 8443
+          # Listener availability only; credential eligibility is checked per request.
+          # Idle/expired registrations must not drain the shared service endpoint.
           readinessProbe:
             httpGet:
               scheme: HTTPS

@@ -62,6 +62,11 @@ Deploy GSA TLS/API/RBAC and verify access denials. A legacy ledger must complete
 a successful reconciliation to bind readiness to the current source-token
 fingerprint; token rotation must also pass that check before issuance resumes.
 Keep the credential listener reconciliation interval at most one minute.
+The Deployment's `/healthz` readiness probe checks listener availability only;
+it does not prove a registration is eligible for credentials. Validate the
+restricted ledger and protected credential requests before activation. An idle
+service or an expired registration must not take the shared endpoint away from
+other callers; request-level readiness and fingerprint checks remain mandatory.
 
 The release dependency fix is tracked in
 [ee-apps#1103](https://github.com/PingCAP-QE/ee-apps/pull/1103), which rebuilds

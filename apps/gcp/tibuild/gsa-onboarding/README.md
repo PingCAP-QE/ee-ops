@@ -1,23 +1,25 @@
 # GSA onboarding worker in the existing tibuild namespace
 
-This runs the worker from [ee-apps#1097](https://github.com/PingCAP-QE/ee-apps/pull/1097)
-on the existing GCP `prow` cluster in `tibuild`. It adds no namespace,
-NetworkPolicy, node pool, cloud IAM grant, public endpoint or candidate-build
-pipeline. The worker manages collaborator access and optionally serves the internal source
-credential endpoint; it does not execute builds,
-product tests, test gates or public promotion.
+This runs the GSA broker from [ee-apps#1101](https://github.com/PingCAP-QE/ee-apps/pull/1101)
+on the existing GCP `prow` cluster in `tibuild`. It adds no namespace, node pool,
+cloud IAM grant, public endpoint or candidate-build pipeline. The worker manages
+collaborator access and serves the internal source credential endpoint; it does
+not execute builds, product tests, test gates or public promotion.
 
 ## Activation
 
 The GitOps state runs **one replica**, pinned to the multi-platform digest from
-`ee-apps` merge `ae74a870e1e163cc0e09ff31094d07b535286b30` (release tag
-`v2026.12.13-4-gae74a870`). All three distinct credentials were checked before
-activation: management is `ti-chi-bot` with `repo`, invitations are
+`ee-apps` merge `78724cc78a904861e17ca45b446ad541ea1f624a` (release tag
+`v2026.12.13-9-g78724cc7`, index
+`sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1`).
+The preparation rollout keeps GitHub token broker's `gsa.url` empty; enabling
+source credential delegation is a separate rollout after client upgrades.
+The three distinct credential roles remain: management is `ti-chi-bot` with `repo`, invitations are
 `ti-security-bot` with `repo:invite`, and source is `ti-security-bot` with `repo`.
-The invitation-list endpoint returned 200. Actual invitation acceptance is
-validated by a no-vulnerability canary, not inferred from that read-only check.
-Operator configuration was initialized with no registrations; no real advisory
-is enrolled by this GitOps change.
+Validate actual invitation acceptance with a no-vulnerability canary; an
+invitation-list response alone does not prove acceptance. Operator registration
+configuration is held outside this public repository. This GitOps change does
+not add or alter registrations.
 
 | GCP Secret Manager key | Mounted Kubernetes Secret/key |
 | --- | --- |
@@ -44,7 +46,9 @@ list makes no grants; starting the process alone does not prove access is ready.
 Use exactly one replica, Recreate upgrades, and the same RWO POSIX PVC. The
 worker creates a private `0700` ledger directory under the volume mount, uses
 `0600` files, fsync and an exclusive writer lock. The pod runs as UID/GID 65532
-with `fsGroupChangePolicy: OnRootMismatch`, without an API token or role binding.
+with `fsGroupChangePolicy: OnRootMismatch`. Automatic token mounting stays off;
+the credential API explicitly projects its Kubernetes identity and receives only
+`create tokenreviews` RBAC for validating relay and caller proofs.
 Do not run an init container that recursively changes the ledger permissions.
 
 The existing `standard-rwo` class uses Delete reclaim policy. Flux pruning of
@@ -55,13 +59,19 @@ without reconciling ownership and revocation history.
 
 ## Activate and verify
 
-1. Confirm the immutable published image and ExternalSecret readiness. Store
-   approved configuration in Secret Manager; the initial list is empty.
+1. Confirm the immutable published image, certificate and ExternalSecret
+   readiness. Keep approved registrations in Secret Manager; preserve existing
+   configuration and ledger during the upgrade.
 2. Watch the one-replica rollout,
    mount permissions, process restarts and generic reconciliation errors. The
-   worker has no HTTP readiness endpoint; Pod Ready alone is not an access verdict.
+   HTTPS `/healthz` probe reports listener availability only. Pod Ready is not
+   a registration or source-access verdict; a healthy listener must still reject
+   unready, expired or revoked registrations.
 3. Validate a no-vulnerability canary with the restricted ledger and the actual
-   three identities. Confirm `access_ready`, fresh `verified_at` and no reason.
+   three identities. Confirm `access_ready`, `verified_at` no older than three
+   minutes, an empty reason and a source credential fingerprint matching the
+   controller-validated token. Rotation and legacy ledgers require a new
+   successful reconciliation before credential issuance.
    Validate restart/ledger persistence, token rotation and revocation separately.
 4. Candidate compilation uses existing `PingCAP-QE/ci` jobs with login-protected
    reads. That integration is separate from this onboarding deployment.
@@ -73,5 +83,14 @@ The new credential listener and caller policy are described in
 is reachable only by its cluster Service, with internal TLS and two independent
 TokenReviews (relay identity and original workload identity). Source PAT storage
 and advisory registrations remain here; no PAT Secret is projected into CI or
-the general token broker. Update the pinned image to the delegation release
-before merging the listener changes; the prior onboarding image has no API.
+the general token broker. The Deployment already pins the published delegation
+release above; verify that exact digest during rollout. Upgrade HTTP client
+consumers and the helper before enabling the GSA URL.
+
+`/healthz` deliberately stays independent of individual registration state.
+An empty registration set is a valid idle service, and one expired or revoked
+advisory must not remove the endpoint for other registered repositories. The
+credential endpoint itself checks fresh access-ready state, current token
+fingerprint and live GitHub access on every request; it releases no credential
+when any check fails. Validate those protected requests and the restricted
+ledger before activation rather than treating Pod Ready as authorization.

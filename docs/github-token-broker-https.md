@@ -60,15 +60,13 @@ still listens on `127.0.0.1:8080` for its own probes, but the Service publishes
 ## Scope and ordering
 
 1. The broker/chart implementation is merged in
-   [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899), and Chart
-   `0.2.2` (which keeps the TLS port out of `networkPolicy.ingressNamespaces`)
-   and image `v2026.11.8-19-g04ea8c8` are published. Both releases pin those
-   artifacts with `server.tls.enabled: true`
-   ([activated configuration](#activated-configuration)); TencentCloud runs the
-   same chart and image, and keeps HTTP-only consumers and no TLS client
-   ([TencentCloud cluster parity](#tencentcloud-cluster-parity)). The broker's
-   existing HTTP 8080, authentication and permissions remain unchanged, so the
-   consumers that have not migrated keep working.
+   [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899).
+   GCP now prepares chart `0.2.5` and image `v2026.12.13-9-g78724cc7` for optional
+   GSA delegation, with `gsa.url` still empty. TencentCloud retains chart
+   `0.2.4` and image `v2026.11.22-39-g53753c8`. Both releases keep native HTTPS
+   enabled with their existing certificate, port and authorization settings
+   ([activated configuration](#activated-configuration)). Version pins are
+   intentionally independent; this rollout does not upgrade TencentCloud.
 2. Certificate issuance and trust distribution are declarative and need no manual
    provisioning: `infrastructure/gcp/cert-manager` installs cert-manager and
    trust-manager, the cluster-internal CA signs
@@ -208,9 +206,10 @@ The first command must print `True` and the second `kubernetes.io/tls`.
 `infrastructure/tencentcloud/cert-manager` installs the same cert-manager release
 and the same cluster-internal CA, and
 `apps/tencentcloud/github-token-broker/tls.yaml` issues the same leaf Secret name
-from it. That broker now runs the same chart (`0.2.2`), the same image, and the
-same activated listener (`server.tls.enabled: true`, port 8443, Service 443), so
-both clusters are one recipe.
+from it. TencentCloud retains chart `0.2.4` and image
+`v2026.11.22-39-g53753c8` while GCP prepares its independent GSA upgrade. Both
+keep the same activated listener contract (`server.tls.enabled: true`, port 8443,
+Service 443); parity here refers to HTTPS behavior rather than version pins.
 
 **Jenkins is the first HTTPS client there, and it needs no CA.** The listener is
 published on the cluster's own internal gateway
