@@ -1,0 +1,153 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: zot-project-backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: zot-project-backup
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [patch]
+    resourceNames:
+      - zot-projects-mon
+      - zot-projects-tue
+      - zot-projects-wed
+      - zot-projects-thu
+      - zot-projects-fri
+      - zot-projects-sat
+      - zot-projects-sun
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: zot-project-backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: zot-project-backup
+subjects:
+  - kind: ServiceAccount
+    name: zot-project-backup
+    namespace: zot
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: zot-project-backup
+spec:
+  schedule: "17 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          serviceAccountName: zot-project-backup
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: snapshot
+              image: docker.io/library/python:3.13-alpine
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {cpu: 250m, memory: 128Mi}
+              command: [python, -IB, -c]
+              args:
+                - |
+                  import datetime, json, pathlib, ssl, urllib.request
+                  sa = pathlib.Path("/var/run/secrets/kubernetes.io/serviceaccount")
+                  raw = pathlib.Path("/source/projects.yaml").read_text()
+                  if not raw.strip():
+                      raise ValueError("missing ACL")
+                  now = datetime.datetime.now(datetime.UTC)
+                  day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[now.weekday()]
+                  ns = (sa / "namespace").read_text().strip()
+                  url = f"https://kubernetes.default.svc/api/v1/namespaces/{ns}/configmaps/zot-projects-{day}"
+                  body = {"data": {"projects.yaml": raw, "timestamp": now.isoformat()}}
+                  headers = {"Authorization": "Bearer " + (sa / "token").read_text().strip(),
+                             "Content-Type": "application/merge-patch+json"}
+                  req = urllib.request.Request(url, json.dumps(body).encode(), headers, method="PATCH")
+                  tls = ssl.create_default_context(cafile=str(sa / "ca.crt"))
+                  with urllib.request.urlopen(req, context=tls, timeout=20) as response:
+                      if json.load(response)["data"] != body["data"]:
+                          raise ValueError("snapshot mismatch")
+              volumeMounts:
+                - name: source
+                  mountPath: /source
+                  readOnly: true
+          volumes:
+            - name: source
+              configMap:
+                name: zot-projects
+                items:
+                  - key: projects.yaml
+                    path: projects.yaml
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-mon
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-tue
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-wed
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-thu
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-fri
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-sat
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: zot-projects-sun
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+    kustomize.toolkit.fluxcd.io/prune: disabled

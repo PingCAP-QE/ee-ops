@@ -1,5 +1,5 @@
 #!/bin/sh
-# Four ordinary YAML documents -> one verified runtime YAML file.
+# Five ordinary YAML documents -> one verified runtime YAML file.
 set -eu
 umask 077
 
@@ -42,7 +42,7 @@ source_dir=$INPUT_DIR
 if [ -L "$INPUT_DIR/..data" ]; then
   source_dir=$(CDPATH= cd "$INPUT_DIR/..data" && pwd -P)
 fi
-for name in base.yaml bearer-oidc.yaml access-control.yaml sync.yaml region bucket accessKey accessSecret \
+for name in base.yaml bearer-oidc.yaml access-control.yaml projects.yaml sync.yaml region bucket accessKey accessSecret \
             redisPassword clientId clientSecret; do
   [ -s "$source_dir/$name" ]
   cp "$source_dir/$name" "$stage/$name"
@@ -50,7 +50,7 @@ done
 export SNAPSHOT_DIR=$stage
 
 # No duplicate map keys and no source is allowed to shadow another's leaves.
-for name in base bearer-oidc access-control sync; do
+for name in base bearer-oidc access-control projects sync; do
   "$YQ_BINARY" ea -e '[.] | length == 1' "$stage/$name.yaml" >/dev/null 2>&1
   "$YQ_BINARY" -e \
     '[.. | select(tag == "!!map") | select((keys | length) != (keys | unique | length))] | length == 0' \
@@ -91,11 +91,55 @@ done
   (.extensions.sync | tag == "!!map")
 ' "$stage/sync.yaml" >/dev/null 2>&1
 
+# Permit only project ACLs. A missing input must never fall back to "**".
+"$YQ_BINARY" -e '
+  ((keys | @json) == (["http"] | @json)) and (.http | (keys | @json) == (["accessControl"] | @json)) and
+  (.http.accessControl | (keys | @json) == (["repositories"] | @json)) and
+  (.http.accessControl.repositories | tag == "!!map") and
+  ([.. | select(kind == "alias")] | length == 0)
+' "$stage/projects.yaml" >/dev/null 2>&1
+"$YQ_BINARY" -e '
+  .http.accessControl.repositories | to_entries |
+  all_c(
+    (.key | test("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/[*][*]$")) and
+    (.key | test("^(personal|mirrors|ttl-[^/]+)/") | not) and
+    (.value | tag == "!!map") and
+    (.value | keys | all_c(. == "policies" or . == "anonymousPolicy" or . == "defaultPolicy")) and
+    (.value.policies | tag == "!!seq") and
+    (
+      ((.value | has("defaultPolicy") | not) and
+        (((.value | has("anonymousPolicy") | not) and (.value.policies | length == 0)) or
+         ((.value.anonymousPolicy | @json) == ([] | @json)))) or
+      (((.value.anonymousPolicy | @json) == (["read"] | @json)) and
+       ((.value.defaultPolicy | @json) == (["read"] | @json)))
+    ) and
+    (.value.policies | all_c(
+      (keys | (sort | @json) == (["actions","users"] | @json)) and
+      ((.users | tag == "!!seq") and (.users | length == 1)) and
+      ((.users[0] | tag == "!!str") and (.users[0] | test("^[^[:space:]@]+@[^[:space:]@]+$"))) and
+      ((.actions | @json) == (["read"] | @json) or (.actions | @json) == (["read","create","update"] | @json) or
+        (.actions | @json) == (["read","create","update","delete"] | @json))
+    ))
+  )
+' "$stage/projects.yaml" >/dev/null 2>&1
+"$YQ_BINARY" -e '
+  (load(strenv(SNAPSHOT_DIR) + "/access-control.yaml").http.accessControl.repositories | keys |
+   map(split("/")[0])) as $reserved |
+  (.http.accessControl.repositories | keys | map(split("/")[0])) as $projects |
+  (($reserved + $projects | unique | length) == (($reserved | unique | length) + ($projects | length)))
+' "$stage/projects.yaml" >/dev/null 2>&1
+
 candidate=$stage/config.yaml
 # The merge itself is just yq's recursive map merge. Arrays are not appended.
 "$YQ_BINARY" ea -P '. as $part ireduce ({}; . * $part)' \
   "$stage/base.yaml" "$stage/bearer-oidc.yaml" \
-  "$stage/access-control.yaml" "$stage/sync.yaml" >"$candidate" 2>/dev/null
+  "$stage/sync.yaml" >"$candidate" 2>/dev/null
+
+# Recursive merge interprets glob keys. Append validated, disjoint entries literally.
+"$YQ_BINARY" -i '
+  .http.accessControl = load(strenv(SNAPSHOT_DIR) + "/access-control.yaml").http.accessControl |
+  .http.accessControl.repositories += load(strenv(SNAPSHOT_DIR) + "/projects.yaml").http.accessControl.repositories
+' "$candidate" >/dev/null 2>&1
 
 # Bind raw Secret files, never interpolate their contents as YAML or templates.
 if "$YQ_BINARY" -e '.storage.storageDriver.name == "s3"' "$candidate" >/dev/null 2>&1; then

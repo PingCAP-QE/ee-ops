@@ -10,12 +10,12 @@ unchanged by this refactor. No custom merger executable or image is introduced.
 | --- | --- |
 | `config/base.yaml` | Logging, storage/cache, retention, HTTP, Google login, Basic auth, rate limits and non-sync extensions |
 | `config/bearer-oidc.yaml` | The complete `http.auth.bearer` object, including the GitHub repository and branch allowlist |
-| `config/access-control.yaml` | The complete `http.accessControl` object |
+| `config/access-control.yaml` | Static ACLs, groups and administrators |
 | `config/sync.yaml` | The complete `extensions.sync` object |
 
 These are ordinary YAML: no Go templates, `$input` expressions or generated
 deployment templates. Modify only the relevant source. The shell sidecar uses
-`yq ea '. as $part ireduce ({}; . * $part)'` to deep-merge maps; arrays are replaced,
+`yq ea '. as $part ireduce ({}; . * $part)'` for base, bearer and sync. ACL maps are assigned separately to preserve literal glob keys. Arrays are replaced,
 not appended. It then binds the fixed Secret fields and runs `zot verify`.
 Single-document inputs, duplicate keys and cross-source ownership are checked
 before merging. The personal namespace policy grants Workspace members
@@ -169,3 +169,48 @@ the authorized rollback rollout. Never roll back to historical ConfigMap
 credential substitution. Do not delete the PVC, registry data or authentication
 Secret. Recheck authentication, allowed/denied operations, mirror pulls and
 COS/Redis afterward.
+
+## Project ACL operations
+
+Flux zot-pre seeds zot-projects and seven backup slots using IfNotPresent.
+Reconciliation skips existing objects. Pruning is disabled. Do not use
+ordinary kubectl apply on these seed manifests. Only projects.yaml is projected.
+The merger rejects missing input, reserved prefixes, malformed roles and fields
+outside the project schema. It retains the prior verified config on failure.
+A cold start requires valid inputs. Old pods can reject the new merge script
+until the Helm rollout adds the new projection.
+
+1. Reconcile zot-pre and confirm zot-projects exists before rolling Zot.
+   Verify the config-init and config-merge logs and all replica readiness.
+2. Bind Role zot-project-manager only to approved registry administrators.
+   No operator identity is bound by default. This role allows direct edits
+   across all projects. Never delegate it to a single project owner.
+3. Use ee-apps/kubectl-zot on an unused test prefix. Check private access
+   with a member and an outsider, anonymous and authenticated public pulls,
+   member revocation, and denial after retirement. Confirm the original
+   personal, mirror and TTL rules still work. Check the ConfigMap survives
+   two Flux reconciliations. Verify real requests after each publication.
+4. The backup CronJob rotates seven namespace-local copies at 02:17 UTC.
+   Check Job completion and the timestamp of the weekday slot. These snapshots
+   contain email addresses. Restrict access and export encrypted off-cluster
+   copies separately for cluster recovery.
+
+**Recovery:** Deleting zot-projects can cause Flux to recreate an empty map,
+which restores broad catch-all access. Block registry traffic before restoring
+or rolling back. Pause writers. Inspect the snapshot timestamp and compare it
+with current permissions. Include every later private or retired prefix as a
+deny rule before reopening access. For example, stage a Monday snapshot:
+
+```sh
+umask 077
+kubectl -n zot get cm zot-projects-mon -o jsonpath='{.data.projects\.yaml}' > restore.yaml
+test -s restore.yaml
+kubectl -n zot get cm zot-projects -o yaml > current.yaml
+yq '.data."projects.yaml" = load_str("restore.yaml")' current.yaml > reviewed.yaml
+kubectl -n zot replace --dry-run=server -f reviewed.yaml
+```
+
+After review, replace using the same resourceVersion with
+`kubectl -n zot replace -f reviewed.yaml`. On conflict, fetch again and review.
+Verify the published ACL and access tests before restoring traffic. Never
+remove a prefix merely to delete its project. Zot would fall back to **.

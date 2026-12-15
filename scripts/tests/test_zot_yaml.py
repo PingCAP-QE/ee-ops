@@ -28,6 +28,7 @@ class YamlMergeTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.inputs, self.output = self.root / "inputs", self.root / "output"
         self.inputs.mkdir()
+        (self.inputs / "projects.yaml").write_text("http: {accessControl: {repositories: {}}}")
         self.output.mkdir()
         for name in CONFIG_PARTS:
             shutil.copyfile(PARTS / name, self.inputs / name)
@@ -247,6 +248,36 @@ class YamlMergeTests(unittest.TestCase):
                 self.assertEqual((self.output / "config.yaml").read_bytes(), before)
                 target.write_bytes(old)
 
+    def test_projects(self):
+        self.merge()
+        path = self.inputs / "projects.yaml"
+        rule = {"anonymousPolicy": [], "policies": [{"users": ["a@example.org"], "actions": ["read"]}]}
+        repos = {"demo/**": rule}
+        doc = {"http": {"accessControl": {"repositories": repos}}}
+        self.write_yaml(path, doc)
+        result = self.merge()["http"]["accessControl"]["repositories"]
+        self.assertEqual(result["demo/**"], rule)
+        del result["demo/**"]
+        self.assertEqual(result, self.read_yaml(PARTS / "access-control.yaml")["http"]["accessControl"]["repositories"])
+        repos["public/**"] = {"policies": [], "anonymousPolicy": ["read"], "defaultPolicy": ["read"]}
+        repos["retired/**"] = {"policies": []}
+        self.write_yaml(path, doc)
+        merged = self.merge()["http"]["accessControl"]["repositories"]
+        for name, expected in repos.items():
+            self.assertEqual(merged[name], expected)
+        before = (self.output / "config.yaml").read_bytes()
+        for invalid in ({"storage": {}}, {**doc, "http": {"accessControl": {"adminPolicy": {}}}},
+                        *({"http": {"accessControl": {"repositories": {key: rule}}}}
+                          for key in ("personal/**", "ttl-1h/**", "mirrors/**", "**", "a/b/**"))):
+            self.write_yaml(path, invalid)
+            self.merge(success=False)
+        rule["anonymousPolicy"] = ["create"]
+        self.write_yaml(path, doc)
+        self.merge(success=False)
+        path.unlink()
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
     def test_deployment_wiring(self):
         release = self.read_yaml(ROOT / "apps/tencentcloud/zot/release.yaml")
         values = release["spec"]["values"]
@@ -283,6 +314,8 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(volumes["runtime-config"]["emptyDir"]["medium"], "Memory")
         sources = volumes["config-inputs"]["projected"]["sources"]
         self.assertIn({"secret": {"name": "zot-config-inputs"}}, sources)
+        self.assertIn({"configMap": {"name": "zot-projects", "items": [
+            {"key": "projects.yaml", "path": "projects.yaml"}]}}, sources)
         self.assertIn("automountServiceAccountToken", release["spec"]["postRenderers"][0]["kustomize"]["patches"][0]["patch"])
         external = self.read_yaml(ROOT / "apps/tencentcloud/zot/pre/inputs-secret.yaml")
         self.assertNotIn("template", external["spec"]["target"])
@@ -320,6 +353,7 @@ class YamlMergeTests(unittest.TestCase):
         revision = self.root / "revision-1"
         self.inputs.rename(revision)
         self.inputs.mkdir()
+        (self.inputs / "projects.yaml").write_text("http: {accessControl: {repositories: {}}}")
         (self.inputs / "..data").symlink_to(revision, target_is_directory=True)
         first = self.merge()
         second = self.root / "revision-2"
