@@ -7,8 +7,8 @@ broker as the single client entry point.
 - No source PAT Secret is created in `ee-cd` or in GitHub token broker. The
   existing source credential stays mounted only in GSA broker's trusted context.
 - `gsa-checkout` has no automatic ServiceAccount token and no GitHub/registry
-  credentials. The checkout Task projects a 10-minute Kubernetes identity only
-  into its clone step, to authenticate to GitHub token broker.
+  credentials. The checkout Task projects a 10-minute Kubernetes identity
+  into its steps, to authenticate to GitHub token broker.
 - GitHub token broker first uses its existing App installation lookup. Only
   `ErrNoInstallation` reaches the configured GSA broker URL; an empty URL
   immediately preserves the original not-found behavior. Other GitHub errors,
@@ -18,12 +18,11 @@ broker as the single client entry point.
   GitHub identity, advisory and fork access. It returns only the source PAT;
   management and invitation credentials never leave the service.
 - GSA credentials are identified as `source=gsa`, carry no fake token expiry,
-  and are not cached by either broker or the updated git helper. The helper
-  capability check rejects old images before requesting a credential. Its
-  release pin in CI must be updated after ee-apps publishes the new image.
+  and are not cached by either broker or the updated git helper. CI pins the published helper with this no-cache behavior.
 - `tibuild-build-scenarios` is the sole dev/hotfix/gsa-to-GAR mapping. Triggers
-  receive it through Flux substitution and the Pipeline mounts the same map.
-  Tibuild and source plans carry no registry overrides.
+  receive it through Flux substitution and pass the resolved registry through
+  the existing Pipeline input. Tibuild sends only its scene, source repository
+  and fixed SHA through the signed synthetic event; it sends no registry override.
 
 The internal certificate uses the existing `internal-ca`; GitHub token broker
 mounts the existing `github-token-broker-ca` trust bundle. TokenReview permission
@@ -61,9 +60,15 @@ private `github-token-broker-policy` GCP Secret, preserving all other grants:
         contents: read
 ```
 
+Tibuild's existing private broker policy also needs `contents: read` for the
+registered fork repositories under caller `tibuild/v2-tibuild-v2`. Preserve its
+existing App grants; GSA broker still enforces the exact registration and live
+access. Never upload a PAT into the general broker as a fallback.
+
 This is entry authorization, not an advisory registration. GSA broker remains
 responsible for exact registered repository IDs, expiry and access. Its separate
-caller policy allows only `ee-cd/gsa-checkout`, and trusts only the
+caller policy allows only `ee-cd/gsa-checkout` and
+`tibuild/v2-tibuild-v2` (source metadata reads), and trusts only the
 `github-token-broker/github-token-broker` relay identity.
 
 Deploy GSA TLS/API/RBAC and verify access denials. A legacy ledger must complete
@@ -83,10 +88,12 @@ consumers (including tibuild and chatops) as well as the new helper. Older HTTP
 clients can cache a GSA PAT and do not honor the terminal `gsa_unavailable` error
 marker. Their new image pins are an activation prerequisite, in addition to
 the two broker images and helper release. Then enable the updated token
-broker with its GSA URL and CA. Deploy the updated CI helper/checkout and source
-plan contract next. Recheck private GAR IAM and authenticated dashboard/API/log
+broker with its GSA URL and CA. Deploy the updated CI helper/checkout and simulated-event
+receiver before enabling tibuild GSA requests. Recheck private GAR IAM and authenticated dashboard/API/log
 reads before submitting a fresh fixed-SHA canary. Resource creation does not
-trigger a build. The common tibuild GSA create/rerun API remains disabled.
+trigger a build. Tibuild uses its existing create/rerun API and HMAC-signed PR/branch event
+sender after the receiver/runtime changes reconcile; the web form stays dev.
+The retired operator-generated PipelineRun plan is not the submission path.
 
 ## Listener and denial checks
 

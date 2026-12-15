@@ -1,0 +1,36 @@
+"""Runtime contracts for the existing HMAC listener and GSA source callers."""
+import json
+from pathlib import Path
+import unittest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+class GSAEventRuntimeTest(unittest.TestCase):
+    def test_gsa_pr_and_push_keep_hmac_before_trigger_selection(self):
+        doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
+        groups = {g['name']: g for g in doc['spec']['triggerGroups']}
+        for suffix, event in [('pr', 'pull_request'), ('branch-push', 'push')]:
+            group = groups['tibuild-fake-github-' + suffix]
+            signature = group['interceptors'][0]
+            self.assertEqual(signature['ref']['name'], 'github')
+            self.assertEqual(signature['params'][0]['value'], {'secretName': 'el-tibuild-webhook', 'secretKey': 'secret'})
+            filters = [p['value'] for i in group['interceptors'] for p in i['params'] if p['name'] == 'filter']
+            self.assertTrue(any('net.pingcap.tibuild.gsa.' + event in value for value in filters))
+            selector = group['triggerSelector']['labelSelector']['matchExpressions']
+            self.assertEqual(selector[0]['key'], 'type')
+            self.assertEqual(selector[0]['operator'], 'In')
+            self.assertIn('fake-github-gsa', selector[0]['values'])
+
+    def test_gsa_broker_authorizes_only_checkout_and_tibuild_callers(self):
+        docs = yaml.safe_load_all((ROOT / 'apps/gcp/tibuild/gsa-onboarding/credential-api.yaml').read_text())
+        policy = next(d for d in docs if d['kind'] == 'ConfigMap')['data']['policy.json']
+        policy = json.loads(policy)
+        self.assertEqual(policy['relay'], {'namespace': 'github-token-broker', 'service_account': 'github-token-broker'})
+        self.assertEqual(policy['callers'], [
+            {'namespace': 'ee-cd', 'service_account': 'gsa-checkout'},
+            {'namespace': 'tibuild', 'service_account': 'v2-tibuild-v2'},
+        ])
+
+if __name__ == '__main__':
+    unittest.main()
