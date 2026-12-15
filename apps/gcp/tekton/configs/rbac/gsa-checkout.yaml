@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gsa-checkout
+# No creds-init SSH/PAT, App broker token, or registry credentials. The source
+# token is an explicit workspace on the checkout Task only.
+automountServiceAccountToken: false
