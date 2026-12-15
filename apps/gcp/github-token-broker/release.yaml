@@ -7,7 +7,7 @@ spec:
   chart:
     spec:
       chart: github-token-broker
-      version: 0.2.4
+      version: 0.2.5
       sourceRef:
         kind: HelmRepository
         name: ee-apps
@@ -56,6 +56,9 @@ spec:
     policy:
       existingSecret: github-token-broker-policy
       key: policy.yaml
+    gsa:
+      url: https://gsa-onboarding.tibuild.svc:8443
+      caConfigMap: github-token-broker-ca
     cache:
       # Never hand a caller a cached installation token with less than this
       # left. Entries are shared by everyone asking for the same repository set
@@ -87,6 +90,17 @@ spec:
         #                               ee-ops#2941), so nothing should reach the
         #                               plaintext port from those namespaces.
       egress:
+        # Internal delegated credential provider; source PAT remains there.
+        - to:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: tibuild
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: gsa-onboarding
+          ports:
+            - protocol: TCP
+              port: 8443
         # DNS.
         - to:
             - namespaceSelector:

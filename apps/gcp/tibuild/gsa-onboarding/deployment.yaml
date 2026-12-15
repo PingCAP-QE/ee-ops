@@ -39,6 +39,18 @@ spec:
             - -config=/var/run/secrets/gsa-config/config.json
             - -ledger=/var/lib/gsa-broker/ledger
             - -interval=1m
+            - -credential-listen=:8443
+            - -credential-policy=/etc/gsa-credentials/policy.json
+            - -credential-tls-cert=/etc/gsa-tls/tls.crt
+            - -credential-tls-key=/etc/gsa-tls/tls.key
+          ports:
+            - name: credentials
+              containerPort: 8443
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: credentials
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -52,6 +64,15 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: api-identity
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            - name: credential-policy
+              mountPath: /etc/gsa-credentials
+              readOnly: true
+            - name: credential-tls
+              mountPath: /etc/gsa-tls
+              readOnly: true
             - name: ledger
               mountPath: /var/lib/gsa-broker
             - name: config
@@ -67,6 +88,25 @@ spec:
               mountPath: /var/run/secrets/gsa-source
               readOnly: true
       volumes:
+        - name: api-identity
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        - name: credential-policy
+          configMap:
+            name: gsa-credential-policy
+        - name: credential-tls
+          secret:
+            secretName: gsa-credential-tls
+            defaultMode: 0440
         - name: ledger
           persistentVolumeClaim:
             claimName: gsa-onboarding-ledger

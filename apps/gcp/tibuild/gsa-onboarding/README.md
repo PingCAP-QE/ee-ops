@@ -3,7 +3,8 @@
 This runs the worker from [ee-apps#1097](https://github.com/PingCAP-QE/ee-apps/pull/1097)
 on the existing GCP `prow` cluster in `tibuild`. It adds no namespace,
 NetworkPolicy, node pool, cloud IAM grant, public endpoint or candidate-build
-pipeline. It manages collaborator access only; it does not execute builds,
+pipeline. The worker manages collaborator access and optionally serves the internal source
+credential endpoint; it does not execute builds,
 product tests, test gates or public promotion.
 
 ## Activation
@@ -64,3 +65,13 @@ without reconciling ownership and revocation history.
    Validate restart/ledger persistence, token rotation and revocation separately.
 4. Candidate compilation uses existing `PingCAP-QE/ci` jobs with login-protected
    reads. That integration is separate from this onboarding deployment.
+
+## Internal credential delegation
+
+The new credential listener and caller policy are described in
+[the GSA runtime contract](../../../../docs/gsa-build-runtime.md). This service
+is reachable only by its cluster Service, with internal TLS and two independent
+TokenReviews (relay identity and original workload identity). Source PAT storage
+and advisory registrations remain here; no PAT Secret is projected into CI or
+the general token broker. Update the pinned image to the delegation release
+before merging the listener changes; the prior onboarding image has no API.

@@ -1,32 +1,64 @@
 # GSA build runtime preparation
 
-Reuse the existing GCP `prow` cluster and `ee-cd` namespace. No new namespace,
-network policy, publisher, or artifact promotion service is introduced.
+Reuse the existing GCP `prow` cluster and `ee-cd`/`tibuild` namespaces. Runtime
+configuration maps scenes to GAR; GitHub credentials use the existing token
+broker as the single client entry point.
 
-- `gsa-source-token` projects the existing source-only bot PAT into an Opaque
-  Secret without Tekton credential annotations. Never attach it to a general
-  build ServiceAccount or compilation Task.
-- `gsa-checkout` has no automatic service account token and no GitHub App,
-  shared Git, or registry credentials. Only checkout binds the source workspace.
-- `tibuild-build-scenarios` maps dev/hotfix/gsa to their GAR bases. The GSA pipeline
-  resolver mounts this ConfigMap and resolves the destination itself. Triggers
-  receive the same map through Flux `postBuild.substituteFrom`. Tibuild and the
-  operator source resolver carry only the scene and have no GAR configuration.
+- No source PAT Secret is created in `ee-cd` or in GitHub token broker. The
+  existing source credential stays mounted only in GSA broker's trusted context.
+- `gsa-checkout` has no automatic ServiceAccount token and no GitHub/registry
+  credentials. The checkout Task projects a 10-minute Kubernetes identity only
+  into its clone step, to authenticate to GitHub token broker.
+- GitHub token broker first uses its existing App installation lookup. Only
+  `ErrNoInstallation` reaches the configured GSA broker URL; an empty URL
+  immediately preserves the original not-found behavior. Other GitHub errors,
+  policy denials and token-mint failures are not delegated.
+- GSA broker serves an internal TLS endpoint, independently TokenReviews relay
+  and original caller proofs, and checks its registration/ledger plus live
+  GitHub identity, advisory and fork access. It returns only the source PAT;
+  management and invitation credentials never leave the service.
+- GSA credentials are identified as `source=gsa`, carry no fake token expiry,
+  and are not cached by either broker or the updated git helper. The helper
+  capability check rejects old images before requesting a credential. Its
+  release pin in CI must be updated after ee-apps publishes the new image.
+- `tibuild-build-scenarios` is the sole dev/hotfix/gsa-to-GAR mapping. Triggers
+  receive it through Flux substitution and the Pipeline mounts the same map.
+  Tibuild and source plans carry no registry overrides.
 
-The `security` repository is prepared by
-[ee-infra PR 229](https://github.com/PingCAP-QE/ee-infra/pull/229). Its private IAM
-must be verified after controller apply. Existing dev/hotfix IAM is unchanged.
-Existing project-level roles continue to inherit; this does not create a new
-cross-run or node isolation boundary.
+The internal certificate uses the existing `internal-ca`; GitHub token broker
+mounts the existing `github-token-broker-ca` trust bundle. TokenReview permission
+is limited to the GSA service identity. This adds no dedicated namespace or
+candidate-code isolation boundary. Source PAT permissions/lifetime remain those
+of the original bot token; request approval is not GitHub token narrowing.
 
-Deploy these resources before the scene-aware CI Triggers and private-checkout Pipeline
-and before creating a registered GSA PipelineRun. Resource creation alone does
-not trigger a build. The common tibuild API continues to reject GSA until its
-registered-source integration is enabled. Operator plans must independently
-verify current registration readiness and pin the full commit/tree.
+## Rollout prerequisites
 
-The existing `/tekton` HTTPRoute on both Prow domains is covered by Google OIDC,
-including the Dashboard API and log proxy. Recheck anonymous denial and logged-in
-reads for the actual canary; do not place source inputs in public Prow jobs or
-public log objects. Source metadata and artifact references stay in private
-operator records. Product CI tests and test gates remain deferred.
+Keep this PR draft until the ee-apps delegation code and chart `0.2.5` are
+merged and published. Update **both** broker image references in this PR to that
+release (the current pinned images predate the new API/config). Do not activate
+new listener arguments or GSA configuration with the old images.
+
+Before activation, add the following read-only caller rule to the existing
+private `github-token-broker-policy` GCP Secret, preserving all other grants:
+
+```yaml
+- caller:
+    namespace: ee-cd
+    service_account: gsa-checkout
+  allow:
+    - owner: pingcap
+      repositories: ["*"]
+      max_permissions:
+        contents: read
+```
+
+This is entry authorization, not an advisory registration. GSA broker remains
+responsible for exact registered repository IDs, expiry and access. Its separate
+caller policy allows only `ee-cd/gsa-checkout`, and trusts only the
+`github-token-broker/github-token-broker` relay identity.
+
+Deploy GSA TLS/API/RBAC and verify access denials, then enable the updated token
+broker with its GSA URL and CA. Deploy the updated CI helper/checkout and source
+plan contract next. Recheck private GAR IAM and authenticated dashboard/API/log
+reads before submitting a fresh fixed-SHA canary. Resource creation does not
+trigger a build. The common tibuild GSA create/rerun API remains disabled.
