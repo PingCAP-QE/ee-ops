@@ -4,6 +4,7 @@ resources:
   - 0-namespace.yaml
   - policies.yaml
   - networkpolicy.yaml
+  - build-scenarios.yaml
   - secrets
   - rbac
   - tasks/config.yaml

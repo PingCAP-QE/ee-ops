@@ -68,12 +68,16 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         ])
         self.assertEqual(bundle['spec']['target']['configMap'], {'key': 'ca.crt'})
         self.assertEqual(bundle['spec']['target']['namespaceSelector'], {
-            'matchLabels': {'kubernetes.io/metadata.name': 'arc-runners'},
+            'matchExpressions': [{
+                'key': 'kubernetes.io/metadata.name',
+                'operator': 'In',
+                'values': ['arc-runners', 'github-token-broker'],
+            }],
         })
 
-    def test_trust_manager_is_scoped_to_the_runner_bundle(self):
+    def test_trust_manager_is_scoped_to_declared_consumers(self):
         values = load('infrastructure/gcp/cert-manager/release/trust-manager-release.yaml')['spec']['values']
-        self.assertEqual(values['app']['targetNamespaces'], ['arc-runners'])
+        self.assertEqual(values['app']['targetNamespaces'], ['arc-runners', 'github-token-broker', 'infra'])
         self.assertEqual(values['app']['trust']['namespace'], 'cert-manager')
         self.assertTrue(values['secretTargets']['enabled'])
         self.assertEqual(values['secretTargets']['authorizedSecrets'], ['internal-ca'])
@@ -121,10 +125,12 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         self.assertEqual(leaf['dnsNames'], gcp_leaf['dnsNames'])
         self.assertEqual(leaf['issuerRef'], gcp_leaf['issuerRef'])
 
-        # No client on that cluster verifies the broker yet, so no trust
-        # distributor is installed: adding an unused one is what the runbook
-        # warns against.
-        self.assertFalse((ROOT / 'infrastructure/tencentcloud/cert-manager/release/trust-manager-release.yaml').exists())
+        # Gateway backends now verify the private CA on Tencent as well.
+        trust = load('infrastructure/tencentcloud/cert-manager/release/trust-manager-release.yaml')['spec']['values']
+        self.assertEqual(trust['secretTargets']['authorizedSecrets'], ['internal-ca'])
+        self.assertEqual(trust['app']['trust']['namespace'], 'cert-manager')
+        self.assertEqual(trust['app']['targetNamespaces'], ['cache', 'github-token-broker'])
+        self.assertFalse(trust['defaultPackage']['enabled'])
         self.assertEqual(
             [doc['kind'] for doc in load_all('infrastructure/tencentcloud/cert-manager/post/internal-ca.yaml')],
             ['Certificate'])
@@ -132,13 +138,17 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         resources = load('apps/tencentcloud/github-token-broker/kustomization.yaml')['resources']
         self.assertIn('tls.yaml', resources)
 
-    def test_both_clusters_run_the_same_activated_tls_capable_chart(self):
-        """One chart version, one image, and an activated listener on each."""
+    def test_both_clusters_keep_native_https_across_independent_rollouts(self):
+        """GCP upgrades for delegation while Tencent retains its current pins."""
         gcp = load('apps/gcp/github-token-broker/release.yaml')['spec']
         tke = load('apps/tencentcloud/github-token-broker/release.yaml')['spec']
+        self.assertEqual(gcp['chart']['spec']['version'], '0.2.5')
+        self.assertEqual(tke['chart']['spec']['version'], '0.2.4')
+        self.assertEqual(tke['values']['image'], {
+            'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
+            'tag': 'v2026.11.22-39-g53753c8',
+        })
         for release in (gcp, tke):
-            self.assertEqual(release['chart']['spec']['version'], '0.2.4')
-            self.assertEqual(release['values']['image'], gcp['values']['image'])
             self.assertIs(release['values']['server']['tls']['enabled'], True)
             self.assertEqual(release['values']['server']['tls']['port'], 8443)
             self.assertEqual(release['values']['service'], {'httpsPort': 443})
@@ -242,10 +252,11 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         # The mounted ConfigMap must be the one the Bundle distributes.
         bundle = by_kind(load_all('infrastructure/gcp/cert-manager/post/internal-ca.yaml'), 'Bundle')
         self.assertEqual(bundle['metadata']['name'], volume['configMap']['name'])
-        self.assertEqual(
-            bundle['spec']['target']['namespaceSelector']['matchLabels']['kubernetes.io/metadata.name'],
-            'arc-runners',
-        )
+        recipients = bundle['spec']['target']['namespaceSelector']['matchExpressions']
+        self.assertEqual(len(recipients), 1)
+        self.assertEqual(recipients[0]['key'], 'kubernetes.io/metadata.name')
+        self.assertEqual(recipients[0]['operator'], 'In')
+        self.assertIn('arc-runners', recipients[0]['values'])
         runner = next(c for c in pod['containers'] if c['name'] == 'runner')
         mount = next(v for v in runner['volumeMounts'] if v['name'] == volume['name'])
         self.assertTrue(mount['readOnly'])
@@ -280,12 +291,12 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         self.assertIn(variable, result.stderr)
                         self.assertNotIn('unexpected-kubectl', result.stderr)
 
-    def test_release_pins_tls_capable_artifacts(self):
+    def test_gcp_release_pins_published_delegation_artifacts(self):
         release = load('apps/gcp/github-token-broker/release.yaml')['spec']
-        self.assertEqual(release['chart']['spec']['version'], '0.2.4')
+        self.assertEqual(release['chart']['spec']['version'], '0.2.5')
         self.assertEqual(release['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.11.22-39-g53753c8',
+            'tag': 'v2026.12.13-9-g78724cc7',
         })
 
     def test_native_https_is_activated_with_the_internal_ca_leaf(self):

@@ -5,23 +5,23 @@ This is the deployment companion to the native HTTPS listener in
 HTTPS client in `PingCAP-QE/gitinsight`.
 
 The listener is **enabled on both clusters** (`apps/gcp/github-token-broker` and
-`apps/tencentcloud/github-token-broker`). On GCP the `arc-runners` namespace is
-the only client it was opened for; on TencentCloud no client uses it yet, so no
-namespace is granted the port. Either way that alone does not close the finding:
-the GitInsight client switch and one authorized HTTPS crawl are separate steps,
-and the TencentCloud consumers still call the plaintext listener.
+`apps/tencentcloud/github-token-broker`). Both clusters publish Service HTTPS
+port 443 through internal gateways that re-encrypt to the broker. GCP also
+supports direct ARC access with an explicit CA mount. The GitInsight client
+switch and one authorized HTTPS crawl remain separate verification steps.
 
-For the separate public Google-JWT gateway route (Service port 80, not native
-HTTPS), see [External access to the GitHub token broker](github-token-broker-external.md).
+For the retired public Google-JWT gateway route, see
+[External access to the GitHub token broker](github-token-broker-external.md).
 
 ## What this TLS actually protects
 
-Native HTTPS protects one hop: the ARC runner pod to the broker pod inside the
-cluster. That is why the certificate carries an in-cluster DNS name
-(`github-token-broker.github-token-broker.svc.cluster.local`), why the client is
-handed a CA bundle instead of relying on system trust, and why
+Native HTTPS protects direct ARC-to-broker traffic and the gateway-to-broker
+hop inside each cluster. The certificate carries an in-cluster DNS name
+(`github-token-broker.github-token-broker.svc.cluster.local`). Direct clients
+mount the internal CA; gateway clients use public system roots while the
+BackendTLSPolicy verifies the broker with the internal CA. The dedicated
 `apps/gcp/github-token-broker/networkpolicy-arc-https.yaml` **declares** target
-port 8443 for the `arc-runners` namespace only.
+port 8443 for `arc-runners`; gateway access is declared separately.
 
 Read that NetworkPolicy as intent, not as an enforced boundary: the GCP cluster
 runs with `addonsConfig.networkPolicyConfig.disabled: true` and no Calico or
@@ -60,20 +60,19 @@ still listens on `127.0.0.1:8080` for its own probes, but the Service publishes
 ## Scope and ordering
 
 1. The broker/chart implementation is merged in
-   [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899), and Chart
-   `0.2.2` (which keeps the TLS port out of `networkPolicy.ingressNamespaces`)
-   and image `v2026.11.8-19-g04ea8c8` are published. Both releases pin those
-   artifacts with `server.tls.enabled: true`
-   ([activated configuration](#activated-configuration)); TencentCloud runs the
-   same chart and image, and keeps HTTP-only consumers and no TLS client
-   ([TencentCloud cluster parity](#tencentcloud-cluster-parity)). The broker's
-   existing HTTP 8080, authentication and permissions remain unchanged, so the
-   consumers that have not migrated keep working.
+   [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899).
+   GCP now prepares chart `0.2.5` and image `v2026.12.13-9-g78724cc7` for optional
+   GSA delegation, with `gsa.url` still empty. TencentCloud retains chart
+   `0.2.4` and image `v2026.11.22-39-g53753c8`. Both releases keep native HTTPS
+   enabled with their existing certificate, port and authorization settings
+   ([activated configuration](#activated-configuration)). Version pins are
+   intentionally independent; this rollout does not upgrade TencentCloud.
 2. Certificate issuance and trust distribution are declarative and need no manual
    provisioning: `infrastructure/gcp/cert-manager` installs cert-manager and
    trust-manager, the cluster-internal CA signs
    `apps/gcp/github-token-broker/tls.yaml`, and a trust-manager `Bundle` writes the
-   public CA into the `arc-runners` `github-token-broker-ca` ConfigMap. See
+   public CA into ConfigMap `github-token-broker-ca` in `arc-runners` and
+   `github-token-broker`. See
    [Certificate issuance (automated)](#certificate-issuance-automated) and
    [Public CA on ARC](#public-ca-on-arc).
 3. An operator then verifies the **activated** listener from the actual ARC
@@ -92,28 +91,25 @@ repository owner as a completed fix.
 
 ## Activated configuration
 
-Both releases pin Chart `0.2.2` and image `v2026.11.8-19-g04ea8c8`. The image was
-verified against the completed
-[image release](https://github.com/PingCAP-QE/ee-apps/actions/runs/43348037966);
-its digest is
-`sha256:7430bb2d479a78a0314307ba4331119133a1768ab53bc93b00171e34f2b493f5`.
-`0.2.1` added `networkPolicy.tlsIngressNamespaces` (so enabling TLS does not
-hand the port to every HTTP consumer) and `0.2.2` made both namespace lists
-default to empty; `charts-release.yaml` publishes a version on merge to `main`.
-Verify the selected artifacts again if updating either one.
+The manifests in this change pin these independently published releases:
+
+| Cluster | Chart | Image tag |
+| :--- | :--- | :--- |
+| GCP | `0.2.5` | `v2026.12.13-9-g78724cc7` |
+| TencentCloud | `0.2.4` | `v2026.11.22-39-g53753c8` |
+
+The GCP release is published by
+[ee-apps#1101](https://github.com/PingCAP-QE/ee-apps/pull/1101); its optional
+GSA URL remains empty in this preparation change. Verify actual running images
+after Flux reconciles; a manifest pin alone does not prove deployment.
 
 `apps/gcp/github-token-broker/release.yaml` and
-`apps/tencentcloud/github-token-broker/release.yaml` carry these fields on top of
-their unchanged chart source, authentication, policy and HTTP settings:
+`apps/tencentcloud/github-token-broker/release.yaml` share the following TLS
+values. Keep the per-cloud artifact pins from the table above:
 
 ```yaml
 spec:
-  chart:
-    spec:
-      version: 0.2.2
   values:
-    image:
-      tag: v2026.11.8-19-g04ea8c8
     server:
       tls:
         enabled: true
@@ -131,9 +127,9 @@ The chart maps these values to runtime `server.tls.enabled: true`,
 `server.tls.key_file: /etc/github-token-broker/tls/tls.key`. It mounts the existing
 Secret read-only at `/etc/github-token-broker/tls` without `subPath`, so a renewed
 pair is read on the next handshake without a restart, and it renders Service port
-443 -> `targetPort: https`. `server.address` stays `:8080` -- the chart refuses any
-other value -- and Service port 80, the probes and every existing HTTP consumer
-are untouched.
+443 -> `targetPort: https`. The plaintext listener is retained inside the pod
+for probes; the Service exposes only HTTPS. Gateway clients use the public
+hostname and require no private CA mount.
 
 `server.tls.port` must equal the allowed port in
 `apps/gcp/github-token-broker/networkpolicy-arc-https.yaml`; update both together
@@ -208,9 +204,10 @@ The first command must print `True` and the second `kubernetes.io/tls`.
 `infrastructure/tencentcloud/cert-manager` installs the same cert-manager release
 and the same cluster-internal CA, and
 `apps/tencentcloud/github-token-broker/tls.yaml` issues the same leaf Secret name
-from it. That broker now runs the same chart (`0.2.2`), the same image, and the
-same activated listener (`server.tls.enabled: true`, port 8443, Service 443), so
-both clusters are one recipe.
+from it. TencentCloud retains chart `0.2.4` and image
+`v2026.11.22-39-g53753c8` while GCP prepares its independent GSA upgrade. Both
+keep the same activated listener contract (`server.tls.enabled: true`, port 8443,
+Service 443); parity here refers to HTTPS behavior rather than version pins.
 
 **Jenkins is the first HTTPS client there, and it needs no CA.** The listener is
 published on the cluster's own internal gateway
@@ -261,13 +258,19 @@ able to read it from the broker namespace. Distribution is declarative:
 `infrastructure/gcp/cert-manager/post/internal-ca.yaml` reads `ca.crt` from the
 `internal-ca` Secret in the trust namespace (`cert-manager`) and writes a ConfigMap
 named `github-token-broker-ca` with key `ca.crt` into the namespaces its
-`namespaceSelector` matches, currently only `arc-runners`.
+`namespaceSelector` matches, currently `arc-runners` and `github-token-broker`.
+ARC mounts it for direct broker HTTPS; the broker namespace uses it for the gateway BackendTLSPolicy and,
+once activated, outbound GSA broker TLS.
 
-trust-manager is installed with `app.targetNamespaces: [arc-runners]` and
-`secretTargets.authorizedSecrets: [internal-ca]`, so it can write targets only
-there, and its Secret read access is limited to the trust namespace plus that
-target namespace. It distributes a public trust anchor, not a credential: never
-point a `Bundle` source at a Secret that holds a private key.
+The trust-manager release permits targets in `arc-runners`,
+`github-token-broker` and `infra`. This is its overall permission scope, not the
+recipient list of every Bundle. `Bundle/github-token-broker-ca` selects the first
+two namespaces; the separate `Bundle/eg-internal-backend-ca` in
+`infrastructure/gcp/cert-manager/post/gateway-backend-tls.yaml` targets `infra`.
+Secret access is limited to `authorizedSecrets: [internal-ca]` in the trust
+namespace and permitted target namespaces. Bundles select only public certificate
+keys (`ca.crt` or `tls.crt`); they never distribute `tls.key`. Workloads mount
+ConfigMaps and receive no permission to read the CA Secret.
 
 The runner mounts that ConfigMap at `/etc/github-token-broker/ca` and exports
 `GITINSIGHT_BROKER_CA_FILE` so the GitInsight helper can use the bundle without
@@ -408,8 +411,8 @@ So today:
 - Verifying "only ARC can reach 8443" is not possible on these clusters yet. The
   HTTPS migration evidence is the handshake itself (trusted CA, expected SAN,
   every replica), not the source namespace. That is also why an activated
-  listener with `tlsIngressNamespaces` empty is not isolation — it is simply a
-  port nobody has a CA for yet.
+  listener with `tlsIngressNamespaces` empty is not isolation. CA distribution
+  establishes server trust; caller policy establishes permission to mint tokens.
 
 Turning enforcement on is a separate, cluster-wide change: it applies every
 existing policy at once, so workloads that rely on today's implicit allow-all

@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: gsa-onboarding
 spec:
-  # Three distinct credentials validated before activation; no registrations initially.
+  # Preserve operator registrations and the single-writer ledger during upgrades.
   replicas: 1
   revisionHistoryLimit: 2
   strategy:
@@ -32,13 +32,27 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          # v2026.12.13-4-gae74a870; ee-apps#1097 merge, amd64 + arm64 index.
-          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:344622b4e5aafe7b9475e7f72c8e083edbaa44fa14e761b6a8e5b20f2e01e2e6
+          # v2026.12.13-9-g78724cc7; ee-apps#1101, amd64 + arm64 index.
+          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1
           imagePullPolicy: IfNotPresent
           args:
             - -config=/var/run/secrets/gsa-config/config.json
             - -ledger=/var/lib/gsa-broker/ledger
             - -interval=1m
+            - -credential-listen=:8443
+            - -credential-policy=/etc/gsa-credentials/policy.json
+            - -credential-tls-cert=/etc/gsa-tls/tls.crt
+            - -credential-tls-key=/etc/gsa-tls/tls.key
+          ports:
+            - name: credentials
+              containerPort: 8443
+          # Listener availability only; credential eligibility is checked per request.
+          # Idle/expired registrations must not drain the shared service endpoint.
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: credentials
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -52,6 +66,15 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: api-identity
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            - name: credential-policy
+              mountPath: /etc/gsa-credentials
+              readOnly: true
+            - name: credential-tls
+              mountPath: /etc/gsa-tls
+              readOnly: true
             - name: ledger
               mountPath: /var/lib/gsa-broker
             - name: config
@@ -67,6 +90,25 @@ spec:
               mountPath: /var/run/secrets/gsa-source
               readOnly: true
       volumes:
+        - name: api-identity
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        - name: credential-policy
+          configMap:
+            name: gsa-credential-policy
+        - name: credential-tls
+          secret:
+            secretName: gsa-credential-tls
+            defaultMode: 0440
         - name: ledger
           persistentVolumeClaim:
             claimName: gsa-onboarding-ledger

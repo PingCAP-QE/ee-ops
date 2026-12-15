@@ -6,3 +6,4 @@ resources:
   - pvc.yaml
   - external-secrets.yaml
   - deployment.yaml
+  - credential-api.yaml
