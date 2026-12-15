@@ -6,9 +6,10 @@ broker as the single client entry point.
 
 - No source PAT Secret is created in `ee-cd` or in GitHub token broker. The
   existing source credential stays mounted only in GSA broker's trusted context.
-- `gsa-checkout` has no automatic ServiceAccount token and no GitHub/registry
-  credentials. The checkout Task projects a 10-minute Kubernetes identity
-  into its steps, to authenticate to GitHub token broker.
+- Checkout reuses the existing `github-bot` ServiceAccount and its default
+  Kubernetes token mount to authenticate to GitHub token broker. Its legacy
+  PAT/SSH Secret associations were removed in ee-ops#3122. No dedicated GSA
+  ServiceAccount or custom checkout token projection is needed.
 - GitHub token broker first uses its existing App installation lookup. Only
   `ErrNoInstallation` reaches the configured GSA broker URL; an empty URL
   immediately preserves the original not-found behavior. Other GitHub errors,
@@ -46,13 +47,15 @@ broker keeps its original App-only behavior. Both broker images are pinned to th
 and be validated while client consumers are upgraded separately. Enable the
 URL only in a follow-up after those client rollouts are observed healthy.
 
-Before activation, add the following read-only caller rule to the existing
-private `github-token-broker-policy` GCP Secret, preserving all other grants:
+Before activation, verify the existing `ee-cd/github-bot` rule in the private
+`github-token-broker-policy` GCP Secret permits source reads for the registered
+forks. Extend that rule only where needed, preserving its existing App grants
+and all other callers; do not create a duplicate caller rule. For example:
 
 ```yaml
 - caller:
     namespace: ee-cd
-    service_account: gsa-checkout
+    service_account: github-bot
   allow:
     - owner: pingcap
       repositories: ["*"]
@@ -67,7 +70,7 @@ access. Never upload a PAT into the general broker as a fallback.
 
 This is entry authorization, not an advisory registration. GSA broker remains
 responsible for exact registered repository IDs, expiry and access. Its separate
-caller policy allows only `ee-cd/gsa-checkout` and
+caller policy allows only `ee-cd/github-bot` and
 `tibuild/v2-tibuild-v2` (source metadata reads), and trusts only the
 `github-token-broker/github-token-broker` relay identity.
 
