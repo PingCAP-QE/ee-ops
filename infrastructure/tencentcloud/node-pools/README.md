@@ -80,6 +80,12 @@ One surviving node cannot fit even those existing requests. Increase or resize
 system capacity and verify placement and failure headroom before moving Flux,
 CoreDNS, Kyverno or certificate/secret controllers there.
 
+The initial preparation expanded the TKE-managed system MachineSet
+`np-2gjjp0ux` from two to three machines, with all three Ready. That native pool
+is managed through TKE, separately from these Karpenter manifests, and its
+autoscaling is disabled. Retain the additional capacity until controller
+placement, runtime memory usage and one-node failure headroom have been checked.
+
 Keep node and workload snapshots outside Git, and remeasure actual usage,
 requests, rollout surge and daemon overhead before each migration batch. Ready
 applications, PDBs and PVC bindings are acceptance gates, not a guarantee of
