@@ -24,12 +24,18 @@ spec:
     image:
       tag: v2.8.0@sha256:24c0dd3699e0988520afd2218612758cd97d1f702757b5b4fcf89adaa33ef679
     replicaCount: 2
+    nodeSelector:
+      compute-class: system
     webhook:
       replicaCount: 2
+      nodeSelector:
+        compute-class: system
       image:
         tag: v2.8.0@sha256:24c0dd3699e0988520afd2218612758cd97d1f702757b5b4fcf89adaa33ef679
     certController:
       replicaCount: 2
+      nodeSelector:
+        compute-class: system
       image:
         tag: v2.8.0@sha256:24c0dd3699e0988520afd2218612758cd97d1f702757b5b4fcf89adaa33ef679
     serviceAccount:

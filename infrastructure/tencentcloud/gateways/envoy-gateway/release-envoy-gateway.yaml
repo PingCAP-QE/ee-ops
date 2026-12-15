@@ -22,3 +22,8 @@ spec:
     crds: Create
   upgrade:
     crds: CreateReplace
+  values:
+    deployment:
+      pod:
+        nodeSelector:
+          compute-class: system
