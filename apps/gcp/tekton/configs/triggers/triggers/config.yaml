@@ -12,6 +12,8 @@ spec:
   prune: true
   force: true
   postBuild:
+    substitute:
+      STORAGE_CLASSNAME_RWO: hyperdisk-rwo
     substituteFrom:
       - kind: ConfigMap
         name: tibuild-build-scenarios
