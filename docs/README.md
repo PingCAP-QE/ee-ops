@@ -15,6 +15,8 @@ This directory contains repository design notes, migration guides, and operation
 - `external-secrets-scope.md`: generated inventory of the namespaces and GCP secrets reachable through `ClusterSecretStore/ee-gcp-sm`, plus the trust-domain split planned to narrow it
 - `gcp-gateway-backend-tls.md`: authenticated GKE-to-Envoy TLS, caller audit, staged rollout and runtime acceptance gates
 
+- `gcp-network-policy-enablement.md`: GKE NetworkPolicy rule repairs, temporary compatibility ownership, staged removal and recovery gates
+
 ## Notes
 
 Many documents in this repository are design-oriented and scoped to a specific subsystem.

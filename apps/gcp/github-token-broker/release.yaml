@@ -106,11 +106,14 @@ spec:
           ports:
             - protocol: TCP
               port: 8443
-        # DNS.
+        # Ordinary kube-dns backend Pods; no NodeLocal DNSCache in this cluster.
         - to:
             - namespaceSelector:
                 matchLabels:
                   kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
           ports:
             - protocol: UDP
               port: 53
@@ -119,10 +122,13 @@ spec:
         # Kubernetes API (TokenReview/readiness) and GitHub API.
         - to:
             - ipBlock:
-                # Cluster service CIDR.
-                cidr: 10.116.0.0/20
+                # Exact kubernetes.default Service IP, not the Service CIDR.
+                # The Service has no selector; its backend is the GKE control
+                # plane, not a Pod. See the API address update runbook.
+                cidr: 10.116.0.1/32
             - ipBlock:
-                # Private endpoint behind kubernetes.default (after Service DNAT).
+                # EndpointSlice/private endpoint (after Service DNAT).
+                # Revalidated 2026-12-16; update together with prow-egress.
                 cidr: 10.128.0.37/32
             - ipBlock:
                 # GitHub API ranges from https://api.github.com/meta.

@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# No namespace transformer: policies intentionally span nine existing namespaces.
+resources:
+  - dl.yaml
+  - dl-approval.yaml
+  - ee-authz.yaml
+  - ee-cd.yaml
+  - flux-system.yaml
+  - github-token-broker.yaml
+  - kafka.yaml
+  - prow.yaml
+  - tibuild.yaml

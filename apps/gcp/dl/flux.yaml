@@ -55,6 +55,14 @@ spec:
   path: ./apps/gcp/dl/delivery
   prune: true
   timeout: 10m
+  # Native global GKE LB IPv4 sources: both proxy ranges on 80; health checks
+  # on 8001 use only the health-check range (also a proxy source on 80).
+  # Keep substitution local: parent `apps` also renders nested Kustomizations
+  # whose application variables must not be expanded by this owner.
+  postBuild:
+    substitute:
+      GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR: "35.191.0.0/16"
+      GKE_GLOBAL_LB_ADDITIONAL_PROXY_IPV4_CIDR: "130.211.0.0/22"
   healthChecks:
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease

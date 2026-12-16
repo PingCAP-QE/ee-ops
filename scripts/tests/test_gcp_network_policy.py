@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Offline traffic contracts for repaired rules and the temporary allow-all layer.
+
+Models the selectors, TCP ports and CIDRs used here, not CNI, NAT, existing
+connections or authentication. Runtime positive/negative probes remain required.
+Uses kustomize/yq and the CI-pinned Flux CLI; no cluster access.
+"""
+
+import ipaddress
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPAT_NAMESPACES = {
+    'dl', 'dl-approval', 'ee-authz', 'ee-cd', 'flux-system',
+    'github-token-broker', 'kafka', 'prow', 'tibuild',
+}
+
+
+def documents(yaml):
+    return json.loads(subprocess.check_output(
+        ['yq', 'eval-all', '-j', '[.]', '-'], input=yaml, text=True))
+
+
+def render_delivery(overrides=None):
+    # Exercise real Flux substitution from the owning child Kustomization.
+    owner = next(doc for doc in documents((ROOT / 'apps/gcp/dl/flux.yaml').read_text())
+                 if doc['metadata']['name'] == 'dl-delivery')
+    if overrides is not None:
+        owner['spec']['postBuild']['substitute'] = overrides
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / 'owner.json'
+        config.write_text(json.dumps(owner))
+        result = subprocess.run([
+            'flux', 'build', 'kustomization', 'dl-delivery', '--dry-run',
+            '--strict-substitute', '--path', str(ROOT / 'apps/gcp/dl/delivery'),
+            '--kustomization-file', str(config),
+        ], capture_output=True, text=True, check=True)
+    return documents(result.stdout)
+
+
+def render(path):
+    if path == 'apps/gcp/dl/delivery':
+        docs = render_delivery()
+        return [doc for doc in docs if doc and doc['kind'] == 'NetworkPolicy']
+    yaml = subprocess.check_output(['kustomize', 'build', str(ROOT / path)], text=True)
+    docs = documents(yaml)
+    return [doc for doc in docs if doc and doc['kind'] == 'NetworkPolicy']
+
+
+def endpoint(namespace, labels=None, ip='10.112.1.10'):
+    return {'namespace': namespace, 'labels': labels or {}, 'ip': ip}
+
+
+def matches(selector, labels):
+    if any(labels.get(k) != v for k, v in selector.get('matchLabels', {}).items()):
+        return False
+    for expression in selector.get('matchExpressions', []):
+        if expression['operator'] != 'In':
+            raise ValueError('Unsupported selector in offline model')
+        if labels.get(expression['key']) not in expression['values']:
+            return False
+    return True
+
+
+def peer_matches(peer, other, namespace):
+    if 'ipBlock' in peer:
+        block = peer['ipBlock']
+        address = ipaddress.ip_address(other['ip'])
+        return (address in ipaddress.ip_network(block['cidr']) and not any(
+            address in ipaddress.ip_network(cidr) for cidr in block.get('except', [])))
+    if 'namespaceSelector' in peer:
+        if other['namespace'] is None or not matches(peer['namespaceSelector'], {
+                'kubernetes.io/metadata.name': other['namespace']}):
+            return False
+    elif 'podSelector' in peer and other['namespace'] != namespace:
+        return False
+    if 'podSelector' in peer:
+        return other['namespace'] is not None and matches(peer['podSelector'], other['labels'])
+    return True
+
+
+def allows(policies, direction, subject, other, port, protocol='TCP'):
+    selected = [p for p in policies
+                if p['metadata'].get('namespace') == subject['namespace']
+                and direction in p['spec']['policyTypes']
+                and matches(p['spec']['podSelector'], subject['labels'])]
+    if not selected:
+        return True
+    peer_key = 'from' if direction == 'Ingress' else 'to'
+    for policy in selected:
+        for rule in policy['spec'].get(direction.lower(), []):
+            if 'ports' in rule and not any(
+                    p.get('protocol', 'TCP') == protocol and p.get('port') == port
+                    for p in rule['ports']):
+                continue
+            if peer_key not in rule or any(peer_matches(
+                    peer, other, subject['namespace']) for peer in rule[peer_key]):
+                return True
+    return False
+
+
+class GCPNetworkPolicyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rules = [policy for path in (
+            'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
+            'apps/gcp/dl-approval/prereq'
+        ) for policy in render(path)]
+        # The chart-owned broker policy consumes these exact egress values.
+        # Chart rendering is outside this selector/port model.
+        broker = documents((ROOT / 'apps/gcp/github-token-broker/release.yaml').read_text())[0]
+        cls.rules.append({
+            'metadata': {'name': 'github-token-broker', 'namespace': 'github-token-broker'},
+            'spec': {'podSelector': {}, 'policyTypes': ['Egress'],
+                     'egress': broker['spec']['values']['networkPolicy']['egress']},
+        })
+        cls.compat = render('infrastructure/gcp/network-policy-enablement')
+
+    def test_prow_can_forward_only_to_the_intended_tekton_peer(self):
+        source = endpoint('prow')
+        for namespace, listener, port, expected in (
+            ('ee-cd', 'github', 8080, True),
+            ('ee-cd', 'notify', 8080, False),
+            ('ee-cd', 'github', 9000, False),
+            ('untrusted', 'github', 8080, False),
+        ):
+            with self.subTest(namespace=namespace, listener=listener, port=port):
+                target = endpoint(namespace, {'eventlistener': listener}, '10.112.2.10')
+                self.assertEqual(allows(self.rules, 'Egress', source, target, port), expected)
+                if expected:
+                    self.assertTrue(allows(self.rules, 'Ingress', target, source, port))
+
+    def test_delivery_callbacks_preserve_task_and_namespace_boundaries(self):
+        for task, listener in (
+            ('pingcap-deliver-images', 'notify'),
+            ('pingcap-deliver-binaries', 'harbor'),
+        ):
+            target = endpoint('ee-cd', {'eventlistener': listener})
+            for namespace, source_task, port, expected in (
+                ('ee-cd', task, 8080, True),
+                ('ee-cd', task, 9000, False),
+                ('ee-cd', 'pingcap-build-images', 8080, False),
+                ('untrusted', task, 8080, False),
+            ):
+                with self.subTest(task=task, namespace=namespace, port=port):
+                    source = endpoint(namespace, {'tekton.dev/task': source_task})
+                    self.assertEqual(allows(self.rules, 'Ingress', target, source, port), expected)
+            # The same delivery Task must not open ingress to arbitrary build Pods.
+            self.assertFalse(allows(self.rules, 'Ingress', endpoint('ee-cd'),
+                                    endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
+
+    def test_native_lb_reaches_only_public_data_and_health_ports(self):
+        labels = {'app.kubernetes.io/name': 'dl', 'app.kubernetes.io/instance': 'dl-public'}
+        public = endpoint('dl', labels)
+        management = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl-management'})
+        for ip in ('35.191.1.1', '130.211.1.1'):
+            source = endpoint(None, ip=ip)
+            for port in (80, 8001):
+                with self.subTest(ip=ip, port=port):
+                    expected = port == 80 or ip == '35.191.1.1'
+                    self.assertEqual(allows(self.rules, 'Ingress', public, source, port), expected)
+                    self.assertFalse(allows(self.rules, 'Ingress', management, source, port))
+            self.assertFalse(allows(self.rules, 'Ingress', public, source, 8080))
+        self.assertFalse(allows(self.rules, 'Ingress', public,
+                                endpoint(None, ip='203.0.113.10'), 80))
+        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 80))
+        # infra is an existing application-path peer on 80, not a health prober.
+        self.assertTrue(allows(self.rules, 'Ingress', public, endpoint('infra'), 80))
+        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('infra'), 8001))
+        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 8001))
+        # GA uploads call the distinct legacy Service, not management/public.
+        legacy = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl'})
+        self.assertTrue(allows(self.rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
+
+    def test_lb_variables_are_applied_by_the_actual_flux_owner(self):
+        values = {'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24',
+                  'GKE_GLOBAL_LB_ADDITIONAL_PROXY_IPV4_CIDR': '203.0.113.0/24'}
+        policies = [d for d in render_delivery(values) if d and d['kind'] == 'NetworkPolicy']
+        public = next(p for p in policies if p['metadata']['name'] == 'dl-public-delivery')
+        for rule in public['spec']['ingress']:
+            expected = set(values.values()) if rule['ports'][0]['port'] == 80 else {
+                values['GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR']}
+            self.assertEqual({p['ipBlock']['cidr'] for p in rule['from'] if 'ipBlock' in p},
+                             expected)
+        with self.assertRaises(subprocess.CalledProcessError):
+            render_delivery({'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24'})
+
+    def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
+        callers = (
+            endpoint('prow'),
+            endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
+                                     'app.kubernetes.io/instance': 'dl-approval'}),
+            endpoint('github-token-broker'),
+        )
+        for caller in callers:
+            for protocol in ('TCP', 'UDP'):
+                # A replacement DNS backend with a different IP needs no rule edit.
+                for ip in ('10.112.4.39', '10.112.99.10'):
+                    dns = endpoint('kube-system', {'k8s-app': 'kube-dns'}, ip)
+                    self.assertTrue(allows(self.rules, 'Egress', caller, dns, 53, protocol))
+                for peer in (endpoint('kube-system', {'k8s-app': 'unrelated'}),
+                             endpoint('untrusted', {'k8s-app': 'kube-dns'})):
+                    self.assertFalse(allows(self.rules, 'Egress', caller, peer, 53, protocol))
+            self.assertFalse(allows(self.rules, 'Egress', caller,
+                                    endpoint('kube-system', {'k8s-app': 'kube-dns'}), 54))
+
+    def test_api_exception_does_not_open_the_service_cidr(self):
+        for caller in (endpoint('prow'), endpoint('github-token-broker')):
+            for ip, allowed in (('10.116.0.1', True), ('10.128.0.37', True),
+                                ('10.116.0.2', False), ('10.128.0.38', False)):
+                with self.subTest(caller=caller['namespace'], ip=ip):
+                    self.assertEqual(allows(self.rules, 'Egress', caller,
+                                            endpoint(None, ip=ip), 443), allowed)
+                    if allowed:
+                        self.assertFalse(allows(self.rules, 'Egress', caller,
+                                                endpoint(None, ip=ip), 8443))
+
+    def test_compatibility_is_explicitly_full_access_and_removable_per_namespace(self):
+        self.assertEqual(len(self.compat), len(COMPAT_NAMESPACES))
+        self.assertEqual({p['metadata']['namespace'] for p in self.compat}, COMPAT_NAMESPACES)
+        source = endpoint('untrusted')
+        for policy in self.compat:
+            namespace = policy['metadata']['namespace']
+            target = endpoint(namespace)
+            for direction in ('Ingress', 'Egress'):
+                self.assertTrue(allows([policy], direction, target, source, 12345))
+        listener = endpoint('ee-cd', {'eventlistener': 'notify'})
+        combined = self.rules + self.compat
+        self.assertTrue(allows(combined, 'Ingress', listener, source, 8080))
+        remaining = [p for p in combined if not (
+            p['metadata']['name'] == 'netpol-enablement-compat'
+            and p['metadata']['namespace'] == 'ee-cd')]
+        self.assertFalse(allows(remaining, 'Ingress', listener, source, 8080))
+        # Removing ee-cd's bypass leaves the independent prow bypass intact.
+        self.assertTrue(allows(remaining, 'Egress', endpoint('prow'), source, 12345))
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
