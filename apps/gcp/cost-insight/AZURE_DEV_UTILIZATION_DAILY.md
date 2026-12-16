@@ -2,10 +2,9 @@
 
 ## Scope and default hold
 
-**Both CronJobs remain suspended; this is not an activation.** The pinned
-`cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1`
-lacks the daily CLI. Before use, replace it in both templates with the same
-independently accepted, published digest; do not guess tags or manually run these templates.
+Both CronJobs pin the [published daily CLI image](https://github.com/PingCAP-QE/ee-apps/actions/runs/49739712088).
+Keep them suspended until preflight passes. The first new billing day is 2026-12-14
+(2026-12-17 at 18:00 Asia/Shanghai); do not replay the completed historical range.
 
 - At 18:00 Asia/Shanghai (10:00 UTC), publisher selects the single day `UTC today - 3`
   using existing `cost-insight-gcp-billing`; at 18:05 drain collects Azure using
@@ -71,8 +70,8 @@ each need explicit authorization; keep both schedules suspended through steps 1â
    read-only discovery before claim (including BQ failure), gap rules above, 65-minute
    wait/timeout, owner/CAS fencing, zero inventory, SQL identity/count/hash validation,
    bypass and `committed=end` postcheck. Verify rollover preserves the last real settled
-   record, without takeover of unsettled/uncertain writes. Replace both image digests;
-   verify UID 1000, read-only-root, amd64, executable and dependencies.
+   record, without takeover of unsettled/uncertain writes. Verify both image pins match
+   the release, plus UID 1000, read-only-root, amd64, executable and dependencies.
 2. Secret owner provisions a **new independently random** GSM value at
    `gcp_cost_insight_azure_utilization_daily_kafka_password`; never copy another user's
    password. Existing `ee-gcp-sm` access must suffice; missing permission needs separate

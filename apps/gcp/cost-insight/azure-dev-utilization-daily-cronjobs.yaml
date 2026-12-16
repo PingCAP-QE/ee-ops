@@ -40,8 +40,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: publish
-              # Existing released image, NOT the new daily CLI. Replace before activation.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-21-gc41b4aef@sha256:db698929b146b087e3cfb08fbff9c9919c94cfff31e225ea16cd712faa50ed75
               command: [cost-insight]
               args: [azure-utilization-daily, --phase, publish, --profile, /run/config/azure-profile.json]
               envFrom:
@@ -174,8 +173,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: drain
-              # Existing released image, NOT the new daily CLI. Replace before activation.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-21-gc41b4aef@sha256:db698929b146b087e3cfb08fbff9c9919c94cfff31e225ea16cd712faa50ed75
               command: [cost-insight]
               args: [azure-utilization-daily, --phase, drain, --profile, /run/config/azure-profile.json]
               envFrom:
