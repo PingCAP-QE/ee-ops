@@ -41,11 +41,20 @@ file, which the published reviewer reads again for every Kubernetes API request.
 
 ## Rollout prerequisites
 
-This is the preparation rollout: `gsa.url` stays empty, so the updated token
-broker keeps its original App-only behavior. Both broker images are pinned to the published ee-apps#1101 release
-`v2026.12.13-9-g78724cc7`; chart `0.2.5` is published. The new GSA API can reconcile
-and be validated while client consumers are upgraded separately. Enable the
-URL only in a follow-up after those client rollouts are observed healthy.
+The GCP broker configuration enables `gsa.url` at
+`https://gsa-onboarding.tibuild.svc:8443`, using the existing CA bundle. Both
+broker images are pinned to the published ee-apps#1101 release
+`v2026.12.13-9-g78724cc7` and chart `0.2.5`. Tibuild's API/worker were upgraded
+through [ee-ops#3126](https://github.com/PingCAP-QE/ee-ops/pull/3126); chatops and
+the CI helper also carry the no-cache client behavior. Recheck actual deployment
+health, the exact registered fork's access and the private policy before merging
+activation or re-enabling the URL. Resource readiness alone is insufficient.
+
+To roll back delegation, clear `gsa.url` in the GCP HelmRelease and reconcile it.
+Verify the runtime config no longer contains the GSA endpoint and normal App
+requests still succeed. Keep registrations and the persistent ledger intact;
+do not remove existing caller/App grants when reverting an added fork grant.
+URL activation does not itself create builds or publish artifacts.
 
 Before activation, verify the existing `ee-cd/github-bot` rule in the private
 `github-token-broker-policy` GCP Secret permits source reads for the registered

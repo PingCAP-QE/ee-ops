@@ -12,8 +12,12 @@ The GitOps state runs **one replica**, pinned to the multi-platform digest from
 `ee-apps` merge `78724cc78a904861e17ca45b446ad541ea1f624a` (release tag
 `v2026.12.13-9-g78724cc7`, index
 `sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1`).
-The preparation rollout keeps GitHub token broker's `gsa.url` empty; enabling
-source credential delegation is a separate rollout after client upgrades.
+GitHub token broker's `gsa.url` points to this internal HTTPS service after the
+client/helper upgrade rollout. Before merging activation or re-enabling it,
+verify the current deployments, private caller policy and protected credential
+path described in the runtime contract below. Clearing `gsa.url` restores the
+original App-only behavior; it does not revoke collaborator access or delete
+the existing ledger. Changing this URL does not submit a product build.
 The three distinct credential roles remain: management is `ti-chi-bot` with `repo`, invitations are
 `ti-security-bot` with `repo:invite`, and source is `ti-security-bot` with `repo`.
 Validate actual invitation acceptance with a no-vulnerability canary; an
