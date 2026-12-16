@@ -41,16 +41,39 @@ file, which the published reviewer reads again for every Kubernetes API request.
 
 ## Rollout prerequisites
 
-The GCP broker configuration enables `gsa.url` at
-`https://gsa-onboarding.tibuild.svc:8443`, using the existing CA bundle. Both
-broker images are pinned to the published ee-apps#1101 release
-`v2026.12.13-9-g78724cc7` and chart `0.2.5`. Tibuild's API/worker were upgraded
-through [ee-ops#3126](https://github.com/PingCAP-QE/ee-ops/pull/3126); chatops and
-the CI helper also carry the no-cache client behavior. Recheck actual deployment
-health, the exact registered fork's access and the private policy before merging
-activation or re-enabling the URL. Resource readiness alone is insufficient.
+The GCP GitHub token broker uses chart `0.2.6` and the ee-apps#1116 merge
+image `v2026.12.13-20-gb94acbab`. Upgrade every replica to this image first;
+verify the running image and Helm readiness before adding `gsa.repositoryPatterns`.
+Older binaries reject the new field and retain their last valid configuration.
+During the image-only phase, new replicas fail closed for GSA requests until
+explicit patterns are configured. Complete both phases in the same rollout window.
 
-To roll back delegation, clear `gsa.url` in the GCP HelmRelease and reconcile it.
+The second phase keeps `gsa.url` at
+`https://gsa-onboarding.tibuild.svc:8443`, with the existing CA bundle, and sets:
+
+```yaml
+gsa:
+  repositoryPatterns:
+    - "pingcap/*-ghsa-*"
+    - "PingCAP-QE/*-ghsa-*"
+```
+
+These are deployment-specific candidate patterns verified against the currently
+enabled private registrations, not a required naming convention or authorization
+for every matching repository. Change the explicit patterns when approved fork
+names differ. The private caller policy and GSA registration checks remain
+mandatory; missing patterns disable delegation even with a URL. Only a missing
+App installation and an authorized single-repository `contents: read` request
+can delegate. Other App failures never delegate. TencentCloud has no GSA endpoint.
+
+The independent GSA worker remains pinned to its existing ee-apps#1101 digest.
+Tibuild's API/worker were upgraded through
+[ee-ops#3126](https://github.com/PingCAP-QE/ee-ops/pull/3126); chatops and the CI
+helper also carry the no-cache client behavior. Recheck actual deployment health,
+the exact registered fork's access and the private policy before activating or
+re-enabling delegation. Resource readiness alone is insufficient.
+
+To disable delegation, clear `gsa.repositoryPatterns` or `gsa.url` in the GCP HelmRelease and reconcile it.
 Verify the runtime config no longer contains the GSA endpoint and normal App
 requests still succeed. Keep registrations and the persistent ledger intact;
 do not remove existing caller/App grants when reverting an added fork grant.
@@ -68,7 +91,7 @@ and all other callers; do not create a duplicate caller rule. For example:
   allow:
     # Repeat for each registered upstream owner (for example pingcap or tikv).
     - owner: "<registered-upstream-owner>"
-      repositories: ["*"]
+      repositories: ["<approved-registered-fork-name>"]
       max_permissions:
         contents: read
 ```
