@@ -29,7 +29,8 @@ def test_machine_crons_pin_tested_build_and_keep_phase_credentials_separate():
         assert spec['schedule'] == schedule and spec['timeZone'] == 'Asia/Shanghai'
         assert spec['suspend'] is True and spec['concurrencyPolicy'] == 'Forbid'
         job = spec['jobTemplate']['spec']
-        assert job['backoffLimit'] == 0 and job['activeDeadlineSeconds'] <= 3600
+        assert job['backoffLimit'] == 0
+        assert job['activeDeadlineSeconds'] == {'tencent': 3600, 'aws-plan': 1800, 'aws-work': 14400}[phase]
         pod = job['template']['spec']
         assert pod['serviceAccountName'] == sa and pod['automountServiceAccountToken'] is False
         assert pod['restartPolicy'] == 'Never'

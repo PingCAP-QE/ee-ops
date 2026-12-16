@@ -12,7 +12,7 @@ import copy
 
 import pytest
 from sqlalchemy import create_engine, event, select, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, OperationalError
 
 from cost_insight.utilization import policy, store
 from cost_insight.utilization.schema import contexts, machines, metadata, tasks, workloads
@@ -414,12 +414,69 @@ def test_aws_plan_and_worker_reconcile_exact_identity_and_zero_cpu(engine, state
     assert len(cloudwatch.measured) == 2
 
 
-def test_aws_can_continue_a_second_bounded_batch_of_only_pending_work(engine, state, cloudwatch):
+@pytest.mark.parametrize('count', [21, 5000])
+def test_aws_ten_task_batches_recycle_idle_connections_and_finish_the_whole_day(engine, state, cloudwatch, count):
     day = daily.target_day()
-    daily.plan_aws(engine, state, day, BigQuery(day, count=1001))
+    daily.plan_aws(engine, state, day, BigQuery(day, count=count))
+    recycled_after = []
+    event.listen(engine, 'engine_disposed', lambda _: recycled_after.append(len(cloudwatch.measured)))
     daily.work_aws(engine, state, day, state.read()[1])
     assert state.read()[1]['status'] == 'done'
-    assert len(cloudwatch.measured) == 1001
+    assert len(cloudwatch.measured) == len(set(cloudwatch.measured)) == count
+    # Real native SQLite task claims/results, with a fresh pool before the first
+    # ten tasks and after every acknowledged batch, including the final partial.
+    assert recycled_after == [*range(0, count, 10), count]
+
+
+def test_aws_db_disconnect_after_one_committed_batch_is_not_replayed(engine, state, cloudwatch):
+    day = daily.target_day()
+    daily.plan_aws(engine, state, day, BigQuery(day, count=21))
+    publication = state.read()[1]
+    disposals = []
+    event.listen(engine, 'engine_disposed', lambda _: disposals.append(1))
+
+    def disconnect(conn, cursor, statement, parameters, context, executemany):
+        if len(disposals) >= 2 and statement.lstrip().upper().startswith('SELECT'):
+            raise OperationalError(statement, parameters, RuntimeError(2013, 'lost connection'))
+
+    event.listen(engine, 'before_cursor_execute', disconnect)
+    try:
+        with pytest.raises(OperationalError):
+            daily.work_aws(engine, state, day, publication)
+    finally:
+        event.remove(engine, 'before_cursor_execute', disconnect)
+    assert len(cloudwatch.measured) == 10 and len(disposals) == 2
+    assert state.read()[1]['status'] == 'working'
+    with engine.connect() as conn:
+        statuses = conn.execute(select(tasks.c.status)).scalars().all()
+    assert statuses.count('done') == 10 and statuses.count('pending') == 11
+    # A second invocation cannot take over the uncertain state or re-read CPU.
+    with pytest.raises(ValueError, match='state changed'):
+        daily.work_aws(engine, state, day, publication)
+    assert len(cloudwatch.measured) == 10
+
+
+def test_aws_time_budget_stops_before_starting_another_batch(engine, state, cloudwatch, monkeypatch):
+    day = daily.target_day()
+    daily.plan_aws(engine, state, day, BigQuery(day, count=21))
+    clock = iter([0, 0, daily.AWS_WORK_SECONDS])
+    monkeypatch.setattr(daily, 'time', SimpleNamespace(monotonic=lambda: next(clock)))
+    with pytest.raises(ValueError, match='time budget exhausted'):
+        daily.work_aws(engine, state, day, state.read()[1])
+    assert len(cloudwatch.measured) == 10
+    assert state.read()[1]['status'] == 'working'
+    assert sum(row['cpu_peak_percent'] is not None
+               for row in daily.machine_rows(engine, daily.aws.ACCOUNT_ID, day)) == 10
+
+
+def test_aws_not_due_pending_tasks_fail_without_spinning_or_cloud_reads(engine, state, cloudwatch):
+    day = daily.target_day()
+    daily.plan_aws(engine, state, day, BigQuery(day, count=21))
+    with engine.begin() as conn:
+        conn.execute(tasks.update().values(due_at=datetime.now(UTC).replace(tzinfo=None)+timedelta(days=1)))
+    with pytest.raises(ValueError, match='no progress'):
+        daily.work_aws(engine, state, day, state.read()[1])
+    assert cloudwatch.measured == [] and state.read()[1]['status'] == 'working'
 
 
 def test_aws_missing_cpu_stops_without_requery_or_false_completion(engine, state, cloudwatch):

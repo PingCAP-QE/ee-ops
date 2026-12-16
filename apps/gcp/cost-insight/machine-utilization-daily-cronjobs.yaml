@@ -264,7 +264,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 3600
+      # 5,000 x observed ~1.7s = 142min; include planner wait and verification.
+      activeDeadlineSeconds: 14400
       ttlSecondsAfterFinished: 1209600
       template:
         metadata:

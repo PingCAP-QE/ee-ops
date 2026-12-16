@@ -107,10 +107,17 @@ an audit of all pre-existing IAM/SQL permissions.
 3. Worker waits read-only for this date's `ready`, for at most 20 minutes. It does
    no DB/cloud collection while waiting. Missing/old/unsettled/future evidence or
    timeout cannot be treated as a successful day.
-4. Claim `working`; drain the original direct date worker in batches of 1,000,
-   at most five calls. Continue only for unattempted pending work with progress.
-   Retry, missing CPU, fencing, ignored tasks, wrong inventory or no progress
-   stops immediately; no automatic provider retry loop or Kafka dispatch.
+4. Claim `working`; drain the original direct date worker in batches of **10**,
+   at most **500 calls** for the unchanged 5,000-machine cap. Dispose only this
+   Job's idle SQL pool before the first batch and after each acknowledged,
+   validated batch (including the final partial batch). Native calls return all
+   their connections before disposal; checked-out transactions are not killed.
+   Continue only for unattempted pending work with progress. No next batch starts
+   after the **3-hour collection budget**; an in-flight batch is not interrupted
+   by this check. Retry, missing CPU, fencing, ignored tasks, DB exception,
+   wrong inventory or no progress stops immediately. There is no SQL/transaction
+   replay, automatic provider retry loop or Kafka dispatch; completed checkpoints
+   remain committed and uncertain `working` state still requires reviewed recovery.
 5. Exact fact/task identity sets and day windows must match the fresh CUR count
    and hash, every task must be `done`, and every CPU average/peak pair valid
    (including `(0,0)`). Only then publish `done`.
@@ -141,9 +148,36 @@ stays absent. Replanning does not remeasure completed CPU or remove known IDs.
 ## Load avoidance, deadlines and operations
 
 All three use `Forbid`, no Job/process retries, 10-minute scheduling deadline,
-14-day TTL and five successful/failed histories. Execution deadlines are one hour
-for Tencent/reader and 30 minutes for planner (reader's 20-minute wait is included).
-Pending is not a successful run. Job deadlines are not extended on delayed start.
+14-day TTL and five successful/failed histories. Execution deadlines are **one
+hour for Tencent**, **30 minutes for planner**, and **4 hours for the AWS reader**
+(including its 20-minute planner wait). The reader stops starting collection
+batches after 3 hours, leaving nominal allowance for waiting, startup and final
+whole-day verification before the hard Job deadline. Pending is not a successful
+run. Job deadlines are not extended on delayed start.
+
+The AWS change follows the December 16 production backfill: large native batches
+stopped on two dates with DB disconnects (one confirmed errno 2013 on SELECT),
+while ten-task calls plus idle-pool disposal completed 416/416 with independent
+verification. This is a measured mitigation, **not proof of the physical failure
+cause or a guarantee against future disconnects**. Operational evidence is in
+`ee-apps/_artifacts/util-aws-1612/backfill/day.py`,
+`r4-supervised-stream.jsonl` and `second-day-verify-r4.jsonl`.
+At the observed approximately **1.7 seconds/machine**, 870 machines need about
+25 minutes; 5,000 need 8,500 seconds (142 minutes), so a one-hour Job cannot cover
+the admitted maximum. The three-hour collection allowance gives roughly 27%
+margin over that 5,000-machine extrapolation, and the four-hour Job adds room for
+wait/verification/latency. This is not an upper-bound runtime prediction: slower
+source/SQL calls can still exhaust the budget or hard deadline. No uncertain
+write is replayed to meet the schedule.
+
+A late AWS reader can now run from 20:15 through 00:15 Beijing time. The target day
+is fixed before collection and never rolls to a different date at midnight.
+Projected Kube/AWS token files continue rotating; clients reread those paths.
+The longer job may overlap later billing schedules (including F04/weekly jobs):
+one-way startup avoidance is unchanged, not a lock covering future starts.
+Do not enable overlap or assume the longer deadline grants it; review the actual
+load window before activation. A timed-out/partial day remains nonterminal until
+an explicitly reviewed recovery, not automatic replay or a false whole-day PASS.
 
 Before starting DB/cloud work, a namespace Job list must succeed and show no
 other nonterminal cost Job (including Pending/manual rebuilds). Known cost labels,

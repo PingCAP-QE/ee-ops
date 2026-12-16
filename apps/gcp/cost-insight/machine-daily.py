@@ -19,6 +19,8 @@ from cost_insight.utilization.schema import contexts, machines, tasks, workloads
 
 STATE_PATH = '/api/v1/namespaces/apps/configmaps/aws-ec2-utilization-daily-state'
 MAX_CANDIDATES = 5000
+AWS_WORK_BATCH_SIZE = 10
+AWS_WORK_SECONDS = 3 * 3600
 
 
 class DailyError(ValueError):
@@ -341,19 +343,28 @@ def work_aws(engine, state, day, publication):
     verify_plan(engine, day, publication)
     claimed = state.replace(publication, {**publication, 'status': 'working', 'owner': state.owner})
     done = 0
-    # At most 5,000 candidates, 1,000 selected per call; only unattempted pending
-    # work may continue. Missing source/lease/retry/zero progress stops this run.
-    for _ in range(5):
-        result = runner.collect_machine_backfill(engine, None, [day], account_id=aws.ACCOUNT_ID, limit=1000)
+    deadline = time.monotonic() + AWS_WORK_SECONDS
+    # Production backfill verified ten-task batches plus idle-pool recycling.
+    # At most 500 batches cover 5,000 machines; never retry an uncertain call.
+    engine.dispose()
+    for _ in range((MAX_CANDIDATES + AWS_WORK_BATCH_SIZE - 1) // AWS_WORK_BATCH_SIZE):
+        require(time.monotonic() < deadline, 'EC2 collection time budget exhausted; no next batch')
+        result = runner.collect_machine_backfill(
+            engine, None, [day], account_id=aws.ACCOUNT_ID, limit=AWS_WORK_BATCH_SIZE,
+        )
         statuses = result['checkpoint_counts']
         require(not any(result.get(k, 0) for k in ('retry', 'fenced', 'ignored'))
                 and set(statuses) <= {'done', 'pending'}
                 and sum(statuses.values()) == publication['candidates'], 'EC2 source/lease/checkpoint failure')
         current = statuses.get('done', 0)
+        require(current == publication['candidates']
+                or (current > done and result['selected_ready_tasks'] > 0), 'EC2 drain made no progress')
+        # Native reads/transactions have returned; only this Job's idle pool is
+        # closed. This does not interrupt checked-out connections or replay SQL.
+        engine.dispose()
         emit('aws_ec2_batch', day=str(day), done=current, candidates=publication['candidates'])
         if current == publication['candidates']:
             break
-        require(current > done and result['selected_ready_tasks'] > 0, 'EC2 drain made no progress')
         done = current
     verify_plan(engine, day, publication, complete=True)
     state.replace(claimed, {**claimed, 'status': 'done'})
