@@ -33,7 +33,8 @@ selection, not caller authentication; preserve webhook HMAC and application auth
 | prow Pods | ee-cd, `eventlistener=github` | TCP 8080 egress | Other listeners, build Pods, other namespaces/ports |
 | ee-cd, Task `pingcap-deliver-images` | ee-cd, `eventlistener=notify` | TCP 8080 ingress | Same label in another namespace, other TaskRun Pods |
 | ee-cd, Task `pingcap-deliver-binaries` | ee-cd, `eventlistener=harbor` | TCP 8080 ingress | Other TaskRun Pods and other listener ports |
-| Native GKE global LB / health checks | dl-public | TCP 80 and 8001 from `35.191.0.0/16`, `130.211.0.0/22` | dl-management, arbitrary client CIDRs, other ports |
+| Native GKE global LB proxies | dl-public | TCP 80 from `35.191.0.0/16`, `130.211.0.0/22` | dl-management, arbitrary client CIDRs, other ports |
+| Native GKE IPv4 health probers | dl-public | TCP 8001 from `35.191.0.0/16` only | `130.211.0.0/22`, namespace-wide infra access, other ports |
 
 The callback targets are defaults in ci's `tekton/v1/tasks/delivery/` Tasks,
 used by `tekton/v1/pipelines/pingcap-build-package-linux.yaml` without overriding
@@ -42,8 +43,9 @@ for build Pods and do not open every EventListener to all TaskRuns.
 
 `dl-public` attaches to `infra/external-https`, whose live GatewayClass is
 `gke-l7-global-external-managed`; it does not traverse Envoy Pods in `infra`.
-Its HealthCheckPolicy probes TCP 8001 `/livez`. The existing infra allowance is
-preserved, and the Google source ranges are added only to dl-public. Recheck
+Its HealthCheckPolicy probes TCP 8001 `/livez`. The existing infra allowance on
+port 80 is preserved; port 8001 admits only the Google IPv4 health-check range,
+with no namespace-wide infra allowance. Management policy is unchanged. Recheck
 these ranges if the GatewayClass/load-balancer topology changes. See
 [GKE Gateway firewall sources](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules#gateway).
 
@@ -58,7 +60,13 @@ management access to ee-cd nor applies the delivery policies to that legacy app.
 The two public LB CIDRs remain Google proxy/health-check sources, not cluster
 Service addresses. `apps/gcp/dl/flux.yaml`, in the `dl-delivery` Kustomization,
 defines `GKE_GLOBAL_LB_SOURCE_CIDR_1` and `GKE_GLOBAL_LB_SOURCE_CIDR_2` in
-`spec.postBuild.substitute`. The NetworkPolicy reuses them for 80 and 8001.
+`spec.postBuild.substitute`. Port 80 uses both variables; port 8001 uses only
+`GKE_GLOBAL_LB_SOURCE_CIDR_1` (`35.191.0.0/16`). This matches the current
+[GFE backend IPv4 health-check source definition](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges),
+which differs from the pair of GFE request source ranges. Read-only rechecks
+confirmed `external-https` uses `gke-l7-global-external-managed` and the live
+HealthCheckPolicy uses HTTP on 8001 `/livez`. Do not apply this split unchanged
+to a different LB class or address family.
 There are no fallback copies of these values in the policy.
 
 This uses inline Flux variables rather than an extra ConfigMap: two values have
@@ -222,7 +230,9 @@ HTTP 401/403 is not a NetworkPolicy denial. Verify:
 - Prow webhook -> GitHub listener -> expected TaskRun, plus presubmit/log upload.
 - Signed TiBuild event -> pipeline -> publish -> notify/harbor callback -> expected
   follow-up trigger. Listener HTTP 202 alone does not prove the callback worked.
-- dl-public backend health on 8001, share download on 80, management approval
+- dl-public backend health from `35.191.0.0/16` on 8001; reject
+  `130.211.0.0/22` and infra Pod access to 8001 after bypass removal. Verify
+  share download through both GFE proxy ranges on 80, management approval
   boundary, and legacy offline-package list/download/upload.
 - Token broker/ARC, DNS, API, Workload Identity where actually used, Kafka clients,
   and Flux/tofu/external-secrets after rescheduling.

@@ -161,12 +161,17 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             source = endpoint(None, ip=ip)
             for port in (80, 8001):
                 with self.subTest(ip=ip, port=port):
-                    self.assertTrue(allows(self.rules, 'Ingress', public, source, port))
+                    expected = port == 80 or ip == '35.191.1.1'
+                    self.assertEqual(allows(self.rules, 'Ingress', public, source, port), expected)
                     self.assertFalse(allows(self.rules, 'Ingress', management, source, port))
             self.assertFalse(allows(self.rules, 'Ingress', public, source, 8080))
         self.assertFalse(allows(self.rules, 'Ingress', public,
                                 endpoint(None, ip='203.0.113.10'), 80))
         self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 80))
+        # infra is an existing application-path peer on 80, not a health prober.
+        self.assertTrue(allows(self.rules, 'Ingress', public, endpoint('infra'), 80))
+        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('infra'), 8001))
+        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 8001))
         # GA uploads call the distinct legacy Service, not management/public.
         legacy = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl'})
         self.assertTrue(allows(self.rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
@@ -177,8 +182,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         policies = [d for d in render_delivery(values) if d and d['kind'] == 'NetworkPolicy']
         public = next(p for p in policies if p['metadata']['name'] == 'dl-public-delivery')
         for rule in public['spec']['ingress']:
+            expected = set(values.values()) if rule['ports'][0]['port'] == 80 else {
+                values['GKE_GLOBAL_LB_SOURCE_CIDR_1']}
             self.assertEqual({p['ipBlock']['cidr'] for p in rule['from'] if 'ipBlock' in p},
-                             set(values.values()))
+                             expected)
         with self.assertRaises(subprocess.CalledProcessError):
             render_delivery({'GKE_GLOBAL_LB_SOURCE_CIDR_1': '198.51.100.0/24'})
 

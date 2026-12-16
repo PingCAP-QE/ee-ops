@@ -69,16 +69,14 @@ spec:
       ports:
         - protocol: TCP
           port: 80
+    # public-health-check-policy.yaml probes TCP 8001 /livez. For this
+    # GFE-based global external LB, IPv4 health checks use only 35.191.0.0/16.
+    # Do not admit the other GFE request range or namespace-wide infra traffic
+    # to this private health listener. Kubelet probes are handled by the CNI.
+    # https://cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: infra
-        # public-health-check-policy.yaml probes TCP 8001 /livez; kubelet
-        # readiness alone does not prove that the LB can reach this listener.
         - ipBlock:
             cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_1}"
-        - ipBlock:
-            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_2}"
       ports:
         - protocol: TCP
           port: 8001

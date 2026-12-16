@@ -55,7 +55,8 @@ spec:
   path: ./apps/gcp/dl/delivery
   prune: true
   timeout: 10m
-  # Native global GKE LB proxy/health-check ranges, reused on both policy ports.
+  # Native global GKE LB IPv4 sources: both proxy ranges on 80; health checks
+  # on 8001 use only SOURCE_CIDR_1 (35.191.0.0/16).
   # Keep substitution local: parent `apps` also renders nested Kustomizations
   # whose application variables must not be expanded by this owner.
   postBuild:
