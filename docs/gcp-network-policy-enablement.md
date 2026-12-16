@@ -131,6 +131,32 @@ as a fast recovery: disabling it also recreates nodes.
 Offline rendering/schema checks do not exercise the dataplane. No runtime
 acceptance is claimed while enforcement is disabled or compatibility remains.
 
+## Final cleanup gate
+
+Owner: the ee-ops maintainers. Final cleanup is a required follow-up PR after
+all six removal batches pass runtime acceptance. The migration is not complete
+until the following checklist is closed:
+
+- [ ] Remove all nine compatibility policies through the staged removal PRs;
+  confirm no `netpol-enablement-compat` objects remain and the dedicated Flux
+  Kustomization has reconciled the empty resource inventory. Keep its build path
+  valid with `resources: []` until the final cleanup PR removes the owner.
+- [ ] Delete `infrastructure/gcp/network-policy-enablement/` in full, including
+  its now-empty `kustomization.yaml`.
+- [ ] Delete `infrastructure/gcp/network-policy-enablement.yaml` and remove its
+  entry from `infrastructure/gcp/kustomization.yaml` in the same cleanup PR.
+- [ ] Update the offline tests to stop rendering the removed compatibility path
+  and remove its migration-only assertions. Retain the permanent traffic-contract
+  tests and their CD Test invocation; rerun them and manifest validation.
+- [ ] After that PR reconciles, confirm the Flux Kustomization is gone, no
+  compatibility policies remain, and infrastructure/application reconciliation
+  and the permanent network boundaries still pass acceptance.
+- [ ] Record the cleanup PR and verification evidence here and mark the
+  migration complete. Keep this runbook and the permanent rule repairs.
+
+Do not delete the directory or its Flux owner while any batch still needs its
+compatibility policy. The final cleanup gate has no automatic expiry.
+
 ## Offline regression checks
 
 Run `python3 scripts/tests/test_gcp_network_policy.py` from the repository root.
