@@ -9,11 +9,10 @@ kind: Terraform
 metadata:
   name: gcp-pingcap-testing-account
 spec:
-  approvePlan: auto
+  # Generate plans from the controller state and apply only a reviewed plan ID.
+  approvePlan: ""
   interval: 1h
   retryInterval: 5m
-  # Set to "auto" to auto-apply plans:
-  # approvePlan: auto
   destroyResourcesOnDeletion: true
   sourceRef:
     kind: GitRepository
