@@ -76,7 +76,7 @@ metadata:
     app.kubernetes.io/name: cost-insight-sync-alibaba-billing-summary
     app.kubernetes.io/part-of: cost-insight
 spec:
-  # Start after the existing summary schedules and keep five stable days behind the export.
+  # Append unpublished Alibaba usage days through Shanghai T-2; no rolling replay.
   schedule: "50 12 * * *"
   timeZone: Asia/Shanghai
   suspend: false
@@ -99,62 +99,15 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-alibaba-billing-summary
-              # Official main release v2026.12.13-17-g5e1a84f4; release run 49544365515 (linux/amd64).
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
+              # Official main release v2026.12.13-18-g2c30cb9d; release run 49706303756 (linux/amd64).
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-18-g2c30cb9d@sha256:1b67ab27c4c7317df05d4bc7de451cb58650e5dbc80adeb637c157804f3908e7
               imagePullPolicy: IfNotPresent
-              command:
-                - /bin/sh
-                - -ec
+              command: ["cost-insight"]
               args:
-                - |
-                  summary_json_path=/tmp/summary.json
-                  cost-insight sync-alibaba-billing-summary > "${summary_json_path}"
-                  cat "${summary_json_path}"
-                  python - <<'PY'
-                  import json
-                  from datetime import date
-
-                  from cost_insight.common.config import get_settings
-                  from cost_insight.common.db import build_engine
-                  from cost_insight.jobs.refresh_attribution_daily import (
-                      CostAttributionSource,
-                      run_refresh_cost_attribution_from_summary,
-                  )
-
-                  with open("/tmp/summary.json", encoding="utf-8") as f:
-                      payload = json.load(f)
-                  if isinstance(payload, dict):
-                      payload = [payload]
-
-                  settings = get_settings()
-                  engine = build_engine(settings)
-                  try:
-                      for item in payload or []:
-                          if not isinstance(item, dict):
-                              continue
-                          dates = [
-                              date.fromisoformat(value)
-                              for value in item.get("touched_usage_dates") or []
-                          ]
-                          if not dates:
-                              print(
-                                  f"No touched usage dates for {item.get('account_id')}; "
-                                  "skip attribution refresh."
-                              )
-                              continue
-                          summary = run_refresh_cost_attribution_from_summary(
-                              engine,
-                              source=CostAttributionSource(
-                                  vendor="alibaba",
-                                  account_id=item["account_id"],
-                              ),
-                              start_date=min(dates),
-                              end_date=max(dates),
-                          )
-                          print(summary)
-                  finally:
-                      engine.dispose()
-                  PY
+                - sync-alibaba-public-daily
+                - --account-id
+                - "5028760335873601"
+                - --enable-pub-billing
               envFrom:
                 - secretRef:
                     name: ci-dashboard-eq-prd-insight-db
@@ -171,18 +124,6 @@ spec:
                   value: us-west1
                 - name: COST_INSIGHT_BILLING_BQ_IMPERSONATE_SERVICE_ACCOUNT
                   value: ""
-                - name: COST_INSIGHT_ALIBABA_BILLING_TABLE
-                  value: warehouse-f80fbbe8e8.raw_alibaba_billing.daily_en_*
-                - name: COST_INSIGHT_ALIBABA_ACCOUNT_ID
-                  value: "5028760335873601"
-                - name: COST_INSIGHT_ALIBABA_EARLIEST_USAGE_DATE
-                  value: "2026-06-01"
-                - name: COST_INSIGHT_ALIBABA_SYNC_LAG_DAYS
-                  value: "5"
-                - name: COST_INSIGHT_ALIBABA_EXPORT_OVERLAP_DAYS
-                  value: "0"
-                - name: COST_INSIGHT_ALIBABA_SYNC_PAGE_SIZE
-                  value: "1000"
               resources:
                 requests:
                   cpu: "500m"

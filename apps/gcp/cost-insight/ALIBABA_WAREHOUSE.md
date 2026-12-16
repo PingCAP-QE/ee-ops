@@ -1,4 +1,35 @@
-# Alibaba warehouse cutover — 2026-11-03
+# Alibaba incremental public billing
+
+`apps/cost-insight-sync-alibaba-billing-summary` keeps its 12:50 Asia/Shanghai
+schedule, Workload Identity and DB secret. The new `sync-alibaba-public-daily`
+command is restricted to account `5028760335873601` on
+`warehouse-f80fbbe8e8.pub_ci_qa_cloud_cost.alibaba_resource_daily_cost` in
+`us-west1`. It imports missing usage days in order through Shanghai today minus
+two days, then attributes and publishes each day itself. Do not add a second
+refresh, replay completed dates or point this task back at the raw export.
+
+The template pins [release 49706303756](https://github.com/PingCAP-QE/ee-apps/actions/runs/49706303756)
+(`2c30cb9d`, linux/amd64). The desired state is enabled, but the existing live
+Alibaba CronJob is suspended and held outside Flux reconciliation. After merge,
+verify that Flux has the intended revision, the public registry is active, the
+historical days are published and no Alibaba writer is running. With deployment
+approval, release only this CronJob's reconciliation hold while it is still
+suspended. Let Flux apply the new command, digest and schedule together. Verify
+the live spec and the next Pod image ID. Never unsuspend the old command or
+apply the shared manifest directly. On failure, hold and suspend only this job.
+
+A run with no due day should not read billing data. With December 1–14 complete,
+December 16 has no work and December 17 first targets December 15. Verify a real
+new day against summary, detail, attribution and the active native publication;
+check that its queue is clear. On failure, stop at that day. The next run must
+reuse any pending binding. Investigate changed inputs, conflicting ownership or
+missing source data rather than skipping the day or clearing checkpoints. Handle
+late historical additions separately; there is no rolling correction window.
+
+## Historical raw-export cutover — 2026-11-03 (superseded)
+
+The following instructions document the old incident only. They are not the
+current deployment or rollback procedure.
 
 ## Incident and desired configuration
 
