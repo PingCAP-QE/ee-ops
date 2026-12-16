@@ -17,8 +17,6 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      completions: 1
-      parallelism: 1
       activeDeadlineSeconds: 3600
       ttlSecondsAfterFinished: 1209600
       template:
@@ -33,7 +31,6 @@ spec:
             cloud.google.com/compute-class: ee-application
             kubernetes.io/arch: amd64
           restartPolicy: Never
-          terminationGracePeriodSeconds: 30
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -45,7 +42,6 @@ spec:
             - name: publish
               # Existing released image, NOT the new daily CLI. Replace before activation.
               image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
-              imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args: [azure-utilization-daily, --phase, publish, --profile, /run/config/azure-profile.json]
               envFrom:
@@ -155,8 +151,6 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      completions: 1
-      parallelism: 1
       activeDeadlineSeconds: 14400
       ttlSecondsAfterFinished: 1209600
       template:
@@ -171,7 +165,6 @@ spec:
             cloud.google.com/compute-class: ee-application
             kubernetes.io/arch: amd64
           restartPolicy: Never
-          terminationGracePeriodSeconds: 30
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -183,7 +176,6 @@ spec:
             - name: drain
               # Existing released image, NOT the new daily CLI. Replace before activation.
               image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
-              imagePullPolicy: IfNotPresent
               command: [cost-insight]
               args: [azure-utilization-daily, --phase, drain, --profile, /run/config/azure-profile.json]
               envFrom:
