@@ -61,12 +61,12 @@ still listens on `127.0.0.1:8080` for its own probes, but the Service publishes
 
 1. The broker/chart implementation is merged in
    [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899).
-   GCP now prepares chart `0.2.5` and image `v2026.12.13-9-g78724cc7` for optional
-   GSA delegation, with `gsa.url` still empty. TencentCloud retains chart
-   `0.2.4` and image `v2026.11.22-39-g53753c8`. Both releases keep native HTTPS
-   enabled with their existing certificate, port and authorization settings
-   ([activated configuration](#activated-configuration)). Version pins are
-   intentionally independent; this rollout does not upgrade TencentCloud.
+   Both clouds now pin chart `0.2.6` and image `v2026.12.13-20-gb94acbab`.
+   GCP retains its GSA URL and CA bundle. After all replicas upgrade, only
+   single-repository source reads matching `gsa.repositoryPatterns` can
+   delegate on an App installation miss. TencentCloud does not enable delegation. Both releases
+   keep native HTTPS enabled with their existing certificate, port and private
+   authorization settings ([activated configuration](#activated-configuration)).
 2. Certificate issuance and trust distribution are declarative and need no manual
    provisioning: `infrastructure/gcp/cert-manager` installs cert-manager and
    trust-manager, the cluster-internal CA signs
@@ -91,17 +91,26 @@ repository owner as a completed fix.
 
 ## Activated configuration
 
-The manifests in this change pin these independently published releases:
+Before the **first** upgrade phase, verify the scheduled crawl can discover
+all expected private repositories and read the selected set. Omitting the
+repository list now scopes even metadata reads to one target. A wildcard
+can authorize the target but not additional repositories in a batch. Migrate
+both paths before rollout; successful token issuance alone cannot detect a
+partial inventory. GSA routing in phase two does not change App token scope.
+
+The manifests pin these published releases:
 
 | Cluster | Chart | Image tag |
 | :--- | :--- | :--- |
-| GCP | `0.2.5` | `v2026.12.13-9-g78724cc7` |
-| TencentCloud | `0.2.4` | `v2026.11.22-39-g53753c8` |
+| GCP | `0.2.6` | `v2026.12.13-20-gb94acbab` |
+| TencentCloud | `0.2.6` | `v2026.12.13-20-gb94acbab` |
 
-The GCP release is published by
-[ee-apps#1101](https://github.com/PingCAP-QE/ee-apps/pull/1101); its optional
-GSA URL remains empty in this preparation change. Verify actual running images
-after Flux reconciles; a manifest pin alone does not prove deployment.
+The release corresponds to
+[ee-apps b94acbab](https://github.com/PingCAP-QE/ee-apps/commit/b94acbaba861f7c672e596df9ba2f37aa074e4b2).
+GCP route selection does not grant credential access; see the
+[GSA runtime prerequisites](gsa-build-runtime.md#rollout-prerequisites).
+Verify actual running images after an approved Flux reconciliation; a manifest
+pin alone does not prove deployment.
 
 `apps/gcp/github-token-broker/release.yaml` and
 `apps/tencentcloud/github-token-broker/release.yaml` share the following TLS
@@ -204,10 +213,10 @@ The first command must print `True` and the second `kubernetes.io/tls`.
 `infrastructure/tencentcloud/cert-manager` installs the same cert-manager release
 and the same cluster-internal CA, and
 `apps/tencentcloud/github-token-broker/tls.yaml` issues the same leaf Secret name
-from it. TencentCloud retains chart `0.2.4` and image
-`v2026.11.22-39-g53753c8` while GCP prepares its independent GSA upgrade. Both
-keep the same activated listener contract (`server.tls.enabled: true`, port 8443,
-Service 443); parity here refers to HTTPS behavior rather than version pins.
+from it. Both clouds pin the broker release listed in
+[Activated configuration](#activated-configuration) and keep the same listener
+contract (`server.tls.enabled: true`, port 8443, Service 443). TencentCloud does
+not enable GSA delegation.
 
 **Jenkins is the first HTTPS client there, and it needs no CA.** The listener is
 published on the cluster's own internal gateway

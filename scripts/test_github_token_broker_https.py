@@ -138,17 +138,16 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         resources = load('apps/tencentcloud/github-token-broker/kustomization.yaml')['resources']
         self.assertIn('tls.yaml', resources)
 
-    def test_both_clusters_keep_native_https_across_independent_rollouts(self):
-        """GCP upgrades for delegation while Tencent retains its current pins."""
+    def test_both_clusters_keep_native_https_across_broker_upgrade(self):
+        """Both clouds upgrade without changing their HTTPS or cache settings."""
         gcp = load('apps/gcp/github-token-broker/release.yaml')['spec']
         tke = load('apps/tencentcloud/github-token-broker/release.yaml')['spec']
-        self.assertEqual(gcp['chart']['spec']['version'], '0.2.5')
-        self.assertEqual(tke['chart']['spec']['version'], '0.2.4')
-        self.assertEqual(tke['values']['image'], {
-            'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.11.22-39-g53753c8',
-        })
         for release in (gcp, tke):
+            self.assertEqual(release['chart']['spec']['version'], '0.2.6')
+            self.assertEqual(release['values']['image'], {
+                'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
+                'tag': 'v2026.12.13-20-gb94acbab',
+            })
             self.assertIs(release['values']['server']['tls']['enabled'], True)
             self.assertEqual(release['values']['server']['tls']['port'], 8443)
             self.assertEqual(release['values']['service'], {'httpsPort': 443})
@@ -290,14 +289,6 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn(variable, result.stderr)
                         self.assertNotIn('unexpected-kubectl', result.stderr)
-
-    def test_gcp_release_pins_published_delegation_artifacts(self):
-        release = load('apps/gcp/github-token-broker/release.yaml')['spec']
-        self.assertEqual(release['chart']['spec']['version'], '0.2.5')
-        self.assertEqual(release['values']['image'], {
-            'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.12.13-9-g78724cc7',
-        })
 
     def test_native_https_is_activated_with_the_internal_ca_leaf(self):
         resources = load('apps/gcp/github-token-broker/kustomization.yaml')['resources']
