@@ -63,9 +63,9 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: infra
         - ipBlock:
-            cidr: 35.191.0.0/16
+            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_1}"
         - ipBlock:
-            cidr: 130.211.0.0/22
+            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_2}"
       ports:
         - protocol: TCP
           port: 80
@@ -76,9 +76,9 @@ spec:
         # public-health-check-policy.yaml probes TCP 8001 /livez; kubelet
         # readiness alone does not prove that the LB can reach this listener.
         - ipBlock:
-            cidr: 35.191.0.0/16
+            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_1}"
         - ipBlock:
-            cidr: 130.211.0.0/22
+            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_2}"
       ports:
         - protocol: TCP
           port: 8001

@@ -36,9 +36,6 @@ jobs:
       - name: Verify browser route CSRF policies
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_route_csrf.sh
-      - name: Verify GCP NetworkPolicy traffic contracts and compatibility removal
-        if: matrix.path == 'apps'
-        run: python3 scripts/tests/test_gcp_network_policy.py
       - name: Verify authenticated GKE-to-Envoy backend TLS
         if: matrix.path == 'infrastructure'
         run: |
@@ -85,6 +82,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/dashboard-flux.tar.gz" -C "$RUNNER_TEMP/dashboard-flux" flux
           "$RUNNER_TEMP/dashboard-flux/flux" --version
           echo "$RUNNER_TEMP/dashboard-flux" >> "$GITHUB_PATH"
+      - name: Verify GCP NetworkPolicy traffic contracts and compatibility removal
+        if: matrix.path == 'apps'
+        run: python3 scripts/tests/test_gcp_network_policy.py
       - name: Verify Dashboard backend identity configuration
         if: matrix.path == 'apps'
         run: |

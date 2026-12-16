@@ -55,6 +55,13 @@ spec:
   path: ./apps/gcp/dl/delivery
   prune: true
   timeout: 10m
+  # Native global GKE LB proxy/health-check ranges, reused on both policy ports.
+  # Keep substitution local: parent `apps` also renders nested Kustomizations
+  # whose application variables must not be expanded by this owner.
+  postBuild:
+    substitute:
+      GKE_GLOBAL_LB_SOURCE_CIDR_1: "35.191.0.0/16"
+      GKE_GLOBAL_LB_SOURCE_CIDR_2: "130.211.0.0/22"
   healthChecks:
     - apiVersion: helm.toolkit.fluxcd.io/v2
       kind: HelmRelease

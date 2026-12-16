@@ -37,12 +37,15 @@ spec:
         - protocol: TCP
           port: 80
   egress:
+    # Ordinary kube-dns backend Pods, not NodeLocal/host-network DNS. Keep
+    # both selectors on one peer so unrelated kube-system Pods are excluded.
     - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
-        - ipBlock:
-            cidr: 10.116.0.10/32
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - protocol: UDP
           port: 53

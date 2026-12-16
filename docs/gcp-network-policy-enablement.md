@@ -51,6 +51,114 @@ The GA offline-package Task uses the separate `dl.dl.svc` legacy Service.
 Its selector differs from dl-management/dl-public; this change neither expands
 management access to ee-cd nor applies the delivery policies to that legacy app.
 
+## Address selection and Flux variables
+
+### Google LB sources
+
+The two public LB CIDRs remain Google proxy/health-check sources, not cluster
+Service addresses. `apps/gcp/dl/flux.yaml`, in the `dl-delivery` Kustomization,
+defines `GKE_GLOBAL_LB_SOURCE_CIDR_1` and `GKE_GLOBAL_LB_SOURCE_CIDR_2` in
+`spec.postBuild.substitute`. The NetworkPolicy reuses them for 80 and 8001.
+There are no fallback copies of these values in the policy.
+
+This uses inline Flux variables rather than an extra ConfigMap: two values have
+one permanent owning Kustomization and can be reviewed in the same Git change.
+An edit to this map is reconciled with that Kustomization. Flux does **not**
+discover Google ranges automatically. The ee-ops maintainers must review the
+[Google source range documentation](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules#gateway)
+when the LB class/topology changes and before enforcement, update this map in a
+PR if necessary, and verify both data and health-check paths after reconciliation.
+
+Do not enable substitution on the parent `apps` Kustomization just to resolve
+these variables: it renders unrelated nested Kustomizations with their own
+application variables. Keep the map on `dl-delivery`. Raw `kustomize build`
+leaves placeholders; the offline tests exercise the actual Flux post-build
+substitution, including changed values and failure on an undefined variable.
+
+### DNS: selector replaces the fixed Service IP
+
+Read-only verification on 2026-12-16 found:
+
+- `kube-system/kube-dns` Service selector is `k8s-app=kube-dns`, with TCP/UDP 53.
+- Its EndpointSlices reference ordinary kube-system Pods, which carry that label
+  and have `hostNetwork: false`. DNS backend IPs were `10.112.4.39` and
+  `10.112.38.188`; these are observations, not policy inputs.
+- The cluster has no enabled NodeLocal DNSCache and no node-local-dns DaemonSet.
+- A running Prow ghproxy Pod's `/etc/resolv.conf` points to the kube-dns Service
+  `10.116.0.10`.
+
+Prow and dl-approval no longer keep a DNS Service `/32`. Their DNS egress, plus
+the broker's existing DNS egress, uses **one peer** combining namespace
+`kube-system` and Pod label `k8s-app=kube-dns`, on TCP/UDP 53. This selects the
+backends after Service DNAT and excludes other kube-system Pods. Backend Pod IP
+churn requires no Git edits.
+
+Before changing DNS provider, enabling NodeLocal DNSCache/Cloud DNS, changing
+DNS labels or moving to hostNetwork DNS, rerun the checks below and review the
+policy in the same planned change. A host-network/link-local DNS path may need
+an explicit destination exception; do not add a speculative IP fallback now.
+Enforcement is still off, so Service-to-backend behavior must pass fresh TCP/UDP
+DNS probes under the chosen Calico dataplane before each bypass is removed.
+
+### API: exact IPs remain necessary, with a coordinated update procedure
+
+Read-only verification on 2026-12-16 found `default/kubernetes` at
+`10.116.0.1:443`, with **no Service selector**. Its EndpointSlice points to
+`10.128.0.37:443` without a Pod targetRef. GKE reports that same address as the
+private control-plane endpoint. The API server is managed outside the workload
+Pod set; a `kube-system` namespace/Pod selector cannot represent it. Standard
+NetworkPolicy also has no Service-name or EndpointSlice-reference peer type.
+
+Keep exact `/32` exceptions for the Service and managed endpoint to cover the
+Service/DNAT paths, limited to TCP 443. The broker's former `10.116.0.0/20`
+Service-CIDR exception is narrowed to `10.116.0.1/32`; other Services on 443 are
+not implicitly admitted. Public GitHub CIDRs and other rules retain their scope.
+Do not replace the API rule with an empty Pod/namespace selector or the entire
+node/Service subnet.
+
+Owner: the ee-ops maintainers. Before enabling enforcement, before approving a
+control-plane endpoint/Service address change, and after a cluster recreation
+or networking migration, run these **read-only** checks:
+
+```bash
+context=gke_pingcap-testing-account_us-central1-c_prow
+kubectl --context="$context" -n default get service kubernetes -o yaml
+kubectl --context="$context" -n default get endpointslices \
+  -l kubernetes.io/service-name=kubernetes -o yaml
+kubectl --context="$context" -n kube-system get service kube-dns -o yaml
+kubectl --context="$context" -n kube-system get endpointslices \
+  -l kubernetes.io/service-name=kube-dns -o yaml
+kubectl --context="$context" -n kube-system get pods \
+  -l k8s-app=kube-dns -o wide
+kubectl --context="$context" -n kube-system get daemonsets
+# Also read /etc/resolv.conf in a representative existing caller Pod.
+gcloud container clusters describe prow --project=pingcap-testing-account \
+  --location=us-central1-c \
+  --format='json(privateClusterConfig,controlPlaneEndpointsConfig,dnsConfig,addonsConfig.dnsCacheConfig)'
+```
+
+1. Compare the Service IP and **all ready IPv4 API EndpointSlice addresses** with
+   the API exceptions in both `apps/gcp/prow/post/netpol-egress.yaml` and
+   `apps/gcp/github-token-broker/release.yaml` (`values.networkPolicy.egress`).
+   The stored values are a reviewed snapshot, not live endpoint discovery.
+2. If addresses differ, update both consumers in one reviewed PR, rerun the
+   traffic contracts, and record the fresh evidence. Multiple ready endpoints
+   require one exact host rule each. Review address-family changes separately;
+   an IPv6 endpoint needs `/128`, not a copied IPv4 rule.
+3. For a planned transition, add the confirmed new address while retaining the
+   old address, reconcile before the change where possible, and verify API
+   requests from both consumers using new connections. Remove the old exception
+   only after it is no longer served and verification passes. If an endpoint
+   already changed, treat this as policy drift and restore access through the
+   reviewed recovery path before proceeding with rollout.
+4. Update the API address fixtures in the offline tests together with the rule
+   values; test success alone cannot establish that fixtures match the cluster.
+   There is no endpoint-watching controller/automatic Git update in this PR.
+
+The DNS checks above also gate removal of every namespace compatibility policy
+that selects a DNS caller. Keep the permanent rule/update notes when cleaning up
+the temporary `network-policy-enablement` directory.
+
 ## Temporary compatibility layer
 
 `infrastructure/gcp/network-policy-enablement.yaml` creates a dedicated Flux
@@ -159,9 +267,11 @@ compatibility policy. The final cleanup gate has no automatic expiry.
 
 ## Offline regression checks
 
-Run `python3 scripts/tests/test_gcp_network_policy.py` from the repository root.
-It renders the affected Kustomizations and checks allowed/denied peers, ports,
-CIDRs, callback namespace boundaries and single-namespace bypass removal. The
+Run `python3 scripts/tests/test_gcp_network_policy.py` from the repository root
+with kustomize, yq v4 and Flux v2.8.x available (CD Test pins Flux v2.8.1).
+It renders the affected Kustomizations, including real Flux substitution for
+`dl-delivery`, and checks allowed/denied peers, ports, CIDRs, DNS Pod-IP churn,
+API host exceptions, callback boundaries and single-namespace bypass removal. The
 CD Test apps leg also runs it. Its small TCP/selector model does not simulate
 CNI enforcement or Service NAT. Run the standard manifest validator in both
 `apps/` and `infrastructure/` for YAML, Kustomize and schema validation.

@@ -39,8 +39,10 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
-    # In-cluster API clients use kubernetes.default.svc. Cover both sides of
-    # Service DNAT. Recheck these /32s after a control-plane endpoint change.
+    # kubernetes.default has no selector and its EndpointSlice points to the
+    # managed control plane, not a selectable Pod. Retain exact /32s for both
+    # Service and backend addresses. Revalidated 2026-12-16; update both this
+    # rule and broker values using docs/gcp-network-policy-enablement.md.
     - to:
         - ipBlock:
             cidr: 10.116.0.1/32
@@ -49,15 +51,16 @@ spec:
       ports:
         - protocol: TCP
           port: 443
-    # Cluster DNS. The ClusterIP is listed next to the namespace selector because
-    # implementations differ on whether the policy sees the service address or
-    # the backend pod address.
+    # kube-dns selects ordinary, non-hostNetwork Pods; NodeLocal DNSCache is
+    # disabled (2026-12-16 preflight). Match its backend identity after Service
+    # DNAT instead of retaining a fixed Service IP or allowing all kube-system.
     - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
-        - ipBlock:
-            cidr: 10.116.0.10/32
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
       ports:
         - protocol: UDP
           port: 53

@@ -3,13 +3,14 @@
 
 Models the selectors, TCP ports and CIDRs used here, not CNI, NAT, existing
 connections or authentication. Runtime positive/negative probes remain required.
-Uses the same kustomize/yq tools as manifest validation; no cluster access.
+Uses kustomize/yq and the CI-pinned Flux CLI; no cluster access.
 """
 
 import ipaddress
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,10 +20,34 @@ COMPAT_NAMESPACES = {
 }
 
 
-def render(path):
-    yaml = subprocess.check_output(['kustomize', 'build', str(ROOT / path)], text=True)
-    docs = json.loads(subprocess.check_output(
+def documents(yaml):
+    return json.loads(subprocess.check_output(
         ['yq', 'eval-all', '-j', '[.]', '-'], input=yaml, text=True))
+
+
+def render_delivery(overrides=None):
+    # Exercise real Flux substitution from the owning child Kustomization.
+    owner = next(doc for doc in documents((ROOT / 'apps/gcp/dl/flux.yaml').read_text())
+                 if doc['metadata']['name'] == 'dl-delivery')
+    if overrides is not None:
+        owner['spec']['postBuild']['substitute'] = overrides
+    with tempfile.TemporaryDirectory() as directory:
+        config = Path(directory) / 'owner.json'
+        config.write_text(json.dumps(owner))
+        result = subprocess.run([
+            'flux', 'build', 'kustomization', 'dl-delivery', '--dry-run',
+            '--strict-substitute', '--path', str(ROOT / 'apps/gcp/dl/delivery'),
+            '--kustomization-file', str(config),
+        ], capture_output=True, text=True, check=True)
+    return documents(result.stdout)
+
+
+def render(path):
+    if path == 'apps/gcp/dl/delivery':
+        docs = render_delivery()
+        return [doc for doc in docs if doc and doc['kind'] == 'NetworkPolicy']
+    yaml = subprocess.check_output(['kustomize', 'build', str(ROOT / path)], text=True)
+    docs = documents(yaml)
     return [doc for doc in docs if doc and doc['kind'] == 'NetworkPolicy']
 
 
@@ -58,7 +83,7 @@ def peer_matches(peer, other, namespace):
     return True
 
 
-def allows(policies, direction, subject, other, port):
+def allows(policies, direction, subject, other, port, protocol='TCP'):
     selected = [p for p in policies
                 if p['metadata'].get('namespace') == subject['namespace']
                 and direction in p['spec']['policyTypes']
@@ -69,7 +94,7 @@ def allows(policies, direction, subject, other, port):
     for policy in selected:
         for rule in policy['spec'].get(direction.lower(), []):
             if 'ports' in rule and not any(
-                    p.get('protocol', 'TCP') == 'TCP' and p.get('port') == port
+                    p.get('protocol', 'TCP') == protocol and p.get('port') == port
                     for p in rule['ports']):
                 continue
             if peer_key not in rule or any(peer_matches(
@@ -82,8 +107,17 @@ class GCPNetworkPolicyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.rules = [policy for path in (
-            'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery'
+            'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
+            'apps/gcp/dl-approval/prereq'
         ) for policy in render(path)]
+        # The chart-owned broker policy consumes these exact egress values.
+        # Chart rendering is outside this selector/port model.
+        broker = documents((ROOT / 'apps/gcp/github-token-broker/release.yaml').read_text())[0]
+        cls.rules.append({
+            'metadata': {'name': 'github-token-broker', 'namespace': 'github-token-broker'},
+            'spec': {'podSelector': {}, 'policyTypes': ['Egress'],
+                     'egress': broker['spec']['values']['networkPolicy']['egress']},
+        })
         cls.compat = render('infrastructure/gcp/network-policy-enablement')
 
     def test_prow_can_forward_only_to_the_intended_tekton_peer(self):
@@ -136,6 +170,47 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         # GA uploads call the distinct legacy Service, not management/public.
         legacy = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl'})
         self.assertTrue(allows(self.rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
+
+    def test_lb_variables_are_applied_by_the_actual_flux_owner(self):
+        values = {'GKE_GLOBAL_LB_SOURCE_CIDR_1': '198.51.100.0/24',
+                  'GKE_GLOBAL_LB_SOURCE_CIDR_2': '203.0.113.0/24'}
+        policies = [d for d in render_delivery(values) if d and d['kind'] == 'NetworkPolicy']
+        public = next(p for p in policies if p['metadata']['name'] == 'dl-public-delivery')
+        for rule in public['spec']['ingress']:
+            self.assertEqual({p['ipBlock']['cidr'] for p in rule['from'] if 'ipBlock' in p},
+                             set(values.values()))
+        with self.assertRaises(subprocess.CalledProcessError):
+            render_delivery({'GKE_GLOBAL_LB_SOURCE_CIDR_1': '198.51.100.0/24'})
+
+    def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
+        callers = (
+            endpoint('prow'),
+            endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
+                                     'app.kubernetes.io/instance': 'dl-approval'}),
+            endpoint('github-token-broker'),
+        )
+        for caller in callers:
+            for protocol in ('TCP', 'UDP'):
+                # A replacement DNS backend with a different IP needs no rule edit.
+                for ip in ('10.112.4.39', '10.112.99.10'):
+                    dns = endpoint('kube-system', {'k8s-app': 'kube-dns'}, ip)
+                    self.assertTrue(allows(self.rules, 'Egress', caller, dns, 53, protocol))
+                for peer in (endpoint('kube-system', {'k8s-app': 'unrelated'}),
+                             endpoint('untrusted', {'k8s-app': 'kube-dns'})):
+                    self.assertFalse(allows(self.rules, 'Egress', caller, peer, 53, protocol))
+            self.assertFalse(allows(self.rules, 'Egress', caller,
+                                    endpoint('kube-system', {'k8s-app': 'kube-dns'}), 54))
+
+    def test_api_exception_does_not_open_the_service_cidr(self):
+        for caller in (endpoint('prow'), endpoint('github-token-broker')):
+            for ip, allowed in (('10.116.0.1', True), ('10.128.0.37', True),
+                                ('10.116.0.2', False), ('10.128.0.38', False)):
+                with self.subTest(caller=caller['namespace'], ip=ip):
+                    self.assertEqual(allows(self.rules, 'Egress', caller,
+                                            endpoint(None, ip=ip), 443), allowed)
+                    if allowed:
+                        self.assertFalse(allows(self.rules, 'Egress', caller,
+                                                endpoint(None, ip=ip), 8443))
 
     def test_compatibility_is_explicitly_full_access_and_removable_per_namespace(self):
         self.assertEqual(len(self.compat), len(COMPAT_NAMESPACES))
