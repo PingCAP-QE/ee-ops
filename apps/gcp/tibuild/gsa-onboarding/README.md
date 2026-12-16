@@ -13,7 +13,10 @@ The GitOps state runs **one replica**, pinned to the multi-platform digest from
 `v2026.12.13-9-g78724cc7`, index
 `sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1`).
 GitHub token broker's `gsa.url` points to this internal HTTPS service after the
-client/helper upgrade rollout. Before merging activation or re-enabling it,
+client/helper upgrade rollout. Its explicit `gsa.repositoryPatterns` selects
+candidates using the actual registered names; the field must be introduced only
+after all GitHub token broker replicas have upgraded to ee-apps#1116. A URL alone
+does not enable delegation in the new broker. Before merging activation or re-enabling it,
 verify the current deployments, private caller policy and protected credential
 path described in the runtime contract below. Clearing `gsa.url` restores the
 original App-only behavior; it does not revoke collaborator access or delete

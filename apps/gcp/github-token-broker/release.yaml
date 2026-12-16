@@ -57,9 +57,12 @@ spec:
       existingSecret: github-token-broker-policy
       key: policy.yaml
     gsa:
-      # Upgrade every replica before adding repositoryPatterns in a follow-up.
-      # With no patterns, the new broker keeps GSA delegation disabled.
+      # Deployment-specific candidates; caller policy and GSA authorize separately.
+      # Upgrade all replicas before adding this field; see docs/gsa-build-runtime.md.
       url: https://gsa-onboarding.tibuild.svc:8443
+      repositoryPatterns:
+        - "pingcap/*-ghsa-*"
+        - "PingCAP-QE/*-ghsa-*"
       caConfigMap: github-token-broker-ca
     cache:
       # Never hand a caller a cached installation token with less than this
