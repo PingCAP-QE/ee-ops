@@ -1,10 +1,10 @@
 # Azure Dev UTC T-3 daily utilization
 
-## Scope and default hold
+## Scope and schedule
 
 Both CronJobs pin the [published daily CLI image](https://github.com/PingCAP-QE/ee-apps/actions/runs/49739712088).
-Keep them suspended until preflight passes. The first new billing day is 2026-12-14
-(2026-12-17 at 18:00 Asia/Shanghai); do not replay the completed historical range.
+The 2026-12-16 schedule intentionally overlaps the last backfilled day (2026-12-13 UTC).
+Use the daily queue and fill missing metrics only; never restart historical workers.
 
 - At 18:00 Asia/Shanghai (10:00 UTC), publisher selects the single day `UTC today - 3`
   using existing `cost-insight-gcp-billing`; at 18:05 drain collects Azure using
