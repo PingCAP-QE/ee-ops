@@ -8,3 +8,6 @@ resources:
   - users/ci-dashboard-jenkins-worker.yaml
   - ci-dashboard-kafka-cred.yaml
   - topics/cloudevents-server.yaml
+  - topics/azure-dev-utilization-daily-v1.yaml
+  - users/azure-dev-utilization-daily-v1.yaml
+  - azure-dev-utilization-daily-kafka-cred.yaml

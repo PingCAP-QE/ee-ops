@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azure-dev-utilization-daily-profile
+  namespace: apps
+data:
+  azure-profile.json: |
+    {
+      "account_id": "aaa5414d-7537-4e24-99bd-a7a841221810",
+      "billing_evidence_reference": "formal UTC same-D source; retained approved 20261215 UTC real-acceptance and recovery preflight",
+      "billing_timezone": "UTC",
+      "cloud": "AzureCloud",
+      "credential": "workload_identity",
+      "metric_evidence_reference": "formal UTC native FULL Average/Maximum CPU and 100-available Average/Minimum memory",
+      "replay_days": 3,
+      "tenant_id": "6c865c34-8ff8-4792-bbca-8c9d15efb29d"
+    }
