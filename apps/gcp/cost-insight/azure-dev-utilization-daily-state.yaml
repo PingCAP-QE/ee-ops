@@ -1,0 +1,38 @@
+# Metadata only: current.json and bypass keys are application-owned dynamic keys.
+# Merge retains fields written by the application; never add data (even {}).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: azure-dev-utilization-daily-state
+  namespace: apps
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: Merge
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cost-insight-azure-utilization-daily-state
+  namespace: apps
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [azure-dev-utilization-daily-state]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cost-insight-azure-utilization-daily-state
+  namespace: apps
+subjects:
+  - kind: ServiceAccount
+    name: cost-insight-gcp-billing
+    namespace: apps
+  - kind: ServiceAccount
+    name: cost-insight-azure-reader
+    namespace: apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cost-insight-azure-utilization-daily-state

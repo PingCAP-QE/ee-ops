@@ -1,0 +1,29 @@
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaUser
+metadata:
+  name: azure-dev-utilization-daily-v1
+  labels:
+    strimzi.io/cluster: cluster-cd
+spec:
+  authentication:
+    type: scram-sha-512
+    password:
+      valueFrom:
+        secretKeyRef:
+          name: azure-dev-utilization-daily-v1-kafka
+          key: password
+  authorization:
+    type: simple
+    acls:
+      - resource:
+          type: topic
+          name: azure-dev-utilization-daily-v1
+          patternType: literal
+        operations: [Describe, Read, Write]
+        host: "*"
+      - resource:
+          type: group
+          name: azure-dev-utilization-daily-v1-workers
+          patternType: literal
+        operations: [Read]
+        host: "*"

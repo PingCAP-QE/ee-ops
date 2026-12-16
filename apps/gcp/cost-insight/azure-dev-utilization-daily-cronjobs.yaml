@@ -1,0 +1,281 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-azure-utilization-daily-publish
+  namespace: apps
+  labels:
+    app.kubernetes.io/part-of: cost-insight
+spec:
+  schedule: "0 18 * * *"
+  timeZone: Asia/Shanghai
+  # Activation requires a released daily CLI image and the runbook preflight.
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 1209600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cost-insight-azure-utilization-daily-publish
+            app.kubernetes.io/part-of: cost-insight
+        spec:
+          serviceAccountName: cost-insight-gcp-billing
+          automountServiceAccountToken: false
+          nodeSelector:
+            cloud.google.com/compute-class: ee-application
+            kubernetes.io/arch: amd64
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: publish
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-21-gc41b4aef@sha256:db698929b146b087e3cfb08fbff9c9919c94cfff31e225ea16cd712faa50ed75
+              command: [cost-insight]
+              args: [azure-utilization-daily, --phase, publish, --profile, /run/config/azure-profile.json]
+              envFrom:
+                - secretRef:
+                    name: ci-dashboard-eq-prd-insight-db
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: PYTHONUNBUFFERED
+                  value: "1"
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: COST_INSIGHT_BILLING_BQ_PROJECT
+                  value: warehouse-f80fbbe8e8
+                - name: COST_INSIGHT_BILLING_BQ_LOCATION
+                  value: us-west1
+                - name: UTILIZATION_KAFKA_BOOTSTRAP_SERVERS
+                  value: cluster-cd-kafka-bootstrap.kafka.svc:9094
+                - name: UTILIZATION_KAFKA_TOPIC
+                  value: azure-dev-utilization-daily-v1
+                - name: UTILIZATION_KAFKA_GROUP
+                  value: azure-dev-utilization-daily-v1-workers
+                - name: UTILIZATION_KAFKA_USERNAME
+                  value: azure-dev-utilization-daily-v1
+                - name: UTILIZATION_KAFKA_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: azure-dev-utilization-daily-v1-kafka
+                      key: password
+                - name: UTILIZATION_KAFKA_CA_FILE
+                  value: /run/kafka-ca/ca.crt
+                - name: POD_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.uid
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              volumeMounts:
+                - name: config
+                  mountPath: /run/config
+                  readOnly: true
+                - name: kafka-ca
+                  mountPath: /run/kafka-ca
+                  readOnly: true
+                - name: kube-api-state
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: config
+              configMap:
+                name: azure-dev-utilization-daily-profile
+                defaultMode: 0444
+            - name: kafka-ca
+              secret:
+                secretName: kafka-cluster-ca
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: kube-api-state
+              projected:
+                defaultMode: 0440
+                sources:
+                  - serviceAccountToken:
+                      expirationSeconds: 3600
+                      path: token
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
+                  - downwardAPI:
+                      items:
+                        - path: namespace
+                          fieldRef:
+                            fieldPath: metadata.namespace
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-azure-utilization-daily-drain
+  namespace: apps
+  labels:
+    app.kubernetes.io/part-of: cost-insight
+spec:
+  schedule: "5 18 * * *"
+  timeZone: Asia/Shanghai
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 14400
+      ttlSecondsAfterFinished: 1209600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cost-insight-azure-utilization-daily-drain
+            app.kubernetes.io/part-of: cost-insight
+        spec:
+          serviceAccountName: cost-insight-azure-reader
+          automountServiceAccountToken: false
+          nodeSelector:
+            cloud.google.com/compute-class: ee-application
+            kubernetes.io/arch: amd64
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: drain
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-21-gc41b4aef@sha256:db698929b146b087e3cfb08fbff9c9919c94cfff31e225ea16cd712faa50ed75
+              command: [cost-insight]
+              args: [azure-utilization-daily, --phase, drain, --profile, /run/config/azure-profile.json]
+              envFrom:
+                - secretRef:
+                    name: ci-dashboard-eq-prd-insight-db
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: PYTHONUNBUFFERED
+                  value: "1"
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                - name: UTILIZATION_KAFKA_BOOTSTRAP_SERVERS
+                  value: cluster-cd-kafka-bootstrap.kafka.svc:9094
+                - name: UTILIZATION_KAFKA_TOPIC
+                  value: azure-dev-utilization-daily-v1
+                - name: UTILIZATION_KAFKA_GROUP
+                  value: azure-dev-utilization-daily-v1-workers
+                - name: UTILIZATION_KAFKA_USERNAME
+                  value: azure-dev-utilization-daily-v1
+                - name: UTILIZATION_KAFKA_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: azure-dev-utilization-daily-v1-kafka
+                      key: password
+                - name: UTILIZATION_KAFKA_CA_FILE
+                  value: /run/kafka-ca/ca.crt
+                - name: AZURE_TENANT_ID
+                  value: 6c865c34-8ff8-4792-bbca-8c9d15efb29d
+                - name: AZURE_CLIENT_ID
+                  value: e4e1fcbd-41de-4002-a3d8-7dcd7b5024bb
+                - name: AZURE_AUTHORITY_HOST
+                  value: https://login.microsoftonline.com/
+                - name: AZURE_FEDERATED_TOKEN_FILE
+                  value: /var/run/secrets/azure/tokens/azure-identity-token
+                - name: POD_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.uid
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              volumeMounts:
+                - name: config
+                  mountPath: /run/config
+                  readOnly: true
+                - name: kafka-ca
+                  mountPath: /run/kafka-ca
+                  readOnly: true
+                - name: kube-api-state
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+                - name: azure-identity-token
+                  mountPath: /var/run/secrets/azure/tokens
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: config
+              configMap:
+                name: azure-dev-utilization-daily-profile
+                defaultMode: 0444
+            - name: kafka-ca
+              secret:
+                secretName: kafka-cluster-ca
+                items:
+                  - key: ca.crt
+                    path: ca.crt
+            - name: kube-api-state
+              projected:
+                defaultMode: 0440
+                sources:
+                  - serviceAccountToken:
+                      expirationSeconds: 3600
+                      path: token
+                  - configMap:
+                      name: kube-root-ca.crt
+                      items:
+                        - key: ca.crt
+                          path: ca.crt
+                  - downwardAPI:
+                      items:
+                        - path: namespace
+                          fieldRef:
+                            fieldPath: metadata.namespace
+            - name: azure-identity-token
+              projected:
+                defaultMode: 0440
+                sources:
+                  - serviceAccountToken:
+                      audience: api://AzureADTokenExchange
+                      expirationSeconds: 3600
+                      path: azure-identity-token
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi

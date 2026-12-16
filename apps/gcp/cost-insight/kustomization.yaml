@@ -8,3 +8,7 @@ resources:
   - resource-serving-cronjob.yaml
   - aws-warehouse-cronjob.yaml
   - azure-warehouse-cronjob.yaml
+  - azure-dev-utilization-daily-profile.yaml
+  - azure-dev-utilization-daily-state.yaml
+  - azure-dev-utilization-daily-kafka-cred.yaml
+  - azure-dev-utilization-daily-cronjobs.yaml

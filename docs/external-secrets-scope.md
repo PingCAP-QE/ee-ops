@@ -73,10 +73,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 75 | 56 |
+| `gcp` | 22 | 22 | 0 | 77 | 57 |
 | `tencentcloud` | 17 | 17 | 0 | 41 | 37 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **129** | **90** |
+| **Total** | **45** | **45** | **0** | **131** | **91** |
 
 ### Consumers by namespace
 
@@ -84,7 +84,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Namespace | Trust domain | ExternalSecrets | GCP secret names |
 | :--- | :--- | ---: | :--- |
-| `apps` | CORE | 5 | `ci-dashboard-api-clients`, `ci-dashboard-utilization-allowed-emails`, `gcp_ci_dashboard_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
+| `apps` | CORE | 6 | `ci-dashboard-api-clients`, `ci-dashboard-utilization-allowed-emails`, `gcp_ci_dashboard_kafka_password`, `gcp_cost_insight_azure_utilization_daily_kafka_password`, `gcp_kafka_cluster_ca`, `google-oauth2-client-ee-apps` |
 | `chatops-lark` | APP | 1 | `gcp_chatops_lark_json` |
 | `cs` | APP | 2 | `gcp_cloudevents_kafka_password`, `gcp_cloudevents_lark_app_secret`, `gcp_cloudevents_test_case_run_dsn`, `gcp_kafka_cluster_ca` |
 | `dl` | APP | 4 | `gcp_dl_config_json`, `gcp_dl_delivery_policy_json`, `gcp_dl_delivery_tidb_json`, `google-oauth2-client-ee-apps` |
@@ -101,7 +101,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `jenkins-tiflash` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `jenkins-tiflow` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `jenkins-tikv` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
-| `kafka` | APP | 2 | `gcp_ci_dashboard_kafka_password`, `gcp_cloudevents_kafka_password` |
+| `kafka` | APP | 3 | `gcp_ci_dashboard_kafka_password`, `gcp_cloudevents_kafka_password`, `gcp_cost_insight_azure_utilization_daily_kafka_password` |
 | `prow` | CI | 8 | `gcp_gcs_sa_json`, `gcp_prow_external_clusters_kubeconfig`, `gcp_prow_github_app_json`, `gcp_prow_github_app_oauth_cookie_secret`, `gcp_prow_github_app_webhook_hmac`, `gcp_prow_jenkins_operator_0_auth_json`, `gcp_prow_jenkins_operator_1_auth_json`, `gcp_prow_openai_json`, `github-bot-token` |
 | `prow-test-pods` | CI | 8 | `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-ssh-rsa-json`, `github-bot-token`, `tencentcloud_ci_terraform_creds` |
 | `tekton-pipelines` | CI | 1 | `google-oauth2-client-ee-apps` |
@@ -146,11 +146,11 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 12 | 12 |
+| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 13 | 13 |
 | CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 25 | 22 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
-| APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 20 | 26 |
+| APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 21 | 27 |
 
 `JENKINS-AGENTS` is served by an identity and store owned by the External Secrets work in `pingcap-qe/ee-infra`; this repository does not create that store. `JENKINS` is the controller namespace only.
 
@@ -190,6 +190,7 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `gcp_cloudevents_test_case_run_dsn` | `gcp` | `cs` |
 | `gcp_codecov_tokens_json` | `gcp` | `prow-test-pods` |
 | `gcp_codecov_tokens_json` | `tencentcloud` | `prow-test-pods` |
+| `gcp_cost_insight_azure_utilization_daily_kafka_password` | `gcp` | `apps`, `kafka` |
 | `gcp_dl_approval_config_json` | `gcp` | `dl-approval` |
 | `gcp_dl_approval_tidb_json` | `gcp` | `dl-approval` |
 | `gcp_dl_config_json` | `gcp` | `dl` |
