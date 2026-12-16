@@ -12,3 +12,14 @@ resources:
   - azure-dev-utilization-daily-state.yaml
   - azure-dev-utilization-daily-kafka-cred.yaml
   - azure-dev-utilization-daily-cronjobs.yaml
+  - machine-utilization-daily-cronjobs.yaml
+  - machine-utilization-daily-state.yaml
+configMapGenerator:
+  - name: machine-utilization-daily-code
+    namespace: apps
+    files:
+      - machine-daily.py
+  - name: tencent-machine-utilization-daily-profile
+    namespace: apps
+    files:
+      - profile.json=tencent-machine-utilization-profile.json

@@ -1,0 +1,38 @@
+{
+  "account_id": "100050658403",
+  "cluster_id": "cls-9zpon9y1",
+  "cluster_region": "ap-beijing",
+  "regions": [
+    "ap-beijing",
+    "ap-hongkong"
+  ],
+  "pod_collection_enabled": false,
+  "measurement": {
+    "source_scales": {
+      "cvm": {
+        "cpu": 1,
+        "memory": 1
+      },
+      "tke_native": {
+        "cpu": 1,
+        "memory": 1
+      }
+    },
+    "machine_replay_windows": {
+      "cvm": {
+        "verified_horizon_seconds": 2653200,
+        "safety_margin_seconds": 1800,
+        "horizon_verified_at": "2026-11-30T00:42:46Z",
+        "evidence_reference": "2026-11-30 read-only Beijing/Hong Kong CVM, BillDay 2026-10-30, 4 samples full from 15:00 Beijing; tutil-v993-margin.gxlxhc",
+        "timestamp_alignment_verified": true
+      },
+      "tke_native": {
+        "verified_horizon_seconds": 838800,
+        "safety_margin_seconds": 1800,
+        "horizon_verified_at": "2026-11-30T00:42:46Z",
+        "evidence_reference": "2026-11-30 read-only TKE native, BillDay 2026-11-20, 4 samples including S5 from 15:00 Beijing; tutil-v993-margin.gxlxhc",
+        "timestamp_alignment_verified": true
+      }
+    }
+  }
+}
