@@ -7,6 +7,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 class GSAEventRuntimeTest(unittest.TestCase):
+    def test_gcp_delegation_uses_one_stable_route_and_existing_gsa_authority(self):
+        release = yaml.safe_load((ROOT / 'apps/gcp/github-token-broker/release.yaml').read_text())
+        self.assertEqual(release['spec']['values']['gsa'], {
+            'url': 'https://gsa-onboarding.tibuild.svc:8443',
+            'repositoryPatterns': ['*/*'],
+            'caConfigMap': 'github-token-broker-ca',
+        })
+        tke = yaml.safe_load((ROOT / 'apps/tencentcloud/github-token-broker/release.yaml').read_text())
+        self.assertNotIn('gsa', tke['spec']['values'])
+
     def test_gsa_only_pr_keeps_hmac_before_trigger_selection(self):
         doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
         groups = {g['name']: g for g in doc['spec']['triggerGroups']}

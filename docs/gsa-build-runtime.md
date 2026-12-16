@@ -11,9 +11,10 @@ broker as the single client entry point.
   PAT/SSH Secret associations were removed in ee-ops#3122. No dedicated GSA
   ServiceAccount or custom checkout token projection is needed.
 - GitHub token broker first uses its existing App installation lookup. Only
-  `ErrNoInstallation` reaches the configured GSA broker URL; an empty URL
-  immediately preserves the original not-found behavior. Other GitHub errors,
-  policy denials and token-mint failures are not delegated.
+  `ErrNoInstallation` reaches the configured GSA broker URL. For eligible reads
+  denied by App policy, it checks installation coverage without issuing an App
+  token. App-covered repositories remain subject to App policy; GitHub errors
+  and token-mint failures never delegate. Disabled delegation fails closed.
 - GSA broker serves an internal TLS endpoint, independently TokenReviews relay
   and original caller proofs, and checks its registration/ledger plus live
   GitHub identity, advisory and fork access. It returns only the source PAT;
@@ -41,48 +42,61 @@ file, which the published reviewer reads again for every Kubernetes API request.
 
 ## Rollout prerequisites
 
-The GCP broker configuration enables `gsa.url` at
-`https://gsa-onboarding.tibuild.svc:8443`, using the existing CA bundle. Both
-broker images are pinned to the published ee-apps#1101 release
-`v2026.12.13-9-g78724cc7` and chart `0.2.5`. Tibuild's API/worker were upgraded
-through [ee-ops#3126](https://github.com/PingCAP-QE/ee-ops/pull/3126); chatops and
-the CI helper also carry the no-cache client behavior. Recheck actual deployment
-health, the exact registered fork's access and the private policy before merging
-activation or re-enabling the URL. Resource readiness alone is insufficient.
+The GCP GitHub token broker uses chart `0.2.6` and the published ee-apps#1117
+image pinned in `apps/gcp/github-token-broker/release.yaml`. The existing replicas
+already understand `gsa.repository_patterns`; the new image adds independent
+GSA authorization when an eligible request has no App-policy grant. Preserve
+legacy exact-fork App-policy entries until every new replica is Ready.
 
-To roll back delegation, clear `gsa.url` in the GCP HelmRelease and reconcile it.
-Verify the runtime config no longer contains the GSA endpoint and normal App
-requests still succeed. Keep registrations and the persistent ledger intact;
+The GSA endpoint and existing CA bundle are unchanged. Configure this stable
+route once:
+
+```yaml
+gsa:
+  repositoryPatterns:
+    - "*/*"
+```
+
+This is permission to consult GSA after an installation lookup miss, not an App
+grant or an advisory approval. No repository naming convention or per-advisory
+route update is required. GSA authenticates both relay and original caller and
+checks the exact approved registration, expiry, fresh readiness and live access
+on every request. Only single-repository `contents: read` requests can delegate.
+App-covered repositories still require App policy; other GitHub errors and App
+token issuance failures never delegate. TencentCloud delegation is unchanged.
+
+The independent GSA worker remains pinned to its existing ee-apps#1101 digest.
+Tibuild's API/worker were upgraded through
+[ee-ops#3126](https://github.com/PingCAP-QE/ee-ops/pull/3126); chatops and the CI
+helper also carry the no-cache client behavior. Recheck actual deployment health,
+the exact registered fork's access and the private policy before activating or
+re-enabling delegation. Resource readiness alone is insufficient.
+
+To disable delegation, clear `gsa.repositoryPatterns` or `gsa.url` in the GCP HelmRelease and reconcile it.
+Verify the runtime config has an empty route or URL and normal App requests
+still succeed. Keep registrations and the persistent ledger intact;
 do not remove existing caller/App grants when reverting an added fork grant.
 URL activation does not itself create builds or publish artifacts.
 
-Before activation, verify the existing `ee-cd/github-bot` rule in the private
-`github-token-broker-policy` GCP Secret permits source reads for the registered
-forks. Extend that rule only where needed, preserving its existing App grants
-and all other callers; do not create a duplicate caller rule. For example:
+After the new broker rollout, reread the latest private
+`github-token-broker-policy` Secret Manager version. Remove only duplicate exact
+registered-fork `contents: read` grants for `ee-cd/github-bot` and
+`tibuild/v2-tibuild-v2`, preserving every unrelated caller, App grant and unknown
+field. If a grant includes unrelated repositories, retain those names. Check
+that the source version has not changed before publishing one new version,
+force the existing ExternalSecret refresh and verify the projected policy.
 
-```yaml
-- caller:
-    namespace: ee-cd
-    service_account: github-bot
-  allow:
-    # Repeat for each registered upstream owner (for example pingcap or tikv).
-    - owner: "<registered-upstream-owner>"
-      repositories: ["*"]
-      max_permissions:
-        contents: read
-```
+GSA's separate caller policy already allows those two service identities and
+trusts only `github-token-broker/github-token-broker` as relay. New advisory
+onboarding changes only GSA registrations; neither general-broker App policy nor
+its deployment-level route needs a per-advisory edit. Never store a source PAT
+in the general broker. Verify App issuance and registered/unregistered GSA
+success/denial after removing duplicates; no product build is required.
 
-Tibuild's existing private broker policy also needs `contents: read` for the
-registered fork repositories under caller `tibuild/v2-tibuild-v2`. Preserve its
-existing App grants; GSA broker still enforces the exact registration and live
-access. Never upload a PAT into the general broker as a fallback.
-
-This is entry authorization, not an advisory registration. GSA broker remains
-responsible for exact registered repository IDs, expiry and access. Its separate
-caller policy allows only `ee-cd/github-bot` and
-`tibuild/v2-tibuild-v2` (source metadata reads), and trusts only the
-`github-token-broker/github-token-broker` relay identity.
+An image rollback to a version that requires duplicate App grants must restore
+only the removed grants into the latest private policy before rolling back the
+image. Preserve concurrent unrelated policy changes; do not replace the whole
+policy with an old snapshot.
 
 Deploy GSA TLS/API/RBAC and verify access denials. A legacy ledger must complete
 a successful reconciliation to bind readiness to the current source-token

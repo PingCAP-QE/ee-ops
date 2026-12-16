@@ -32,7 +32,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/github-token-broker
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
-      tag: v2026.12.13-20-gb94acbab
+      tag: v2026.12.13-22-g87b2623f
     server:
       # Bind HTTP inside the Pod only. Chart 0.2.4 exposes HTTPS and probes it.
       address: "127.0.0.1:8080"
@@ -57,9 +57,11 @@ spec:
       existingSecret: github-token-broker-policy
       key: policy.yaml
     gsa:
-      # Upgrade every replica before adding repositoryPatterns in a follow-up.
-      # With no patterns, the new broker keeps GSA delegation disabled.
+      # Stable delegation route; GSA owns exact registrations and caller access.
+      # App-covered repositories still require the existing App policy.
       url: https://gsa-onboarding.tibuild.svc:8443
+      repositoryPatterns:
+        - "*/*"
       caConfigMap: github-token-broker-ca
     cache:
       # Never hand a caller a cached installation token with less than this

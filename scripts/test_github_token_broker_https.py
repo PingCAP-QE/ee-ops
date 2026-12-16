@@ -142,11 +142,11 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         """GCP upgrades for delegation while Tencent retains its current pins."""
         gcp = load('apps/gcp/github-token-broker/release.yaml')['spec']
         tke = load('apps/tencentcloud/github-token-broker/release.yaml')['spec']
-        self.assertEqual(gcp['chart']['spec']['version'], '0.2.5')
-        self.assertEqual(tke['chart']['spec']['version'], '0.2.4')
+        self.assertEqual(gcp['chart']['spec']['version'], '0.2.6')
+        self.assertEqual(tke['chart']['spec']['version'], '0.2.6')
         self.assertEqual(tke['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.11.22-39-g53753c8',
+            'tag': 'v2026.12.13-20-gb94acbab',
         })
         for release in (gcp, tke):
             self.assertIs(release['values']['server']['tls']['enabled'], True)
@@ -293,10 +293,10 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
 
     def test_gcp_release_pins_published_delegation_artifacts(self):
         release = load('apps/gcp/github-token-broker/release.yaml')['spec']
-        self.assertEqual(release['chart']['spec']['version'], '0.2.5')
+        self.assertEqual(release['chart']['spec']['version'], '0.2.6')
         self.assertEqual(release['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.12.13-9-g78724cc7',
+            'tag': 'v2026.12.13-22-g87b2623f',
         })
 
     def test_native_https_is_activated_with_the_internal_ca_leaf(self):
