@@ -8,8 +8,7 @@ metadata:
 spec:
   schedule: "0 18 * * *"
   timeZone: Asia/Shanghai
-  # Activation requires a released daily CLI image and the runbook preflight.
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 5
@@ -142,7 +141,7 @@ metadata:
 spec:
   schedule: "5 18 * * *"
   timeZone: Asia/Shanghai
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 5
