@@ -27,6 +27,18 @@ spec:
     # hook -> external plugins, plugins/deck/tide -> ghproxy. Same trust domain.
     - to:
         - podSelector: {}
+    # Prow forwards GitHub webhooks to the GCP Tekton EventListener. Keep
+    # namespaceSelector and podSelector in the same peer (AND, not OR).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ee-cd
+          podSelector:
+            matchLabels:
+              eventlistener: github
+      ports:
+        - protocol: TCP
+          port: 8080
     # In-cluster API clients use kubernetes.default.svc. Cover both sides of
     # Service DNAT. Recheck these /32s after a control-plane endpoint change.
     - to:

@@ -2,12 +2,12 @@
 # ClusterIP, so without these policies any Pod in the cluster could call the
 # management issuer API (and, later, the public redemption surface) directly.
 #
-# `infra` hosts the `eg-internal` Envoy data plane, which is the only intended
-# caller of port 80 for both releases. `dl-approval` is the approval service:
-# it calls the management API in-cluster (no Gateway route) to issue/revoke
-# shares. Kubelet probes are unaffected: GKE Dataplane V2 always admits probe
-# traffic regardless of NetworkPolicy.
-# (https://cloud.google.com/kubernetes-engine/docs/how-to/dataplane-v2)
+# `infra` hosts the `eg-internal` Envoy data plane used for management.
+# `dl-approval` calls the management API in-cluster to issue/revoke shares.
+# The public HTTPRoute instead attaches directly to the native GKE global
+# external managed Gateway. Its proxy and health-check traffic comes from
+# Google ranges, not from Pods in the Gateway object's namespace.
+# https://cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules#gateway
 #
 # Add a namespace only together with the reason its caller cannot use the
 # Gateway. If metrics are scraped from another namespace, add it to the :8001
@@ -56,10 +56,16 @@ spec:
   policyTypes:
     - Ingress
   ingress:
+    # Preserve the existing infra allowance; add the native global LB source
+    # ranges for public-route.yaml. Do not add these to the management policy.
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: infra
+        - ipBlock:
+            cidr: 35.191.0.0/16
+        - ipBlock:
+            cidr: 130.211.0.0/22
       ports:
         - protocol: TCP
           port: 80
@@ -67,6 +73,12 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: infra
+        # public-health-check-policy.yaml probes TCP 8001 /livez; kubelet
+        # readiness alone does not prove that the LB can reach this listener.
+        - ipBlock:
+            cidr: 35.191.0.0/16
+        - ipBlock:
+            cidr: 130.211.0.0/22
       ports:
         - protocol: TCP
           port: 8001

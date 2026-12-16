@@ -1,0 +1,23 @@
+# Temporary migration compatibility, not an isolation policy.
+# Remove this namespace's file AND resource entry only after its rollout gates
+# pass. No automatic expiry: see docs/gcp-network-policy-enablement.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netpol-enablement-compat
+  namespace: tibuild
+  labels:
+    app.kubernetes.io/part-of: gke-network-policy-enablement
+  annotations:
+    network-policy.pingcap.net/owner: PingCAP-QE/ee-ops
+    network-policy.pingcap.net/tracking: docs/gcp-network-policy-enablement.md
+    network-policy.pingcap.net/removal-gate: enforcement-ready-and-namespace-verified
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - {}
+  egress:
+    - {}
