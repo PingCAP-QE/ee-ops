@@ -59,9 +59,9 @@ management access to ee-cd nor applies the delivery policies to that legacy app.
 
 The two public LB CIDRs remain Google proxy/health-check sources, not cluster
 Service addresses. `apps/gcp/dl/flux.yaml`, in the `dl-delivery` Kustomization,
-defines `GKE_GLOBAL_LB_SOURCE_CIDR_1` and `GKE_GLOBAL_LB_SOURCE_CIDR_2` in
+defines `GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR` and `GKE_GLOBAL_LB_ADDITIONAL_PROXY_IPV4_CIDR` in
 `spec.postBuild.substitute`. Port 80 uses both variables; port 8001 uses only
-`GKE_GLOBAL_LB_SOURCE_CIDR_1` (`35.191.0.0/16`). This matches the current
+`GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR` (`35.191.0.0/16`). This matches the current
 [GFE backend IPv4 health-check source definition](https://docs.cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges),
 which differs from the pair of GFE request source ranges. Read-only rechecks
 confirmed `external-https` uses `gke-l7-global-external-managed` and the live

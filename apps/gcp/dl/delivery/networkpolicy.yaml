@@ -63,9 +63,9 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: infra
         - ipBlock:
-            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_1}"
+            cidr: "${GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR}"
         - ipBlock:
-            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_2}"
+            cidr: "${GKE_GLOBAL_LB_ADDITIONAL_PROXY_IPV4_CIDR}"
       ports:
         - protocol: TCP
           port: 80
@@ -76,7 +76,7 @@ spec:
     # https://cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges
     - from:
         - ipBlock:
-            cidr: "${GKE_GLOBAL_LB_SOURCE_CIDR_1}"
+            cidr: "${GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR}"
       ports:
         - protocol: TCP
           port: 8001

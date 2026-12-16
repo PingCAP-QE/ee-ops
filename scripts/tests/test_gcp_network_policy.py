@@ -177,17 +177,17 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertTrue(allows(self.rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
 
     def test_lb_variables_are_applied_by_the_actual_flux_owner(self):
-        values = {'GKE_GLOBAL_LB_SOURCE_CIDR_1': '198.51.100.0/24',
-                  'GKE_GLOBAL_LB_SOURCE_CIDR_2': '203.0.113.0/24'}
+        values = {'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24',
+                  'GKE_GLOBAL_LB_ADDITIONAL_PROXY_IPV4_CIDR': '203.0.113.0/24'}
         policies = [d for d in render_delivery(values) if d and d['kind'] == 'NetworkPolicy']
         public = next(p for p in policies if p['metadata']['name'] == 'dl-public-delivery')
         for rule in public['spec']['ingress']:
             expected = set(values.values()) if rule['ports'][0]['port'] == 80 else {
-                values['GKE_GLOBAL_LB_SOURCE_CIDR_1']}
+                values['GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR']}
             self.assertEqual({p['ipBlock']['cidr'] for p in rule['from'] if 'ipBlock' in p},
                              expected)
         with self.assertRaises(subprocess.CalledProcessError):
-            render_delivery({'GKE_GLOBAL_LB_SOURCE_CIDR_1': '198.51.100.0/24'})
+            render_delivery({'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24'})
 
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
