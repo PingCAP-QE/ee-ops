@@ -7,7 +7,7 @@ spec:
   chart:
     spec:
       chart: github-token-broker
-      version: 0.2.5
+      version: 0.2.6
       sourceRef:
         kind: HelmRepository
         name: ee-apps
@@ -32,7 +32,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/github-token-broker
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
-      tag: v2026.12.13-9-g78724cc7
+      tag: v2026.12.13-20-gb94acbab
     server:
       # Bind HTTP inside the Pod only. Chart 0.2.4 exposes HTTPS and probes it.
       address: "127.0.0.1:8080"
@@ -57,7 +57,8 @@ spec:
       existingSecret: github-token-broker-policy
       key: policy.yaml
     gsa:
-      # App lookup remains first; only missing installations reach this endpoint.
+      # Upgrade every replica before adding repositoryPatterns in a follow-up.
+      # With no patterns, the new broker keeps GSA delegation disabled.
       url: https://gsa-onboarding.tibuild.svc:8443
       caConfigMap: github-token-broker-ca
     cache:
