@@ -1,4 +1,4 @@
-# Staged suspended: activation/initial machine-checkpoint expiry require separate approval.
+# Approved Tencent daily activation only; both AWS phases remain suspended pending investigation.
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -9,7 +9,7 @@ metadata:
   name: cost-insight-tencent-machine-daily
 spec:
   timeZone: Asia/Shanghai
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 5

@@ -1,12 +1,15 @@
 # AWS EC2 / Tencent machine utilization daily jobs
 
-## Scope and staged state
+## Scope and activation state
 
-Three **suspended** CronJobs, all `Asia/Shanghai`, pin the source-probed official
-`v2026.12.13-21-gc41b4aef` image and immutable digest. This change does not run them,
-backfill missing history, change cloud permissions, modify existing billing jobs,
-or enable Pod collection. Deployment/activation and the first checkpoint cleanup
-require separate authorization after independent review.
+Desired GitOps state: **Tencent enabled; both AWS phases suspended pending
+investigation**. Tencent machine history is complete through **2026-12-13 Beijing
+time**; the approved Tencent change enables only its recurring daily schedule,
+not another historical replay. AWS activation still requires separate approval
+after investigation. This configuration change does not manually apply resources,
+change cloud permissions, modify existing billing jobs, or enable Pod collection.
+All three CronJobs use `Asia/Shanghai` and pin the source-probed official
+`v2026.12.13-21-gc41b4aef` image and immutable digest.
 
 | Job | Beijing schedule | Target | Identity |
 | --- | --- | --- | --- |
@@ -63,11 +66,11 @@ unchanged. It does not turn off a pause or fabricate a healthy statistic.
 
 The initial preflight reported 475 Tencent terminal machine checkpoints, 447
 already expired and 28 expiring on December 17–23. This is a dated probe result,
-not a hardcoded deletion list. The initial authorized cleanup and later normal
-expiry must both stay within the policy above. **Do not enable this CronJob until
-the owner approves this side effect.** There is no Pod cleanup fallback. If Pod
-history or unfinished tasks later appear, stop and request a separate decision;
-do not weaken the fence or manually reset the guard.
+not a hardcoded deletion list or a current pending-cleanup count. The approved
+Tencent daily enablement retains only the guarded machine-checkpoint expiry
+policy above. There is no Pod cleanup fallback. If Pod history or unfinished
+tasks later appear, stop and request a separate decision; do not weaken the fence
+or manually reset the guard.
 
 D-3 and D-4 lazily share one native TencentReader, retaining the original total
 **2,000 request attempts / 1 GiB response budget per Cron execution**, not one
@@ -191,13 +194,14 @@ not discoverable from these conventions. Azure daily can run until 22:15, so
 can cause a daily skip/failure. Do not claim strict serialization or silently
 move schedules; it would require all writers to participate in a separate plan.
 
-Before activation, separately recheck SecretRefs, profile/registry equality,
-schema, effective BQ/AWS/Kubernetes permissions, CM state, available node resources,
-current heavy Jobs and actual TiDB guard/SQL behavior with the maintenance and
-insert-only day wrappers.
-The earlier read-only cloud probes do not prove these new deployment effects.
-Unsuspend only through an explicitly approved change, outside schedule windows,
-and do not automatically replay the 14/15 missing historical days from probes.
+For later activation/reactivation, separately recheck relevant SecretRefs,
+profile/registry equality, schema, effective BQ/AWS/Kubernetes permissions, CM
+state, available node resources, current heavy Jobs and actual TiDB guard/SQL
+behavior with the maintenance and insert-only day wrappers. The earlier read-only
+cloud probes alone do not prove deployment effects. Tencent's approved enablement
+does not authorize unsuspending AWS: both AWS tasks remain paused pending
+investigation and separate approval. Schedule changes do not authorize another
+historical backfill.
 
 Use the existing approved operator/alert channel to report failed or missing Jobs,
 Pending Pods, a planner still not ready at 20:30, stale `planning/working`, unmatched
@@ -227,6 +231,6 @@ git diff --check
 ```
 
 Tests also run an actual Kustomize render and assert the image, hashed mounted
-script/profile, three schedules, suspended state, separate identities/tokens,
+script/profile, three schedules, Tencent-only enabled state, separate identities/tokens,
 SecretRefs and narrowly declared RBAC. Ruby/Psych is used only to parse rendered
 YAML in local tests, not by production Jobs. No Python/runtime dependency is added.
