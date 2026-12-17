@@ -19,6 +19,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The PR merge commit has the base as its first parent.
+          fetch-depth: 2
       - name: Setup tools
         uses: ./.github/actions/flux2/tools
       - name: Verify plain zot YAML merging
@@ -41,6 +43,13 @@ jobs:
         run: |
           python3 scripts/check_gcp_gateway_tls.py
           python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py -v
+      - name: Verify staged GCP Envoy Gateway upgrades
+        if: matrix.path == 'infrastructure'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 scripts/check_gcp_envoy_upgrade.py ${PR_BASE:+--base "$PR_BASE"}
+          python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py -v
       - name: Verify GCP pod cleanup scope and selection
         if: matrix.path == 'infrastructure'
         run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v
