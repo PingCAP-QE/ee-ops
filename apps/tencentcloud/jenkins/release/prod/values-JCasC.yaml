@@ -288,11 +288,10 @@ controller:
                     value: "https://github-token-broker-qcloud.pingcap.net"
                   - key: "GIT_BROKER_ORGS"
                     value: "tidbcloud,pingcap-inc"
-                  # PingCAP-QE is not migrated as an organization: only this one
-                  # private repository is, so the exclusive PAT consumer left on
-                  # the git-cdn path switches to an App installation token.
+                  # Select individual private repositories in organizations that
+                  # are not migrated as a whole to broker authentication.
                   - key: "GIT_BROKER_REPOS"
-                    value: "PingCAP-QE/tidb-test"
+                    value: "PingCAP-QE/tidb-test,pingcap/ticse"
                   # Route GitHub HTTPS and SSH-style URLs through the in-cluster Git CDN.
                   # Git uses the HTTP credential only when the CDN returns 401,
                   # and only over TLS (see GIT_CDN_URL above).
