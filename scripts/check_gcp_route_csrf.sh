@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regression guard for the browser-facing GCP OIDC routes. Requires yq v4.
+# Regression guard for the browser-facing GCP OIDC routes. Requires yq v4, jq, kustomize and Python 3.
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -40,14 +40,7 @@ check_policy() {
   done
 }
 
-# The EE Portal is deliberately not exposed through the Gateway: its route
-# authorized any OIDC employee with no principal allowlist and its TiBuild pages
-# only called /tibuild/api/v2. It is in-cluster only. If a policy reappears
-# without its route it is dead weight, so keep checking the shape whenever it is
-# present; check_portal_not_routed below guards the route itself.
-if [ -f "$repo_root/apps/gcp/ee-portal/security-policy.yaml" ]; then
-  check_policy apps/gcp/ee-portal/security-policy.yaml ee-portal ee-portal
-fi
+check_policy apps/gcp/ee-portal/security-policy.yaml apps ee-portal
 check_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild v2-tibuild-v2
 check_policy apps/gcp/ci-dashboard/security-policy.yaml apps ci-dashboard ci-dashboard-flaky-read
 check_policy apps/gcp/tekton/setup/dashboard-security-policy.yaml tekton-pipelines tekton
@@ -283,25 +276,8 @@ yq eval -e '
 yq eval -e '
   [.spec.values.httpRoute.rules[].matches[] | select(.method != "POST") | select(has("headers"))] | length == 0
 ' "$repo_root/apps/gcp/tibuild/v2/release.yaml" > /dev/null
-# The Portal must stay unrouted. It is reached with a port-forward; exposing it
-# again needs its own authorization model, and this check is what makes that a
-# deliberate change rather than an accident.
-check_portal_not_routed() {
-  local stray=""
-  local file
-  while IFS= read -r file; do
-    [ -n "$file" ] || continue
-    stray="$stray ${file#"$repo_root"/}"
-  done < <(grep -rl --include='*.yaml' -E '^kind: (HTTPRoute|GRPCRoute)$' \
-             "$repo_root/apps/gcp/ee-portal" 2>/dev/null || true)
-  if [ -n "$stray" ]; then
-    echo "FAIL: ee-portal must not be exposed through the Gateway (found:$stray); add an authorization model first" >&2
-    return 1
-  fi
-  echo "PASS: ee-portal is not routed"
-}
-
-check_portal_not_routed
+bash "$repo_root/scripts/check_ee_portal_routes.sh"
+python3 -m unittest discover -s "$repo_root/scripts/tests" -p test_ee_portal_routes.py
 
 # Privileged TiBuild prefixes must be carved out of the browser route. This
 # drifted once already: `docs/gcp-gateway-auth.md` listed `/api/v2/tidbcloud/*`

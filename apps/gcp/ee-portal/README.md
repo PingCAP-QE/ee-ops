@@ -1,8 +1,20 @@
 # EE Portal
 
-The 1.x chart serves a static React bundle under `/web`. This first deployment
-has no HTTPRoute. Confirm the Helm test and both replicas before enabling the
-pilot. Inspect the static entry point with:
+The 1.x chart serves a static React bundle under `/web`. The pilot accepts
+GET and HEAD only on `https://prow.pingcap.net/web`. Google login and the
+verified Workspace email allowlist are enforced at the gateway. Adding a
+pilot user requires a policy review and matching regression test changes.
+Signing out via `/web/logout` can end the shared TiBuild browser session.
+
+The route, policy and dedicated OAuth Secret live in `apps`, which already
+has access to the EE Apps OAuth client. The named Service grant permits
+HTTPRoutes from `apps` to reference the static Service. No credentials are
+mounted on the Portal pods. Keep the grant scoped to this Service.
+
+Check the Helm test and both replicas before exposing the route. Verify the
+ExternalSecret is Ready, the policy and route are Accepted and the route has
+ResolvedRefs. An anonymous request must redirect to Google. Check a deep link
+in a signed-in browser. Inspect the static entry point locally with
 
 ```sh
 kubectl -n ee-portal port-forward service/ee-portal 18080:8080

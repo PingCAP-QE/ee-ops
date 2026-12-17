@@ -1,0 +1,53 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: ee-portal-oidc
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ee-portal
+  csrf: {}
+  oidc:
+    provider:
+      issuer: https://accounts.google.com
+    clientIDRef:
+      name: ee-portal-oidc
+    clientSecret:
+      name: ee-portal-oidc
+    cookieNames:
+      accessToken: ee-apps-access-token
+      idToken: ee-apps-id-token
+    forwardIDToken:
+      header: X-EE-Portal-ID-Token
+    redirectURL: https://prow.pingcap.net/web/oauth2/callback
+    logoutPath: /web/logout
+    scopes: [openid, email, profile]
+  # Only consume the ID token forwarded by the OIDC filter. Never bypass
+  # login based on Authorization or a client-provided identity header.
+  jwt:
+    optional: false
+    providers:
+      - name: google-portal
+        issuer: https://accounts.google.com
+        remoteJWKS:
+          uri: https://www.googleapis.com/oauth2/v3/certs
+        audiences:
+          - 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+        extractFrom:
+          headers:
+            - name: X-EE-Portal-ID-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: portal-pilot
+        action: Allow
+        principal:
+          jwt:
+            provider: google-portal
+            claims:
+              - name: hd
+                values: [pingcap.com]
+              - name: email
+                values: [wuhui.zuo@pingcap.com]

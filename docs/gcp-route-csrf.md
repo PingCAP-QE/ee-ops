@@ -16,8 +16,8 @@ falling back to `Referer` only when `Origin` is absent. Missing both headers,
 `Origin: null`, and a different host/port are rejected with 403. Envoy compares
 host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
-callbacks remain unaffected. The EE Portal route (and its `/ee/api/tibuild/v2/*`
-alias) is removed from this repo. The TiBuild browser route accepts reads and
+callbacks remain unaffected. The static EE Portal pilot serves only GET/HEAD on
+`/web`. The old `/ee/api/tibuild/v2/*` alias stays removed. The TiBuild browser route accepts reads and
 `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The shared
 Gateway SecurityPolicy calls authzd after OIDC, then forwards traffic to
 TiBuild on port 80. TiBuild verifies the browser ID token and validates the

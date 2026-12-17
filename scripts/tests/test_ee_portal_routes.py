@@ -1,0 +1,52 @@
+"""Negative cases exercise the same rendered route check used by GitOps CI."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class PortalRouteTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        source = Path(__file__).resolve().parents[2]
+        self.guard = root / "scripts/check_ee_portal_routes.sh"
+        self.guard.parent.mkdir()
+        shutil.copy(source / "scripts" / self.guard.name, self.guard)
+        self.portal = root / "apps/gcp/ee-portal"
+        shutil.copytree(source / "apps/gcp/ee-portal", self.portal)
+        (self.portal.parent / "kustomization.yaml").write_text("resources: [ee-portal]\n")
+
+    def check(self):
+        return subprocess.run(["bash", self.guard], capture_output=True, text=True)
+
+    def test_pilot(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for file, before, after in [
+            ("route", "/web", "/ee"),
+            ("route", "/web", "/tibuild"),
+            ("route", "prow.pingcap.net", "prow.tidb.net"),
+            ("route", "HEAD", "POST"),
+            ("route", "namespace: ee-portal", "namespace: tibuild"),
+            ("kustomization", "  - security-policy.yaml", ""),
+            ("security-policy", "name: ee-portal\n", "name: unrelated\n"),
+            ("security-policy", "optional: false", "optional: true"),
+            ("security-policy", "oidc:\n", "oidc:\n    passThroughAuthHeader: true\n"),
+            ("security-policy", "defaultAction: Deny", "defaultAction: Allow"),
+            ("security-policy", "wuhui.zuo@", "other@"),
+            ("reference-grant", "kind: Service", "kind: Secret"),
+        ]:
+            with self.subTest(file=file, mutation=after):
+                path = self.portal / (file + ".yaml")
+                original = path.read_text()
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after))
+                try:
+                    result = self.check()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("jq: error", result.stderr)
+                finally:
+                    path.write_text(original)

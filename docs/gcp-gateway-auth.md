@@ -74,16 +74,19 @@ source registration is not evidence of production activation.
 | `prow.tidb.net/*` catch-all | Public allowlist | GKE → Envoy forwarder; host/path routing only |
 | `*/eg-healthz` | Internal | Envoy health check |
 
-No public HTTPRoute exists for `publisher` (removed), `ee-portal`,
+No public HTTPRoute exists for `publisher` (removed),
 `cloudevents-server`, `mac-builder-operator` log API or `vector_search`. Those
 services are ClusterIP-only; Gateway policy does not apply. If one is exposed
 later, add a route and a policy in the same change.
 
-`ee-portal` is **not expected back**: its route authorized any OIDC employee
-with no principal allowlist, and its TiBuild pages only called
-`/tibuild/api/v2`. It was removed on 2026-12-02 together with its deployment and
-its namespace entry in the `tibuild` NetworkPolicy; a browser deployment would
-need its own authorization model before a route is added.
+The static EE Portal pilot serves only `GET` and `HEAD` on
+`prow.pingcap.net/web`. The `apps/ee-portal-oidc` SecurityPolicy requires
+Google login. A mandatory JWT check validates the forwarded ID token for the
+EE Apps OAuth client. An explicit deny-by-default rule matches both the
+Workspace domain and the approved pilot email. The gateway removes credentials
+before sending requests to Nginx. The browser still calls `/tibuild` directly
+under the independent TiBuild policy. No Portal workload can access the API
+through a new NetworkPolicy grant.
 
 `authzd` itself is internal: it is reached only over gRPC from the `eg-internal`
 data plane (`apps/gcp/authzd/network.yaml`) and has no HTTP route.
@@ -224,9 +227,8 @@ service code and is therefore the fallback, not the preferred design.
    publisher/tibuild-v1 findings are closed as removed code.
 2. **Done:** the EE Portal route (`prow.tidb.net/ee`, including its
    `/ee/api/tibuild` proxy to the whole TiBuild API) is removed from this repo —
-   it authorized any OIDC employee with no principal allowlist. It is not coming
-   back: the Portal is reachable only in-cluster, and a browser deployment would
-   need its own authorization model first.
+   it authorized any OIDC employee with no principal allowlist. The static `/web` pilot has a
+   separate principal allowlist and no API proxy.
 3. Browser `GET/HEAD/OPTIONS` and browser DevBuild creation share the OIDC
    SecurityPolicy and OAuth session. Its authzd route ID is
    `tibuild-v2-browser`. The registry observes the OpenFGA check for reads and
@@ -361,8 +363,8 @@ that the documented privileged prefixes are all on the machine route, that
 machine writes stay on the JWT route, that both routes match the exact DevBuild
 create path with Bearer taking precedence, that every browser rule strips the
 client's `X-User-*` headers, and that the API NetworkPolicy admits exactly the
-reviewed namespaces. It also fails if an `ee-portal` route
-reappears. Extend that script when a new protected route is added.
+reviewed namespaces. It also checks the rendered Portal route, OIDC, required JWT
+and single-account allowlist with `scripts/check_ee_portal_routes.sh`. Extend that script when a new protected route is added.
 
 `scripts/check_ci_dashboard_auth_config.sh` separately guards Dashboard's Google
 identity forwarding and unchanged browser policy targets. The **prepared Phase C**
