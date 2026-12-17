@@ -1,6 +1,6 @@
 # GSA onboarding worker in the existing tibuild namespace
 
-This runs the GSA broker from [ee-apps#1101](https://github.com/PingCAP-QE/ee-apps/pull/1101)
+This runs the GSA broker from [ee-apps#1118](https://github.com/PingCAP-QE/ee-apps/pull/1118)
 on the existing GCP `prow` cluster in `tibuild`. It adds no namespace, node pool,
 cloud IAM grant, public endpoint or candidate-build pipeline. The worker manages
 collaborator access and serves the internal source credential endpoint; it does
@@ -9,9 +9,9 @@ not execute builds, product tests, test gates or public promotion.
 ## Activation
 
 The GitOps state runs **one replica**, pinned to the multi-platform digest from
-`ee-apps` merge `78724cc78a904861e17ca45b446ad541ea1f624a` (release tag
-`v2026.12.13-9-g78724cc7`, index
-`sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1`).
+`ee-apps` merge `da0998b235413ca7229db81fc128727bed534f23` (release tag
+`v2026.12.13-23-gda0998b2`, index
+`sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664`).
 GitHub token broker's `gsa.url` points to this internal HTTPS service after the
 client/helper upgrade rollout. Its deployment-level `gsa.repositoryPatterns`
 route is configured once as `"*/*"`; GSA broker remains the authority for exact
@@ -46,8 +46,23 @@ The worker checks that management, invitation and source token values are
 **different**. The existing source PAT cannot be reused in the invitation slot.
 The management credential must match the configured management user ID, and
 both bot credentials must match the configured bot ID. Verify real API scopes
-and rotation before adding an approved registration. An empty registration
-list makes no grants; starting the process alone does not prove access is ready.
+and rotation before adding an approved registration. The worker is idle when
+both manual registrations and discovery policies are empty and no cleanup is due.
+
+## Optional discovery
+
+This image upgrade leaves the private configuration unchanged. With no
+`discovery` policies, manual registrations keep their fixed deadlines and the
+worker retains the existing ledger format. An empty manual list alone does
+not disable automatic grants when discovery is configured.
+
+Before enabling an upstream, verify the management user can list its draft
+advisories and read private-fork PRs before the source bot joins. Back up the
+ledger and record the matching operator configuration version. The first
+discovery scan upgrades the ledger to v2. After that, use a v2-capable image
+for recovery. Removing a policy retires its managed grants and requires the
+worker to finish cleanup. It does not downgrade the ledger. See the
+[discovery and recovery guide](https://github.com/PingCAP-QE/ee-apps/blob/da0998b235413ca7229db81fc128727bed534f23/gsa-broker/docs/discovery-lifecycle.md).
 
 ## Persistence and upgrades
 

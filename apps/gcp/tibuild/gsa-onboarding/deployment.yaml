@@ -32,8 +32,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          # v2026.12.13-9-g78724cc7; ee-apps#1101, amd64 + arm64 index.
-          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:b54905bcde7c10a564ad977ff5e6df07fd3c68bce62fe72e1552a511f8ea40f1
+          # v2026.12.13-23-gda0998b2; ee-apps#1118, amd64 + arm64 index.
+          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664
           imagePullPolicy: IfNotPresent
           args:
             - -config=/var/run/secrets/gsa-config/config.json
