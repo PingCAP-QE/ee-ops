@@ -2,8 +2,8 @@
 
 The route-level Envoy Gateway `SecurityPolicy` resources for EE Portal, TiBuild
 v2 and CI Dashboard enforce CSRF with `csrf: {}`. Protection on the Portal route
-does not cover requests matching the separate `/tibuild` route. Only Portal and
-TiBuild explicitly share the `ee-apps-*` cookie names. Dashboard is currently
+does not cover requests matching the separate `/tibuild` route. Portal and
+TiBuild keep separate policy-scoped sessions. Dashboard is currently
 read-only, but uses the same guard without an application token framework.
 Publisher is not part of this surface: it has no HTTPRoute on this cluster and is
 reached only in-cluster as `http://publisher.publisher.svc`.

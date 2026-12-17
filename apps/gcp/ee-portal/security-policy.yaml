@@ -9,6 +9,7 @@ spec:
       kind: HTTPRoute
       name: ee-portal
   csrf: {}
+  # Keep all cookie names scoped to the policy UID, including integrity and expiry.
   oidc:
     provider:
       issuer: https://accounts.google.com
@@ -16,9 +17,6 @@ spec:
       name: ee-portal-oidc
     clientSecret:
       name: ee-portal-oidc
-    cookieNames:
-      accessToken: ee-apps-access-token
-      idToken: ee-apps-id-token
     forwardIDToken:
       header: X-EE-Portal-ID-Token
     redirectURL: https://prow.pingcap.net/web/oauth2/callback

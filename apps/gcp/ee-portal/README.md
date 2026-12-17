@@ -4,7 +4,9 @@ The 1.x chart serves a static React bundle under `/web`. The pilot accepts
 GET and HEAD only on `https://prow.pingcap.net/web`. Google login and the
 verified Workspace email allowlist are enforced at the gateway. Adding a
 pilot user requires a policy review and matching regression test changes.
-Signing out via `/web/logout` can end the shared TiBuild browser session.
+Envoy Gateway 1.9 assigns HMAC and expiry cookies per policy UID.
+Use independent sessions and sign-out actions. The Portal opens the existing
+TiBuild browser entry in a separate tab if its session needs renewal.
 
 The route, policy and dedicated OAuth Secret live in `apps`, which already
 has access to the EE Apps OAuth client. The named Service grant permits

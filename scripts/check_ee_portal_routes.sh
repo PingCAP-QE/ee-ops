@@ -39,7 +39,6 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     $policy.oidc == {
       provider:{issuer:"https://accounts.google.com"},
       clientIDRef:{name:"ee-portal-oidc"},clientSecret:{name:"ee-portal-oidc"},
-      cookieNames:{accessToken:"ee-apps-access-token",idToken:"ee-apps-id-token"},
       forwardIDToken:{header:"X-EE-Portal-ID-Token"},
       redirectURL:"https://prow.pingcap.net/web/oauth2/callback", logoutPath:"/web/logout",
       scopes:["openid","email","profile"]}; "pilot requires Google login and CSRF on the whole route") |

@@ -35,6 +35,7 @@ class PortalRouteTest(unittest.TestCase):
             ("security-policy", "name: ee-portal\n", "name: unrelated\n"),
             ("security-policy", "optional: false", "optional: true"),
             ("security-policy", "oidc:\n", "oidc:\n    passThroughAuthHeader: true\n"),
+            ("security-policy", "oidc:\n", "oidc:\n    cookieNames: {idToken: ee-apps-id-token}\n"),
             ("security-policy", "defaultAction: Deny", "defaultAction: Allow"),
             ("security-policy", "wuhui.zuo@", "other@"),
             ("reference-grant", "kind: Service", "kind: Secret"),
