@@ -7,9 +7,7 @@ metadata:
     app.kubernetes.io/part-of: cost-insight
 spec:
   timeZone: Asia/Shanghai
-  # Release gate: pin the verified T-3 image here and in the existing Alibaba
-  # CronJob before enabling. The current release does not have the new CLI.
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800
   successfulJobsHistoryLimit: 5
@@ -28,7 +26,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: billing
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-18-g2c30cb9d@sha256:1b67ab27c4c7317df05d4bc7de451cb58650e5dbc80adeb637c157804f3908e7
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-24-gc4f32659@sha256:47726b9179dbd3399e7adeed13ea2cdfa8353a75d3c80fad33212c49dae0bb97
               imagePullPolicy: IfNotPresent
               command: ["cost-insight"]
               envFrom:

@@ -1,10 +1,9 @@
 # Public billing: Shanghai T-3
 
-The ten CronJobs in this directory are **staged, not enabled**. The pinned
-predecessor does not implement `sync-public-billing-daily`. Do not start a Job
-from these templates or unsuspend them until the release gate below is met.
-Alibaba keeps its existing CronJob and compatible `sync-alibaba-public-daily`
-command; the image controls whether it uses T-2 or T-3.
+The ten independent CronJobs use `sync-public-billing-daily`. Alibaba keeps its
+existing `sync-alibaba-public-daily` CronJob. All eleven use the same T-3 image
+from [release 50004067857](https://github.com/PingCAP-QE/ee-apps/actions/runs/50004067857)
+(`v2026.12.13-24-gc4f32659`), alongside the matching Dashboard freshness check.
 
 | Asia/Shanghai | Accounts after cutover |
 | --- | --- |
@@ -51,8 +50,8 @@ own Kubernetes retry budget and daily binding.
    Tencent, or utilization schedules.
 2. Pin the same verified T-3 image in `daily-template.yaml` and the existing
    Alibaba CronJob, then enable the new template in the same reviewed change.
-   Pin the verified CI Dashboard jobs image with the matching T-4 rule for
-   `ci-dashboard-data-freshness-check`; keep its 09:10 schedule. Render
+   Update the Dashboard HelmRelease tag for the matching T-4 check via the
+   existing Kustomize replacements; keep its 09:10 schedule. Render
    `kubectl kustomize apps/gcp` from the repository root and verify the account
    list, flags, `Forbid`, `backoffLimit: 4`, direct warehouse identity and
    AWS/Azure TCMS configuration. Never apply the unrendered account fragments.

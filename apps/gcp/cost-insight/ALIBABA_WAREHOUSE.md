@@ -9,9 +9,9 @@ today minus three days, then attributes and publishes each day itself. Do not ad
 refresh, replay completed dates or point this task back at the raw export.
 
 Follow the [public billing release gate](public-billing-daily/README.md).
-The predecessor `2c30cb9d` still uses T-2. Replace that digest before rollout;
-changing the schedule alone does not change the cutoff. Verify the live spec
-and Pod image ID, and keep any already published days ahead of the cutoff.
+Release `c4f32659` uses T-3 and preserves the previous T-2 binding identity.
+Verify the live spec and Pod image ID, and keep any already published days
+ahead of the cutoff.
 
 A run with no due day should not read billing data. With December 1–14 complete,
 December 17 has no work and December 18 first targets December 15. Verify a real
