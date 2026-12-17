@@ -7,7 +7,7 @@ spec:
   chart:
     spec:
       chart: ee-portal
-      version: 0.1.0
+      version: 1.0.0
       sourceRef:
         kind: HelmRepository
         name: ee-apps
@@ -28,9 +28,5 @@ spec:
     enable: true
   values:
     image:
-      repository: ghcr.io/pingcap-qe/ee-apps/exp-ee-portal
-      # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-ee-portal versioning=semver
-      tag: v2026.8.30-12-g926ee46
-    registry:
-      configMapName: ee-portal-registry
-      key: registry.json
+      repository: ghcr.io/pingcap-qe/ee-apps/ee-portal
+      tag: sha-c76e3f220dfde8acd4aa5f72c3ead187b6aeaa49
