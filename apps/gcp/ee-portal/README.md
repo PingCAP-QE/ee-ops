@@ -1,7 +1,7 @@
 # EE Portal
 
-The 1.x chart serves a static React bundle under `/web`. The pilot accepts
-GET and HEAD only on `https://prow.pingcap.net/web`. Google login and the
+The 1.x chart serves a static React bundle under `/web`. Preflight permits
+only the exact Google callback and HEAD on `https://prow.pingcap.net/web`. Google login and the
 verified Workspace email allowlist are enforced at the gateway. Adding a
 pilot user requires a policy review and matching regression test changes.
 Envoy Gateway 1.9 assigns HMAC and expiry cookies per policy UID.
