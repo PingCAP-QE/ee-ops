@@ -42,7 +42,7 @@ def read(filename, base=None):
     if not base:
         return yaml_objects([ROOT / path])[0]
     data = subprocess.check_output(["git", "show", f"{base}:{path}"], cwd=ROOT)
-    return json.loads(subprocess.check_output(["yq", "--tojson", ".", "-"], input=data))
+    return json.loads(subprocess.check_output(["yq", "eval", "--tojson", ".", "-"], input=data))
 
 
 def release_spec(base=None):
@@ -90,8 +90,22 @@ def check_crds(names):
             "unexpected CRD inventory: preserve all eight Envoy CRDs and GKE ownership")
 
 
+def check_owner(owner):
+    spec = owner["spec"]
+    require(owner["kind"] == "Kustomization" and owner["metadata"]["namespace"] == "infra"
+            and spec["path"] == f"./{DIR}" and spec["targetNamespace"] == "infra"
+            and spec["sourceRef"] == {"kind": "GitRepository", "name": "flux-system", "namespace": "flux-system"}
+            and spec["prune"] is True, "unreviewed Flux release owner")
+    require(not any(spec.get(key) for key in ("patches", "postBuild", "images", "components",
+                                              "namePrefix", "nameSuffix")),
+            "review Flux release overrides before rollout")
+
+
 def policies():
-    docs = yaml_objects(sorted((ROOT / "apps/gcp").rglob("*.yaml")))
+    # The download, approval and Tekton trees reconcile separately from apps/gcp.
+    docs = []
+    for path in ("apps/gcp", "apps/gcp/dl/app", "apps/gcp/dl-approval/app", "apps/gcp/tekton/setup"):
+        docs.extend(render(path))
     result = {}
     for obj in docs:
         if obj and obj.get("kind") == "SecurityPolicy":
@@ -102,8 +116,9 @@ def policies():
 
 
 def check_policies(apps):
-    require({"ee-portal-oidc", "tibuild-v2-machine-jwt", "tibuild-v2-oidc"} <= apps.keys(),
-            "missing browser or machine SecurityPolicy")
+    require({"ee-portal-oidc", "tibuild-v2-machine-jwt", "tibuild-v2-oidc", "dl-approval-oidc",
+             "dl-oidc", "tekton-dashboard-oidc", "github-token-broker-authz", "ci-dashboard-oidc"}
+            <= apps.keys(), "missing rendered GCP SecurityPolicy")
     for name, spec in apps.items():
         oidc = spec.get("oidc")
         if oidc:
@@ -127,6 +142,9 @@ def main():
         print("PASS: both Envoy CRD assets and Helm chart packages match reviewed digests")
     after = versions()
     check_transition(versions(args.base) if args.base else after, after)
+    owners = [o for o in render(DIR.parent) if o["metadata"]["name"] == "envoy-gateway-release"]
+    require(len(owners) == 1, "expected a single Flux release owner")
+    check_owner(owners[0])
     objects = render(DIR)
     check_crds([o["metadata"]["name"] for o in objects if o["kind"] == "CustomResourceDefinition"])
     sources = [o for o in objects if o["kind"] == "HelmRepository"]

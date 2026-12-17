@@ -53,7 +53,10 @@ do
 done
 python3 scripts/check_gcp_envoy_upgrade.py --base origin/main --artifacts "$work"
 python3 scripts/check_gcp_gateway_tls.py
-python3 -m unittest discover -s scripts/tests -p 'test_gcp_*.py'
+python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py
+python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py
+bash scripts/check_ee_portal_routes.sh
+python3 -m unittest discover -s scripts/tests -p test_ee_portal_routes.py
 bash scripts/check_gcp_route_csrf.sh
 bash scripts/check_authz_security.sh
 bash scripts/check_authz_registry_pin.sh
@@ -78,8 +81,8 @@ shutdown-manager images. Re-render the actual candidate PR without overrides.
 
 ```bash
 base=infrastructure/gcp/gateways/envoy-gateway
-yq '.spec.values' "$base/release-envoy-gateway.yaml" > "$work/values.yaml"
-yq 'del(.config.envoyGateway.runtimeFlags.disabled)' "$work/values.yaml" > "$work/old.yaml"
+yq eval '.spec.values' "$base/release-envoy-gateway.yaml" > "$work/values.yaml"
+yq eval 'del(.config.envoyGateway.runtimeFlags.disabled)' "$work/values.yaml" > "$work/old.yaml"
 helm template envoy-gateway "$work/gateway-helm-v1.9.3.tgz" -n infra -f "$work/old.yaml" --kube-version 1.37.1 > "$work/old-render.yaml"
 helm template envoy-gateway "$work/gateway-helm-v1.10.1.tgz" -n infra -f "$work/values.yaml" --kube-version 1.37.1 --set 'config.envoyGateway.runtimeFlags.disabled[0]=OIDCTokenCookieChunking' > "$work/new-render.yaml"
 diff -u "$work/old-render.yaml" "$work/new-render.yaml" || test "$?" -eq 1
@@ -100,7 +103,8 @@ delivery. Schedule those checks separately.
    Exercise both listeners, HTTP/1.1, HTTP/2 and a wrong SAN. Assert missing
    JWT providers and denied identities never reach the protected service.
 2. Add a second proxy before upgrading. Verify readiness and independent
-   endpoint health. Retain Service identity, HTTPS appProtocol on 8443,
+   endpoint health. Keep old endpoints serving until new NEGs are healthy.
+   Retain Service identity, HTTPS appProtocol on 8443,
    clustering, probe path and filter ordering. Check PDB and surge capacity.
 3. Apply only the new Envoy CRDs in the lab. Check all eight Established.
    Replay sanitized objects using strict server dry-run and check the old
@@ -116,6 +120,9 @@ delivery. Schedule those checks separately.
    route no longer redirects, denied users still fail, logout clears both
    sessions and nonmembers keep their own sessions. Rehearse withdrawal
    using fresh independent names and verify old identities cannot reappear.
+   After withdrawal, remove new fields and repeat the downgrade. Confirm
+   signing out as A and signing in as B in another tab cannot restore A
+   or replay writes on rollback.
    Do not enable shared login in this production upgrade.
 6. Record per-stage timings, HTTP failures and recovery, not credentials.
    Delete disposable test credentials and the temporary cluster. Preserve

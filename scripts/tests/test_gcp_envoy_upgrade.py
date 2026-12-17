@@ -15,6 +15,25 @@ class EnvoyUpgradeTest(unittest.TestCase):
         cls.release = guard.release_spec()
         cls.apps = guard.policies()
 
+    def test_git_base_reads_committed_release(self):
+        self.assertIn(guard.versions("HEAD"), guard.STAGES)
+
+    def test_flux_cannot_override_reviewed_release(self):
+        owner = next(o for o in guard.render("infrastructure/gcp/gateways")
+                     if o["metadata"]["name"] == "envoy-gateway-release")
+        guard.check_owner(owner)
+        for override in ({"patches": [{"patch": "[]"}]}, {"targetNamespace": "other"},
+                         {"path": "./wrong"}, {"sourceRef": {"name": "other"}}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                guard.check_owner({**owner, "spec": {**owner["spec"], **override}})
+
+    def test_missing_rendered_policies(self):
+        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "dl-approval-oidc", "tekton-dashboard-oidc"):
+            apps = self.apps.copy()
+            del apps[name]
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                guard.check_policies(apps)
+
     def test_stages_and_rollbacks(self):
         stages = [("v1.9.3", "v1.9.3"), ("v1.10.1", "v1.9.3"), ("v1.10.1", "v1.10.1")]
         for i, base in enumerate(stages):
