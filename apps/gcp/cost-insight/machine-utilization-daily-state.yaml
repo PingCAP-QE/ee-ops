@@ -1,0 +1,51 @@
+# Dynamic hand-off only; Flux must never reset application-owned current.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aws-ec2-utilization-daily-state
+  namespace: apps
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: Merge
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cost-insight-ec2-reader
+  namespace: apps
+  labels:
+    app.kubernetes.io/part-of: cost-insight
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cost-insight-machine-daily-state
+  namespace: apps
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [aws-ec2-utilization-daily-state]
+    verbs: [get, patch]
+  # One-way DB-heavy Job avoidance, including Pending/manual backfill Jobs.
+  # No Job/Pod/Secret mutations or cluster-wide access.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cost-insight-machine-daily-state
+  namespace: apps
+subjects:
+  - kind: ServiceAccount
+    name: ci-dashboard
+    namespace: apps
+  - kind: ServiceAccount
+    name: cost-insight-ec2-reader
+    namespace: apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cost-insight-machine-daily-state
