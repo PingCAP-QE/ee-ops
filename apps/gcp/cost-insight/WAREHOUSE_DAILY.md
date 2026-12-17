@@ -1,6 +1,11 @@
 # AWS / Azure warehouse daily jobs
 
-## Current scheduling policy — 2026-11-25
+The ordinary AWS, F04 and Azure Dev warehouse imports below are retired in
+favor of [per-account public billing](public-billing-daily/README.md). Do not
+re-enable their old templates or the warehouse recovery inspector. AWS Split
+Cost `946646677266` remains independent and unchanged.
+
+## Historical scheduling policy — 2026-11-25
 
 The following formal import schedules use `Asia/Shanghai` (Beijing time), not UTC:
 

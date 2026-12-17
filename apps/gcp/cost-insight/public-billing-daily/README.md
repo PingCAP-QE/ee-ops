@@ -20,6 +20,22 @@ Already published days are not reread or corrected automatically, including
 any Alibaba day published ahead of the new cutoff. Historical corrections
 require separate approval. Empty source data is not a successful zero day.
 
+## Replaced imports
+
+These four CronJobs are removed from GitOps, not retained as fallback writers.
+Names below omit the `cost-insight-sync-` prefix.
+
+| Retired CronJob | Replacement |
+| --- | --- |
+| `gcp-billing-summary` | Five independent GCP jobs |
+| `aws-warehouse-summary` | Three ordinary AWS jobs; `296171618728` stays on hold, with no automatic retry |
+| `aws-f04-billing-summary` | One F04-only job |
+| `azure-warehouse-summary` | One Azure Dev job; no Azure Prod job |
+
+The old hourly recovery inspector depends on the removed AWS template and
+must remain suspended. Do not point it at any new job. Each account has its
+own Kubernetes retry budget and daily binding.
+
 ## Release gate
 
 1. Verify the official cost-insight release digest and both CLI entrypoints.
@@ -34,7 +50,16 @@ require separate approval. Empty source data is not a successful zero day.
    `kubectl kustomize apps/gcp` from the repository root and verify the account
    list, flags, `Forbid`, `backoffLimit: 4`, direct warehouse identity and
    AWS/Azure TCMS configuration. Never apply the unrendered account fragments.
-3. After approved rollout, verify the Flux revision, live CronJob specs and
+3. Before rollout, confirm the four old imports are suspended and have no active
+   Jobs or Pods. Preserve required historical logs before pruning. Never remove
+   the reconciliation holds while Flux still desires the old templates.
+4. After reconciliation, verify that all four names have left the Flux `apps`
+   inventory **and** the cluster. `reconcile: disabled` can leave live objects
+   behind despite `prune: true`. For any survivor, require separate production
+   approval, verify the exact UID, suspension and absence of active children
+   again, then remove only that CronJob with orphan propagation to retain Jobs.
+   Do not delete billing data, checkpoints, shared RBAC or other held schedules.
+5. After approved rollout, verify the Flux revision, live CronJob specs and
    running Pod image IDs. For the first new day, reconcile source count and USD
    list cost against summary, attribution and the active native publication,
    including detail/fallback conservation and an empty attribution queue.
