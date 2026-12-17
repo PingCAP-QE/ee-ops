@@ -79,7 +79,7 @@ No public HTTPRoute exists for `publisher` (removed),
 services are ClusterIP-only; Gateway policy does not apply. If one is exposed
 later, add a route and a policy in the same change.
 
-The static EE Portal preflight permits the exact callback and only `HEAD` on
+The static EE Portal pilot serves only `GET` and `HEAD` on
 `prow.pingcap.net/web`. The `apps/ee-portal-oidc` SecurityPolicy requires
 Google login. A mandatory JWT check validates the forwarded ID token for the
 EE Apps OAuth client. An explicit deny-by-default rule matches both the

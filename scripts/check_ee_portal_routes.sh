@@ -22,12 +22,11 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
   require($route.hostnames == ["prow.pingcap.net"] and
     $route.parentRefs == [{kind:"Gateway", name:"eg-internal", namespace:"infra"}] and
     ($route.rules|length)==1 and
-    $route.rules[0].matches == [{method:"GET",path:{type:"Exact",value:"/web/oauth2/callback"}},
-      {method:"HEAD",path:{type:"Exact",value:"/web"}}] and
+    $route.rules[0].matches == (["GET","HEAD"] | map({method:.,path:{type:"PathPrefix",value:"/web"}})) and
     $route.rules[0].backendRefs == [{name:"ee-portal", namespace:"ee-portal", port:8080}] and
     $route.rules[0].filters == [{type:"RequestHeaderModifier", requestHeaderModifier:{
       remove:["Authorization","Cookie","X-EE-Portal-ID-Token","X-Authzd-Id-Token","X-User-Id","X-User-Email","X-User-Name"]}}];
-    "only HEAD /web and the exact callback are allowed before launch") |
+    "pilot must serve only the static GET/HEAD route") |
   require($grant == {
     from:[{group:"gateway.networking.k8s.io",kind:"HTTPRoute",namespace:"apps"}],
     to:[{group:"",kind:"Service",name:"ee-portal"}]} and
@@ -53,4 +52,4 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
         {name:"hd",values:["pingcap.com"]},{name:"email",values:["wuhui.zuo@pingcap.com"]}]}}}]};
     "pilot requires a verified ID token and only the approved Google account") | true
 ' >/dev/null
-echo "PASS: EE Portal preflight has no application GET and requires the reviewed Google account"
+echo "PASS: EE Portal pilot serves only the reviewed Google account on /web"
