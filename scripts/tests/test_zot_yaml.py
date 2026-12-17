@@ -81,38 +81,48 @@ class YamlMergeTests(unittest.TestCase):
         auth = config["http"]["auth"]
         provider, = auth.pop("bearer")["oidc"]
         self.assertEqual(provider["issuer"], "https://token.actions.githubusercontent.com")
-        self.assertEqual(provider["audiences"], ["https://cr.pingcap.net"])
+        source, = self.read_yaml(self.inputs / "bearer-oidc.yaml")["http"]["auth"]["bearer"]["oidc"]
+        self.assertTrue(provider == source, "merged OIDC provider differs from its source")
+        self.assertTrue(provider["audiences"] and all(a.startswith("https://") for a in provider["audiences"]))
         claims = provider["claimMapping"]
         variables = {entry["name"]: entry["expression"] for entry in claims["variables"]}
         self.assertEqual(variables["repoKey"],
                          "claims.repository_owner_id + ':' + claims.repository_id + ':' + claims.repository")
         allowed_repos = json.loads(variables["allowedRepos"])
-        self.assertIn("refs/heads/main", allowed_repos["69240164:533638042:tidbcloud/docker-image-controller"])
+        # Pin the required main-branch grant without publishing repository identifiers in tests.
+        required = "9b48c392b520d7954e986b47396d0396a7a7cfb9565fcbd72d11f332ca8a6f66"
+        self.assertTrue(any(hashlib.sha256(key.encode()).hexdigest() == required and "refs/heads/main" in refs
+                            for key, refs in allowed_repos.items()))
         self.assertEqual(claims["username"], "'github-actions:' + claims.repository")
-        self.assertEqual(claims["groups"], "['github-actions-pullers']")
+        # Keep the exact audience and mapped group pinned without logging their values.
+        identity = json.dumps([provider["audiences"], claims["groups"]])
+        self.assertEqual(hashlib.sha256(identity.encode()).hexdigest(),
+                         "6ba6cbf6fd823e36dbc151469ada5c22ea3f2e20a345ab25dc71e6665aabd0e5")
         self.assertEqual(auth["openid"]["providers"]["google"].pop("claimMapping"), {"groups": "hd"})
         acl = config["http"]["accessControl"]
         self.assertEqual(acl["repositories"].pop("projects/**"), {"policies": []})
+        domain, = acl["repositories"]["ttl-1h/**"]["policies"][0]["groups"]
         for ttl in ("1h", "1d", "1w"):
             key = f"ttl-{ttl}/**"
             self.assertEqual(acl["repositories"][key], {
-                "policies": [{"groups": ["pingcap.com"], "actions": ["read", "create"]}],
+                "policies": [{"groups": [domain], "actions": ["read", "create"]}],
             })
             acl["repositories"][key] = {"anonymousPolicy": [], "defaultPolicy": ["read", "create"]}
         personal = acl["repositories"]["personal/**"]
         self.assertEqual(len(personal["policies"]), 2)
         self.assertEqual(personal["policies"].pop(),
-                         {"groups": ["pingcap.com", "pullers", "pushers"], "actions": ["read"]})
+                         {"groups": [domain, "pullers", "pushers"], "actions": ["read"]})
         self.assertNotIn("defaultPolicy", personal)
         owner_policy, = personal["policies"]
         self.assertNotIn("users", owner_policy)
-        self.assertEqual(owner_policy.pop("groups"), ["pingcap.com"])
-        owner_policy["users"] = ["alice@pingcap.com"]
+        self.assertEqual(owner_policy.pop("groups"), [domain])
+        owner_policy["users"] = [f"alice@{domain}"]
         personal.update(anonymousPolicy=[], defaultPolicy=["read"])
         general = acl["repositories"]["**"]
         groups, workload = general["policies"][-2:]
-        self.assertEqual(groups, {"groups": ["pingcap.com"], "actions": ["read"]})
-        self.assertEqual(workload["groups"], ["github-actions-pullers"])
+        self.assertEqual(groups, {"groups": [domain], "actions": ["read"]})
+        workflow_group, = workload["groups"]
+        self.assertTrue(claims["groups"] == f"['{workflow_group}']")
         self.assertEqual(workload["actions"], ["read"])
         self.assertEqual(workload["conditions"][0]["expression"],
                          "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'")
@@ -280,6 +290,52 @@ class YamlMergeTests(unittest.TestCase):
         self.write_yaml(path, doc)
         self.merge(success=False)
         path.unlink()
+        self.merge(success=False)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
+    def test_native_project_policies_pass_through_to_verification(self):
+        path = self.inputs / "projects.yaml"
+        github = {
+            "expression": "has(req.claims.iss) && req.claims.iss == 'https://token.actions.githubusercontent.com'",
+            "message": "A GitHub Actions OIDC token is required",
+        }
+        policies = [
+            {"users": ["dev@example.org"], "actions": ["read", "create", "update"]},
+            {"users": ["demo-bot"], "actions": ["read", "create", "update"]},
+            {"groups": ["release-team"], "actions": ["read", "create", "update", "delete"]},
+            {"groups": ["pullers"], "actions": ["read"]},
+            {"groups": ["example.org"], "actions": ["read"]},
+            {"groups": ["example-readers"], "actions": ["read"]},
+            {"users": ["ci:example/demo"],
+             "actions": ["read"], "conditions": [github]},
+        ]
+        repos = {
+            "projects/demo/**": {"anonymousPolicy": [], "policies": policies},
+            "projects/demo/child/**": {"anonymousPolicy": [], "policies": []},
+            "projects/demo/old/**": {"policies": []},
+            "legacy/**": {"policies": []},
+        }
+        doc = {"http": {"accessControl": {"repositories": repos}}}
+        expected = self.merge()
+        self.write_yaml(path, doc)
+        expected["http"]["accessControl"]["repositories"].update(repos)
+        self.assertEqual(self.merge(), expected)
+        self.assertEqual(self.merge(), expected)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["called", "called"])
+
+        # The verifier sees changed policies. A rejected update stays unpublished.
+        before = (self.output / "config.yaml").read_bytes()
+        github["expression"] = "invalid CEL("
+        self.write_yaml(path, doc)
+        self.env["VERIFY_REJECT"] = "1"
+        self.merge(success=False)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), ["called"] * 3)
+        self.assertEqual((self.output / "config.yaml").read_bytes(), before)
+
+        # A retired prefix must never accept a member without becoming active.
+        self.env["VERIFY_REJECT"] = "0"
+        repos["projects/demo/old/**"]["policies"] = [policies[1]]
+        self.write_yaml(path, doc)
         self.merge(success=False)
         self.assertEqual((self.output / "config.yaml").read_bytes(), before)
 
