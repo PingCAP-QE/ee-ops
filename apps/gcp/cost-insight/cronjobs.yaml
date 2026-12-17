@@ -7,8 +7,8 @@ metadata:
     app.kubernetes.io/name: cost-insight-sync-alibaba-billing-summary
     app.kubernetes.io/part-of: cost-insight
 spec:
-  # Append unpublished Alibaba usage days through Shanghai T-2; no rolling replay.
-  schedule: "50 12 * * *"
+  # Nightly Alibaba import. Pin the verified T-3 release before rollout.
+  schedule: "0 22 * * *"
   timeZone: Asia/Shanghai
   suspend: false
   concurrencyPolicy: Forbid

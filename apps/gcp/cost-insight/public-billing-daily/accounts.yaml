@@ -4,7 +4,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-qa-kernel-test
 spec:
-  schedule: "10 12 * * *"
+  schedule: "0 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -18,7 +18,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-gcp-qa-dbaas-dev
 spec:
-  schedule: "10 12 * * *"
+  schedule: "0 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -32,7 +32,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-gcp-qa-system-testing-dev
 spec:
-  schedule: "10 12 * * *"
+  schedule: "0 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -46,7 +46,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-qa-infra-dev
 spec:
-  schedule: "10 12 * * *"
+  schedule: "0 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -60,7 +60,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-pingcap-testing-account
 spec:
-  schedule: "10 12 * * *"
+  schedule: "0 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -74,7 +74,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-aws-676546228356
 spec:
-  schedule: "10 15 * * *"
+  schedule: "30 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -91,7 +91,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-aws-131464424160
 spec:
-  schedule: "10 15 * * *"
+  schedule: "30 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -108,7 +108,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-aws-986330900858
 spec:
-  schedule: "10 15 * * *"
+  schedule: "30 20 * * *"
   jobTemplate:
     spec:
       template:
@@ -125,7 +125,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-aws-f04
 spec:
-  schedule: "30 23 * * *"
+  schedule: "0 21 * * *"
   jobTemplate:
     spec:
       template:
@@ -142,7 +142,7 @@ kind: CronJob
 metadata:
   name: cost-insight-l4-azure-dev
 spec:
-  schedule: "10 16 * * *"
+  schedule: "30 21 * * *"
   jobTemplate:
     spec:
       template:

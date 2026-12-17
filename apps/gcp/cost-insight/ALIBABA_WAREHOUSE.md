@@ -1,25 +1,20 @@
 # Alibaba incremental public billing
 
-`apps/cost-insight-sync-alibaba-billing-summary` keeps its 12:50 Asia/Shanghai
-schedule, Workload Identity and DB secret. The new `sync-alibaba-public-daily`
+`apps/cost-insight-sync-alibaba-billing-summary` moves to 22:00 Asia/Shanghai
+with the same Workload Identity and DB secret. The `sync-alibaba-public-daily`
 command is restricted to account `5028760335873601` on
 `warehouse-f80fbbe8e8.pub_ci_qa_cloud_cost.alibaba_resource_daily_cost` in
-`us-west1`. It imports missing usage days in order through Shanghai today minus
-two days, then attributes and publishes each day itself. Do not add a second
+`us-west1`. The T-3 release imports missing usage days in order through Shanghai
+today minus three days, then attributes and publishes each day itself. Do not add a second
 refresh, replay completed dates or point this task back at the raw export.
 
-The template pins [release 49706303756](https://github.com/PingCAP-QE/ee-apps/actions/runs/49706303756)
-(`2c30cb9d`, linux/amd64). The desired state is enabled, but the existing live
-Alibaba CronJob is suspended and held outside Flux reconciliation. After merge,
-verify that Flux has the intended revision, the public registry is active, the
-historical days are published and no Alibaba writer is running. With deployment
-approval, release only this CronJob's reconciliation hold while it is still
-suspended. Let Flux apply the new command, digest and schedule together. Verify
-the live spec and the next Pod image ID. Never unsuspend the old command or
-apply the shared manifest directly. On failure, hold and suspend only this job.
+Follow the [public billing release gate](public-billing-daily/README.md).
+The predecessor `2c30cb9d` still uses T-2. Replace that digest before rollout;
+changing the schedule alone does not change the cutoff. Verify the live spec
+and Pod image ID, and keep any already published days ahead of the cutoff.
 
 A run with no due day should not read billing data. With December 1–14 complete,
-December 16 has no work and December 17 first targets December 15. Verify a real
+December 17 has no work and December 18 first targets December 15. Verify a real
 new day against summary, detail, attribution and the active native publication;
 check that its queue is clear. On failure, stop at that day. The next run must
 reuse any pending binding. Investigate changed inputs, conflicting ownership or

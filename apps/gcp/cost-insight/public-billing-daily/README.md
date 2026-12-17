@@ -8,11 +8,16 @@ command; the image controls whether it uses T-2 or T-3.
 
 | Asia/Shanghai | Accounts after cutover |
 | --- | --- |
-| 12:10 | Five explicit GCP projects in `accounts.yaml` |
-| 12:50 | Alibaba `5028760335873601` (existing `../cronjobs.yaml`) |
-| 15:10 | AWS `676546228356`, `131464424160`, `986330900858` |
-| 16:10 | Azure Dev `aaa5414d-7537-4e24-99bd-a7a841221810` |
-| 23:30 | AWS `380838443567` **only** with `tag_used_by=prod-us-west-2-f04` |
+| 20:00 | Five explicit GCP projects in `accounts.yaml` |
+| 20:30 | AWS `676546228356`, `131464424160`, `986330900858` |
+| 21:00 | AWS `380838443567` **only** with `tag_used_by=prod-us-west-2-f04` |
+| 21:30 | Azure Dev `aaa5414d-7537-4e24-99bd-a7a841221810` |
+| 22:00 | Alibaba `5028760335873601` (existing `../cronjobs.yaml`) |
+
+The starts follow observed upstream updates, not a guaranteed completion SLA.
+The 09:10 Shanghai freshness check expects the previous night's target (today
+minus four days) for these eleven accounts only. For example, the December 16
+nightly run imports through December 13; check for December 13 on December 17.
 
 Each Job owns one account. It fills missing usage dates in order through the
 Shanghai calendar date minus three days. This is not a finality guarantee.
@@ -46,7 +51,8 @@ own Kubernetes retry budget and daily binding.
    Tencent, or utilization schedules.
 2. Pin the same verified T-3 image in `daily-template.yaml` and the existing
    Alibaba CronJob, then enable the new template in the same reviewed change.
-   Update the Alibaba runbook and schedule comment with that release. Render
+   Pin the verified CI Dashboard jobs image with the matching T-4 rule for
+   `ci-dashboard-data-freshness-check`; keep its 09:10 schedule. Render
    `kubectl kustomize apps/gcp` from the repository root and verify the account
    list, flags, `Forbid`, `backoffLimit: 4`, direct warehouse identity and
    AWS/Azure TCMS configuration. Never apply the unrendered account fragments.
