@@ -104,7 +104,8 @@ done
 ' "$stage/access-control.yaml" >/dev/null 2>&1
 
 # Permit only projects/ ACLs and deny-only legacy tombstones. A missing input
-# must never fall back to "**".
+# must never fall back to "**". Keep member policies intact for zot verify.
+# kubectl zot enforces the operator-facing member and role restrictions.
 "$YQ_BINARY" -e '
   ((keys | @json) == (["http"] | @json)) and (.http | (keys | @json) == (["accessControl"] | @json)) and
   (.http.accessControl | (keys | @json) == (["repositories"] | @json)) and
@@ -130,14 +131,7 @@ done
          ((.value.anonymousPolicy | @json) == ([] | @json)))) or
       (((.value.anonymousPolicy | @json) == (["read"] | @json)) and
        ((.value.defaultPolicy | @json) == (["read"] | @json)))
-    ) and
-    (.value.policies | all_c(
-      (keys | (sort | @json) == (["actions","users"] | @json)) and
-      ((.users | tag == "!!seq") and (.users | length == 1)) and
-      ((.users[0] | tag == "!!str") and (.users[0] | test("^[^[:space:]@]+@[^[:space:]@]+$"))) and
-      ((.actions | @json) == (["read"] | @json) or (.actions | @json) == (["read","create","update"] | @json) or
-        (.actions | @json) == (["read","create","update","delete"] | @json))
-    ))
+    )
   )
 ' "$stage/projects.yaml" >/dev/null 2>&1
 "$YQ_BINARY" -e '

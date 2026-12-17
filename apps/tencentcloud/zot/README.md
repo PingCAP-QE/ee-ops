@@ -114,27 +114,26 @@ do not assume a file projection refresh reloads all consumers.
 ## GitHub Actions image pulls
 
 Jobs from allowlisted repositories and branches can request a short-lived
-GitHub OIDC token with `id-token: write` and audience `https://cr.pingcap.net`.
+GitHub OIDC token with `id-token: write` and the audience configured in the OIDC provider.
 Trusted events are `push`, `schedule`, and `workflow_dispatch`.
 
 To add a repository or branch, edit `allowedRepos` in [bearer-oidc.yaml](config/bearer-oidc.yaml).
 Each key has the form `<GitHub owner ID>:<GitHub repository ID>:<owner>/<repository>`.
-Its value lists exact branch refs such as `refs/heads/main`. The controller
-repository is authorized on `refs/heads/main`. Roll Zot after `zot-pre` has
+Its value lists exact branch refs such as `refs/heads/main`. Roll Zot after `zot-pre` has
 applied allowlist changes, since Zot loads OIDC providers at startup.
 
 The workflow sends the token directly as Bearer using `oras cp --from-header`.
-Allowed repositories share the `github-actions-pullers` read policy. Private
-reads require GitHub OIDC claims on each request. The `personal/**` and TTL
-policies grant access separately. Zot API keys do not carry GitHub OIDC claims.
+The `**` rule grants reads to the mapped workflow group
+only with GitHub OIDC claims on each request. More specific rules replace
+this policy, including its condition. The `personal/**` and TTL policies
+grant access separately. Zot API keys do not carry GitHub OIDC claims.
 Private reads for people and robots use the Google Workspace, puller, and
 pusher groups. The existing Basic challenge serves htpasswd and API-key clients.
 Existing Google users need to sign in with Google once after rollout to
 refresh the group used by their browser sessions and API keys.
 
-After rollout, dispatch **Pull image from cr.pingcap.net** in the controller
-repository on `main` to verify an image pull and denied reads under TTL and
-`personal/**`.
+After rollout, use an allowlisted workflow and branch to verify an image
+pull and denied reads under TTL and `personal/**`.
 
 ## Operational acceptance and changes
 
@@ -183,9 +182,16 @@ A more specific child rule replaces its parent's permissions; without a child
 rule, the parent policy applies. Creating a child defaults to private without
 inheriting members. Retiring a parent does not revoke independent child rules.
 
-The merger rejects missing input, active top-level project rules, malformed
-roles and fields outside the project schema. Legacy top-level rules are accepted
-only as deny tombstones (`policies: []`, with no other fields). It retains the prior verified config on failure.
+The merger checks input ownership, project paths and visibility. Legacy
+top-level rules are accepted only as deny tombstones (`policies: []`, with
+no other fields). It passes native member policies through unchanged and
+runs `zot verify` on the merged candidate before publication. Failure keeps
+the prior verified config.
+
+`kubectl zot` validates member types and role limits.
+**Direct ConfigMap writes and backup restores bypass these checks.** Zot can
+accept syntactically valid policies that grant unintended write access. Restrict direct updates to trusted administrators and review backups
+before restoring them.
 A cold start requires valid inputs. Old pods can reject the new merge script
 until the Helm rollout adds the new projection.
 
@@ -204,8 +210,42 @@ until the Helm rollout adds the new projection.
    contain email addresses. Restrict access and export encrypted off-cluster
    copies separately for cluster recovery.
 
-**Recovery:** Deleting zot-projects can cause Flux to recreate an empty map,
-which restores broad catch-all access. Block registry traffic before restoring
+### Project member roles
+
+Users and groups support the same roles. A `reader` can pull, a `writer` can
+also create and update images, and a `maintainer` can also delete them.
+Kubernetes RBAC controls changes to the project ACL.
+
+Deploy the merger and upgrade operator clients first. Back up the live ACL
+securely and preview one grant per approved project. The following example
+uses a fictional cluster, project and username.
+
+```sh
+umask 077
+ctx=example-cluster
+project=demo
+id=ci:example/demo
+kubectl zot --context "$ctx" validate
+kubectl zot --context "$ctx" export > projects-before.yaml
+kubectl zot --context "$ctx" member list "$project"
+kubectl zot --context "$ctx" --dry-run --diff member add "$project" --user "$id" --role reader
+```
+
+Use the exact username supplied by Zot. A grant to `--group example-readers`
+covers all current and future members of the group. New grants match the
+authenticated identity regardless of credential source. They do not inherit
+the issuer condition from the less specific `**` rule. Check for other
+credentials or mappings that could supply the same identity.
+
+After approval, repeat without `--dry-run` and verify publication, reload and
+real pulls. To revoke, use `member remove` with the same selector and omit
+`--role`. Check overlapping grants before testing denial. Remove all group and
+non-email user entries before downgrading to email-only versions.
+
+### Recovery
+
+Deleting zot-projects can cause Flux to recreate an empty map,
+losing project grants and legacy top-level denials. Block registry traffic before restoring
 or rolling back. Pause writers. Inspect the snapshot timestamp and compare it
 with current permissions. Include every later private or retired prefix as a
 deny rule before reopening access. For example, stage a Monday snapshot:
@@ -222,7 +262,8 @@ kubectl -n zot replace --dry-run=server -f reviewed.yaml
 After review, replace using the same resourceVersion with
 `kubectl -n zot replace -f reviewed.yaml`. On conflict, fetch again and review.
 Verify the published ACL and access tests before restoring traffic. Never
-remove a prefix merely to delete its project. Zot would fall back to **.
+remove a prefix merely to delete its project. Zot would fall back to the next
+matching rule, which may grant access.
 
 ### Moving existing projects under projects/
 
@@ -239,7 +280,7 @@ remove a prefix merely to delete its project. Zot would fall back to **.
    restore the reviewed memberships. Keep the old deny tombstones. Use
    resourceVersion concurrency protection for any bulk replacement.
 5. Verify runtime publication, Zot reload and member/outsider requests. Update
-   push/pull addresses to `cr.pingcap.net/projects/NAME/IMAGE:TAG`.
+   push/pull addresses to `registry.example.org/projects/NAME/IMAGE:TAG`.
 
 Do not restore a pre-migration snapshot verbatim. Transform its active rules to
 `projects/` paths and retain deny entries for old and later private prefixes.
