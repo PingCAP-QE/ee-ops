@@ -1,4 +1,7 @@
-# F04 warehouse release and recovery hold
+# F04 warehouse release and recovery hold (historical)
+
+The warehouse CronJob is retired. Use the [F04-only public billing route](public-billing-daily/README.md);
+never re-enable or clone the legacy template using the historical steps below.
 
 ## 2026-12-02 budget and failure-alert release
 

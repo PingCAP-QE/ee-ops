@@ -1,0 +1,155 @@
+# Each account has a separate concurrency lock, retry budget and day state.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-qa-kernel-test
+spec:
+  schedule: "0 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "gcp", "--account-id", "qa-kernel-test", "--enable-pub-billing"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-gcp-qa-dbaas-dev
+spec:
+  schedule: "0 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "gcp", "--account-id", "gcp-qa-dbaas-dev", "--enable-pub-billing"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-gcp-qa-system-testing-dev
+spec:
+  schedule: "0 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "gcp", "--account-id", "gcp-qa-system-testing-dev", "--enable-pub-billing"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-qa-infra-dev
+spec:
+  schedule: "0 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "gcp", "--account-id", "qa-infra-dev", "--enable-pub-billing"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-pingcap-testing-account
+spec:
+  schedule: "0 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "gcp", "--account-id", "pingcap-testing-account", "--enable-pub-billing"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-aws-676546228356
+spec:
+  schedule: "30 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "aws", "--account-id", "676546228356", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-aws-131464424160
+spec:
+  schedule: "30 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "aws", "--account-id", "131464424160", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-aws-986330900858
+spec:
+  schedule: "30 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "aws", "--account-id", "986330900858", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-aws-f04
+spec:
+  schedule: "0 21 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "aws", "--account-id", "380838443567", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cost-insight-l4-azure-dev
+spec:
+  schedule: "30 21 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "azure", "--account-id", "aaa5414d-7537-4e24-99bd-a7a841221810", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation

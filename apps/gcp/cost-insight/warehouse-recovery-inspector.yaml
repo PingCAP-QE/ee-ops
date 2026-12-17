@@ -1,4 +1,5 @@
-# Hourly ordinary AWS recovery; released image and worker guard verified in GKE.
+# Legacy recovery requires the retired AWS warehouse CronJob. Keep the live hold;
+# per-account public imports retry through their own Job, not this inspector.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -67,7 +68,7 @@ metadata:
 spec:
   schedule: 0 * * * *
   timeZone: Asia/Shanghai
-  suspend: false
+  suspend: true
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
   successfulJobsHistoryLimit: 2
