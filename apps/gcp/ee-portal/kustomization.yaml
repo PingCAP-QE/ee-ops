@@ -4,3 +4,7 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   - release.yaml
+  - oidc-secret.yaml
+  - security-policy.yaml
+  - route.yaml
+  - reference-grant.yaml
