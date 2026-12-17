@@ -29,4 +29,4 @@ spec:
   values:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ee-portal
-      tag: sha-c76e3f220dfde8acd4aa5f72c3ead187b6aeaa49
+      tag: sha-4713f3a55eb75679c0b100c9effca8179e3d4364
