@@ -11,11 +11,10 @@ spec:
   hostnames: [prow.pingcap.net]
   rules:
     - matches:
-        # Stage OIDC before allowing any GET for the application or its assets.
         - method: GET
-          path: {type: Exact, value: /web/oauth2/callback}
+          path: {type: PathPrefix, value: /web}
         - method: HEAD
-          path: {type: Exact, value: /web}
+          path: {type: PathPrefix, value: /web}
       filters:
         - type: RequestHeaderModifier
           requestHeaderModifier:
