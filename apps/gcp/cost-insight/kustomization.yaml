@@ -5,6 +5,7 @@ resources:
   - warehouse-recovery-rbac.yaml
   - warehouse-recovery-inspector.yaml
   - cronjobs.yaml
+  - public-billing-daily
   - resource-serving-cronjob.yaml
   - aws-warehouse-cronjob.yaml
   - azure-warehouse-cronjob.yaml
