@@ -11,6 +11,10 @@ metadata:
 spec:
   # Generate plans from the controller state and apply only a reviewed plan ID.
   approvePlan: ""
+  # Remove after ee-infra#238 is applied. Keep the GKE rollout in #237 pending.
+  targets:
+    - module.artifact_registry.google_artifact_registry_repository.security
+    - module.iam.google_artifact_registry_repository_iam_member.security_public_reader
   interval: 1h
   retryInterval: 5m
   destroyResourcesOnDeletion: true
