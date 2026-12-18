@@ -120,7 +120,7 @@ spec:
     tide:
       image:
         repository: ghcr.io/ti-community-infra/prow/tide
-        tag: v20260920-62485cd77
+        tag: v20261218-3c3c1e969
       additionalArgs:
         # Prow runs with the GitHub App installation identity, whose budget is
         # 5000 requests/hour per installation (higher for large organisations),
