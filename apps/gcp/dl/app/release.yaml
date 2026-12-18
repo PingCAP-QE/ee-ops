@@ -37,7 +37,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/dl
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/dl versioning=docker
-      tag: v2026.12.13-19-g35a51fe0
+      tag: v2026.12.13-34-gb1d97674
     server:
       args:
         - --domain=0.0.0.0:80
