@@ -105,7 +105,7 @@ spec:
       # Limit the read recovery rollout to the worker. Drop this override
       # at the next joint API and worker upgrade to inherit image.tag again.
       image:
-        tag: v2026.12.13-37-gf4a62348
+        tag: v2026.12.13-40-g7bc6a58d
       resources:
         requests:
           cpu: "200m"
