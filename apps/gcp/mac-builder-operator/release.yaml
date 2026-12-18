@@ -52,7 +52,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/mac-builder-operator
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/mac-builder-operator versioning=semver
-      tag: v2026.11.15-8-g81216d5
+      tag: v2026.12.13-36-g63db749e
     # Serve per-build logs from the operator pod. The PVC uses the cluster
     # default storage class; the Service is reached through the API proxy.
     logServer:
