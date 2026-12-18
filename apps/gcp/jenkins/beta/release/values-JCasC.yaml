@@ -305,6 +305,12 @@ controller:
             username: ${jenkins-cache-access-key}
             password: ${jenkins-cache-access-secret}
             threshold: 400000 # limit to 400GiB
+      # Prometheus disk metrics require cloudbees-disk-usage-simple,
+      # which this controller does not install.
+      prometheus: |
+        unclassified:
+          prometheusConfiguration:
+            collectDiskUsage: false
       cdevents: |
         unclassified:
           cDEventsGlobalConfig:
