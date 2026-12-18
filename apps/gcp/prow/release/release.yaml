@@ -472,7 +472,7 @@ spec:
         serviceAccountName: prow-hook
         image:
           repository: ticommunityinfra/tichi-issue-triage-plugin
-          tag: v2026.11.19
+          tag: v2026.12.18
         args:
           - --dry-run=false
           - --github-app-id=$(GITHUB_APP_ID)
