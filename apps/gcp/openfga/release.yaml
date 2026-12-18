@@ -69,6 +69,34 @@ spec:
           mountPath: /etc/openfga-tls
           readOnly: true
     replicaCount: 2
+    # When a node drains, OpenFGA can restart before the MySQL volume has
+    # reattached. The headless Service publishes the pod name only after
+    # the database passes its SELECT 1 readiness probe.
+    extraInitContainers:
+      - name: wait-for-mysql-dns
+        image: docker.io/library/alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659
+        command:
+          - /bin/sh
+          - -ec
+          - |
+            until getent hosts openfga-mysql-0.openfga-mysql.ee-authz.svc.cluster.local >/dev/null; do
+              sleep 2
+            done
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65534
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
+        resources:
+          requests:
+            cpu: 5m
+            memory: 8Mi
+          limits:
+            memory: 16Mi
     datastore:
       # MySQL in this namespace (mysql.yaml). Two credentials, not one: `uri`
       # carries the migration account that owns schema changes and is used by
