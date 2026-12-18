@@ -121,6 +121,9 @@ spec:
                           # Keep one warm connection so a Check does not pay
                           # for a fresh handshake, while still capping the
                           # pool small enough to limit stale connections.
+                          # OpenFGA requires minOpenConns >= minIdleConns.
+                          - name: OPENFGA_DATASTORE_MIN_OPEN_CONNS
+                            value: "1"
                           - name: OPENFGA_DATASTORE_MIN_IDLE_CONNS
                             value: "1"
                           - name: OPENFGA_DATASTORE_MAX_IDLE_CONNS
