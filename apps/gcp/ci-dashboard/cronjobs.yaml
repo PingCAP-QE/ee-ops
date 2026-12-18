@@ -253,6 +253,10 @@ spec:
                 # Apply the scope before unreadable builds can fill the batch.
                 - name: CI_DASHBOARD_ARCHIVE_SCAN_ORGS
                   value: "pingcap,tikv"
+                # Jenkins rotates these consoles after 30 days. Keep old
+                # missing builds out of the scheduled scan and its SQL range.
+                - name: CI_DASHBOARD_ARCHIVE_SCAN_LOOKBACK_DAYS
+                  value: "30"
                 - name: CI_DASHBOARD_ARCHIVE_LOG_TAIL_BYTES
                   value: "262144"
                 - name: CI_DASHBOARD_JENKINS_INTERNAL_BASE_URL
