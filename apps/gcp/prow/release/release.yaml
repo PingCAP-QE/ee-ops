@@ -342,6 +342,14 @@ spec:
         service:
           type: ClusterIP
         replicaCount: 1
+        # Resolve the GitHub App identity before /healthz starts listening.
+        # Keep the chart's readiness gate and steady-state probe interval.
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8081
+          initialDelaySeconds: 30
+          periodSeconds: 3
         image:
           repository: ghcr.io/ti-community-infra/prow/protected-changes
           tag: v20261204-780e2b6f9
