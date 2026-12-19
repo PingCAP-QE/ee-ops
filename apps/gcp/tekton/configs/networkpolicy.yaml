@@ -5,19 +5,16 @@
 # `image-release-cred`, `ga-offline-package-s3`, ...). It shipped without any
 # NetworkPolicy at all, which the tenant-isolation finding calls out by name.
 #
-# DECLARATIVE ONLY TODAY. This cluster runs GKE with
-# `addonsConfig.networkPolicyConfig.disabled: true` and no calico/anetd
-# DaemonSet (docs/github-token-broker-https.md:384-407), so nothing below
-# filters traffic yet. The reason to commit it now is that switching
-# enforcement on later must not find this namespace in implicit allow-all.
+# GKE Calico enforces these rules after Flux prunes the ee-cd compatibility
+# policy. See docs/gcp-network-policy-enablement.md for acceptance and rollback.
 #
 # Scope: Ingress only. Egress is deliberately left uncontrolled: build Pods
 # pull from arbitrary hosts (GitHub, GAR, gs://, git-cdn, module proxies), and
 # a default-deny egress written without measuring those would break every job.
 # Egress isolation needs its own inventory first.
 #
-# Verify before enforcement is switched on, from a namespace this file does not
-# list and from each one it does:
+# Verify fresh connections before and after removing the bypass, from both
+# listed and unrelated namespaces:
 #   kubectl -n prow-test-pods run probe --rm -it --restart=Never \
 #     --image=curlimages/curl -- \
 #     curl -m 3 -s -o /dev/null -w '%{http_code}\n' \
@@ -56,7 +53,7 @@ spec:
 # - `infra`: a Gateway route in front of a listener, if one is ever added,
 #   arrives from the Envoy data plane rather than from the client.
 #
-# Not covered here, verify before enforcement:
+# Check for external producers before removing the bypass:
 # - `el-harbor`'s producer (Harbor) is not defined in this repository. If it
 #   posts through a Gateway it arrives from `infra`; if it posts from a
 #   host-network address, no namespaceSelector can admit it.
