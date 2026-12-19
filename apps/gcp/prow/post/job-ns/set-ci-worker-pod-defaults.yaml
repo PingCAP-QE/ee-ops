@@ -49,12 +49,15 @@ spec:
   mutations:
     - patchType: JSONPatch
       jsonPatch:
+        # Metadata updates (including reporter finalizer cleanup) must not
+        # change a scheduled Pod's immutable node selector.
         expression: |
           [
             (has(object.metadata.annotations) ?
               JSONPatch{op: "add", path: "/metadata/annotations/cluster-autoscaler.kubernetes.io~1safe-to-evict", value: "false"} :
-              JSONPatch{op: "add", path: "/metadata/annotations", value: {"cluster-autoscaler.kubernetes.io/safe-to-evict": "false"}}),
+              JSONPatch{op: "add", path: "/metadata/annotations", value: {"cluster-autoscaler.kubernetes.io/safe-to-evict": "false"}})
+          ] + (request.operation == 'CREATE' ? [
             (has(object.spec.nodeSelector) ?
               JSONPatch{op: "add", path: "/spec/nodeSelector/cloud.google.com~1compute-class", value: variables.computeClass} :
               JSONPatch{op: "add", path: "/spec/nodeSelector", value: {"cloud.google.com/compute-class": variables.computeClass}})
-          ]
+          ] : [])
