@@ -16,7 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT_NAMESPACES = {
     'dl', 'ee-cd', 'flux-system',
-    'github-token-broker', 'kafka', 'prow',
+    'kafka', 'prow',
 }
 
 
@@ -116,15 +116,21 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
             'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
-            'apps/gcp/authzd', 'apps/gcp/openfga'
+            'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
         # Chart rendering is outside this selector/port model.
         broker = documents((ROOT / 'apps/gcp/github-token-broker/release.yaml').read_text())[0]
+        cls.broker_values = broker['spec']['values']
+        cls.broker = endpoint('github-token-broker', {
+            'app.kubernetes.io/name': 'github-token-broker',
+            'app.kubernetes.io/instance': 'github-token-broker',
+        })
         cls.rules.append({
             'metadata': {'name': 'github-token-broker', 'namespace': 'github-token-broker'},
-            'spec': {'podSelector': {}, 'policyTypes': ['Egress'],
-                     'egress': broker['spec']['values']['networkPolicy']['egress']},
+            'spec': {'podSelector': {'matchLabels': cls.broker['labels']},
+                     'policyTypes': ['Ingress', 'Egress'],
+                     'egress': cls.broker_values['networkPolicy']['egress']},
         })
         cls.compat = render('infrastructure/gcp/network-policy-enablement')
 
@@ -296,12 +302,36 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(source=source, target=target, port=port):
                 self.assertFalse(allows(rules, 'Ingress', target, source, port))
 
+    def test_broker_tls_and_delegation_after_bypass_removal(self):
+        rules = self.rules + self.compat
+        tls = self.broker_values['server']['tls']
+        self.assertTrue(tls['enabled'])
+        # Only the two standalone ingress policies should add peers.
+        for field in ('ingressNamespaces', 'tlsIngressNamespaces'):
+            self.assertEqual(self.broker_values['networkPolicy'][field], [])
+        for ns in ('infra', 'arc-runners', 'ee-cd', 'untrusted'):
+            with self.subTest(namespace=ns):
+                source = endpoint(ns)
+                self.assertEqual(allows(rules, 'Ingress', self.broker, source, tls['port']),
+                                 ns in ('infra', 'arc-runners'))
+                self.assertFalse(allows(rules, 'Ingress', self.broker, source, 8080))
+        provider = {'app.kubernetes.io/name': 'gsa-onboarding'}
+        for ns, labels, port, expected in (
+            ('tibuild', provider, 8443, True),
+            ('tibuild', provider, 443, False),
+            ('tibuild', {}, 8443, False),
+            ('untrusted', provider, 8443, False),
+        ):
+            with self.subTest(namespace=ns, labels=labels, port=port):
+                self.assertEqual(allows(rules, 'Egress', self.broker, endpoint(ns, labels), port),
+                                 expected)
+
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
             endpoint('prow'),
             endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
                                      'app.kubernetes.io/instance': 'dl-approval'}),
-            endpoint('github-token-broker'),
+            self.broker,
         )
         for caller in callers:
             for protocol in ('TCP', 'UDP'):
@@ -316,7 +346,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                                     endpoint('kube-system', {'k8s-app': 'kube-dns'}), 54))
 
     def test_api_exception_does_not_open_the_service_cidr(self):
-        for caller in (endpoint('prow'), endpoint('github-token-broker')):
+        for caller in (endpoint('prow'), self.broker):
             for ip, allowed in (('10.116.0.1', True), ('10.128.0.37', True),
                                 ('10.116.0.2', False), ('10.128.0.38', False)):
                 with self.subTest(caller=caller['namespace'], ip=ip):
