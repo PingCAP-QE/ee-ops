@@ -33,6 +33,10 @@ spec:
     enable: false
   values:
     replicaCount: 2
+    # MySQL schema inspection can need a second read before HTTP starts.
+    # Keep /healthz active so only ready replicas receive traffic.
+    livenessProbe:
+      initialDelaySeconds: 45
     # The API records TiDB-X image tags in the TCMS portal
     # (tcms-portal.pingcap.net), whose network ACL only accepts the fixed egress
     # IP of the `whitelist-nat` pool (Cloud NAT `whitelist-nat` ->
@@ -56,7 +60,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.12.13-30-gda8e893c
+      tag: v2026.12.13-50-g367a8f44
     server:
       debug: false
       config:
@@ -102,10 +106,6 @@ spec:
     worker:
       enabled: true
       replicaCount: 1
-      # Limit the read recovery rollout to the worker. Drop this override
-      # at the next joint API and worker upgrade to inherit image.tag again.
-      image:
-        tag: v2026.12.13-44-g1f53c2fc
       resources:
         requests:
           cpu: "200m"

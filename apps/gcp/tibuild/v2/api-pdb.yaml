@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: tibuild-v2-api
+  namespace: tibuild
+spec:
+  # The two API replicas can share one NAT node. Drain them one at a time.
+  minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: v2
+      app.kubernetes.io/name: tibuild-v2
