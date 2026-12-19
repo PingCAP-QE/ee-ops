@@ -200,6 +200,23 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             render_delivery({'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24'})
 
+    def test_dl_approval_gateway_reaches_only_the_pod_http_listener(self):
+        release = documents((ROOT / 'apps/gcp/dl-approval/app/release.yaml').read_text())[0]
+        config = release['spec']['values']['server']['config']
+        http = int(config['listen'].rsplit(':', 1)[1])
+        health = int(config['health_address'].rsplit(':', 1)[1])
+        target = endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
+                                          'app.kubernetes.io/instance': 'dl-approval'})
+        for namespace, port, expected in (
+            ('infra', http, True),
+            ('infra', 80, False),  # Service frontend, not the Pod listener.
+            ('infra', health, False),
+            ('untrusted', http, False),
+        ):
+            with self.subTest(namespace=namespace, port=port):
+                self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(namespace), port),
+                                 expected)
+
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
             endpoint('prow'),

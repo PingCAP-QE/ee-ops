@@ -3,9 +3,9 @@
 # in the cluster could call the OIDC-protected pages or the in-cluster HTTP API
 # directly and bypass the Gateway's SecurityPolicy.
 #
-# Ingress: `infra` hosts the `eg-internal` Envoy data plane. Kubelet probes are
-# unaffected: GKE Dataplane V2 always admits probe traffic regardless of
-# NetworkPolicy (https://cloud.google.com/kubernetes-engine/docs/how-to/dataplane-v2).
+# Ingress: eg-internal in infra reaches the HTTP listener on TCP 8080.
+# The Service maps port 80 to targetPort http (8080). Kubelet probes use
+# the separate health listener on 8081, which the Gateway does not need.
 #
 # Egress:
 # - cluster DNS;
@@ -20,7 +20,7 @@ metadata:
   name: dl-approval
 spec:
   podSelector:
-    # Pinned to the future chart release: app.kubernetes.io/name is the chart
+    # Pinned to the chart release: app.kubernetes.io/name is the chart
     # name and instance is the Helm release name (`dl-approval`).
     matchLabels:
       app.kubernetes.io/name: delivery-approval
@@ -35,7 +35,7 @@ spec:
               kubernetes.io/metadata.name: infra
       ports:
         - protocol: TCP
-          port: 80
+          port: 8080
   egress:
     # Ordinary kube-dns backend Pods, not NodeLocal/host-network DNS. Keep
     # both selectors on one peer so unrelated kube-system Pods are excluded.
