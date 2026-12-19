@@ -145,6 +145,25 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 if expected:
                     self.assertTrue(allows(self.rules, 'Ingress', target, source, port))
 
+    def test_tichi_listener_is_only_exposed_to_the_internal_gateway_outside_prow(self):
+        release = documents((ROOT / 'apps/gcp/prow/release/release.yaml').read_text())[0]
+        port = release['spec']['values']['thirdPlugins']['tichi-web']['ports']['http']
+        gateway = {'app.kubernetes.io/name': 'envoy',
+                   'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'}
+        web = endpoint('prow', {'app.kubernetes.io/app': 'tichi-web',
+                                'app.kubernetes.io/instance': 'prow'})
+        other = endpoint('prow', {**web['labels'], 'app.kubernetes.io/app': 'hook'})
+        for target, ns, labels, expected in (
+            (web, 'infra', gateway, True),
+            (other, 'infra', gateway, False),
+            (web, 'infra', {}, False),
+            (web, 'infra', {**gateway, 'gateway.envoyproxy.io/owning-gateway-name': 'other'}, False),
+            (web, 'untrusted', gateway, False),
+        ):
+            with self.subTest(target=target, namespace=ns, labels=labels):
+                self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(ns, labels), port),
+                                 expected)
+
     def test_delivery_callbacks_preserve_task_and_namespace_boundaries(self):
         for task, listener in (
             ('pingcap-deliver-images', 'notify'),

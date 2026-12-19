@@ -24,8 +24,8 @@ spec:
   policyTypes:
     - Ingress
   ingress:
-    # Envoy Gateway (`infra/eg-internal`) routes both Prow hostnames into deck, hook,
-    # the external plugins and tichi-web.
+    # Envoy Gateway (`infra/eg-internal`) routes both Prow hostnames into deck, hook
+    # and the external plugins. The /tichi backend has its own rule below.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -40,3 +40,29 @@ spec:
     # hook -> external plugins, plugins -> ghproxy, deck -> ghproxy.
     - from:
         - podSelector: {}
+---
+# /tichi uses Service port 80, which resolves to TCP 3000 on tichi-web.
+# Keep this port closed to other infra Pods and on other Prow workloads.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prow-tichi-web-ingress
+  namespace: prow
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: prow
+      app.kubernetes.io/app: tichi-web
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+      ports:
+        - protocol: TCP
+          port: 3000
