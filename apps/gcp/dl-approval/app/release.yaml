@@ -34,7 +34,7 @@ spec:
     replicaCount: 1
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/delivery-approval
-      tag: v2026.12.13-35-gc798433c
+      tag: v2026.12.13-60-g4d21f682
     serviceAccount:
       create: true
     server:
