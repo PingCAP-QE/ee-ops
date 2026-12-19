@@ -231,6 +231,12 @@ spec:
         spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
+          # A lost DNS response can consume the entire 5s MySQL connect
+          # budget. Give the resolver time to retry before the first dial.
+          dnsConfig:
+            options:
+              - name: timeout
+                value: "1"
           containers:
             - name: archive-error-logs
               image: ghcr.io/pingcap-qe/ee-apps/ci-dashboard-jobs:replaced-by-kustomize
