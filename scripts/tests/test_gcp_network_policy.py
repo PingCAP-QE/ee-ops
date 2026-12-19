@@ -15,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT_NAMESPACES = {
-    'dl', 'ee-cd', 'flux-system',
+    'dl', 'flux-system',
     'kafka', 'prow',
 }
 
@@ -178,6 +178,17 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(ns, labels), port),
                                  expected)
 
+    def test_tekton_listener_ingress_after_bypass_removal(self):
+        rules = self.rules + self.compat
+        for namespace, listener in (('prow', 'github'), ('tibuild', 'tibuild')):
+            source = endpoint(namespace)
+            target = endpoint('ee-cd', {'eventlistener': listener})
+            with self.subTest(source=namespace, listener=listener):
+                self.assertTrue(allows(rules, 'Ingress', target, source, 8080))
+                self.assertFalse(allows(rules, 'Ingress', target, source, 9000))
+                self.assertFalse(allows(rules, 'Ingress', target, endpoint('untrusted'), 8080))
+                self.assertFalse(allows(rules, 'Ingress', endpoint('ee-cd'), source, 8080))
+
     def test_delivery_callbacks_preserve_task_and_namespace_boundaries(self):
         for task, listener in (
             ('pingcap-deliver-images', 'notify'),
@@ -192,9 +203,9 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             ):
                 with self.subTest(task=task, namespace=namespace, port=port):
                     source = endpoint(namespace, {'tekton.dev/task': source_task})
-                    self.assertEqual(allows(self.rules, 'Ingress', target, source, port), expected)
+                    self.assertEqual(allows(self.rules + self.compat, 'Ingress', target, source, port), expected)
             # The same delivery Task must not open ingress to arbitrary build Pods.
-            self.assertFalse(allows(self.rules, 'Ingress', endpoint('ee-cd'),
+            self.assertFalse(allows(self.rules + self.compat, 'Ingress', endpoint('ee-cd'),
                                     endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
 
     def test_native_lb_reaches_only_public_data_and_health_ports(self):
@@ -356,7 +367,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                         self.assertFalse(allows(self.rules, 'Egress', caller,
                                                 endpoint(None, ip=ip), 8443))
 
-    def test_compatibility_is_explicitly_full_access_and_removable_per_namespace(self):
+    def test_remaining_compatibility_policies_allow_both_directions(self):
         self.assertEqual(len(self.compat), len(COMPAT_NAMESPACES))
         self.assertEqual({p['metadata']['namespace'] for p in self.compat}, COMPAT_NAMESPACES)
         source = endpoint('untrusted')
@@ -365,15 +376,6 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             target = endpoint(namespace)
             for direction in ('Ingress', 'Egress'):
                 self.assertTrue(allows([policy], direction, target, source, 12345))
-        listener = endpoint('ee-cd', {'eventlistener': 'notify'})
-        combined = self.rules + self.compat
-        self.assertTrue(allows(combined, 'Ingress', listener, source, 8080))
-        remaining = [p for p in combined if not (
-            p['metadata']['name'] == 'netpol-enablement-compat'
-            and p['metadata']['namespace'] == 'ee-cd')]
-        self.assertFalse(allows(remaining, 'Ingress', listener, source, 8080))
-        # Removing ee-cd's bypass leaves the independent prow bypass intact.
-        self.assertTrue(allows(remaining, 'Egress', endpoint('prow'), source, 12345))
 
 
 if __name__ == '__main__':

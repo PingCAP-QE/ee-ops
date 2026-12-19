@@ -3,7 +3,6 @@ kind: Kustomization
 # No namespace transformer: policies intentionally span multiple namespaces.
 resources:
   - dl.yaml
-  - ee-cd.yaml
   - flux-system.yaml
   - kafka.yaml
   - prow.yaml
