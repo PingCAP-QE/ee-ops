@@ -5,6 +5,5 @@ resources:
   - dl.yaml
   - ee-cd.yaml
   - flux-system.yaml
-  - github-token-broker.yaml
   - kafka.yaml
   - prow.yaml

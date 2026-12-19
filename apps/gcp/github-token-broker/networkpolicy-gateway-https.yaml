@@ -1,11 +1,7 @@
 ---
-# Grants the Envoy data plane of the `infra/eg-internal` Gateway access to the
-# broker's TLS listener. The chart's own policy covers the plaintext listener
-# only; `networkpolicy-arc-https.yaml` does the same for the runners.
-#
-# Declarative only on this cluster: GKE here runs with
-# `networkPolicyConfig.disabled: true`, so the control that keeps callers out is
-# still the ServiceAccount token plus TokenReview.
+# eg-internal runs in infra. The chart adds no ingress peers, so this
+# policy and networkpolicy-arc-https.yaml grant the two TLS paths.
+# The broker still authenticates callers with ServiceAccount TokenReview.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
