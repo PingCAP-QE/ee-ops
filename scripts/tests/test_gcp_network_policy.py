@@ -16,7 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT_NAMESPACES = {
     'dl', 'dl-approval', 'ee-authz', 'ee-cd', 'flux-system',
-    'github-token-broker', 'kafka', 'prow', 'tibuild',
+    'github-token-broker', 'kafka', 'prow',
 }
 
 
@@ -108,7 +108,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
-            'apps/gcp/dl-approval/prereq'
+            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
         # Chart rendering is outside this selector/port model.
@@ -119,6 +119,17 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      'egress': broker['spec']['values']['networkPolicy']['egress']},
         })
         cls.compat = render('infrastructure/gcp/network-policy-enablement')
+
+    def test_tibuild_ingress_after_first_batch(self):
+        target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
+                                      'app.kubernetes.io/instance': 'v2'})
+        for namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd', 'ee-portal', 'untrusted'):
+            with self.subTest(namespace=namespace):
+                source = endpoint(namespace)
+                policies = self.rules + self.compat
+                self.assertEqual(allows(policies, 'Ingress', target, source, 80),
+                                 namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd'))
+                self.assertFalse(allows(policies, 'Ingress', target, source, 8081))
 
     def test_prow_can_forward_only_to_the_intended_tekton_peer(self):
         source = endpoint('prow')
