@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPAT_NAMESPACES = {'flux-system', 'kafka'}
+COMPAT_NAMESPACES = {'flux-system'}
 
 
 def documents(yaml):
