@@ -14,7 +14,6 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPAT_NAMESPACES = {'flux-system'}
 
 
 def documents(yaml):
@@ -113,7 +112,8 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
             'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
-            'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker'
+            'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
+            'clusters/gcp/flux-system'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
         # Chart rendering is outside this selector/port model.
@@ -382,15 +382,20 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                         self.assertFalse(allows(self.rules + self.compat, 'Egress', caller,
                                                 endpoint(None, ip=ip), 8443))
 
-    def test_remaining_compatibility_policies_allow_both_directions(self):
-        self.assertEqual(len(self.compat), len(COMPAT_NAMESPACES))
-        self.assertEqual({p['metadata']['namespace'] for p in self.compat}, COMPAT_NAMESPACES)
-        source = endpoint('untrusted')
-        for policy in self.compat:
-            namespace = policy['metadata']['namespace']
-            target = endpoint(namespace)
-            for direction in ('Ingress', 'Egress'):
-                self.assertTrue(allows([policy], direction, target, source, 12345))
+    def test_flux_controllers_are_private_except_for_metrics_and_webhooks(self):
+        rules = self.rules + self.compat
+        source = endpoint('flux-system', {'app': 'source-controller'})
+        notification = endpoint('flux-system', {'app': 'notification-controller'})
+        external = endpoint('untrusted')
+        self.assertTrue(allows(rules, 'Ingress', source, notification, 9090))
+        self.assertFalse(allows(rules, 'Ingress', source, external, 9090))
+        self.assertTrue(allows(rules, 'Ingress', source, external, 8080))
+        self.assertTrue(allows(rules, 'Ingress', notification, external, 9292))
+        self.assertFalse(allows(rules, 'Ingress', source, external, 9292))
+        self.assertTrue(allows(rules, 'Egress', source, endpoint(None, ip='10.116.0.1'), 443))
+
+    def test_compatibility_inventory_is_empty_before_owner_cleanup(self):
+        self.assertEqual(self.compat, [])
 
 
 if __name__ == '__main__':
