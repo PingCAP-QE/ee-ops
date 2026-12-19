@@ -15,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT_NAMESPACES = {
-    'dl', 'ee-authz', 'ee-cd', 'flux-system',
+    'dl', 'ee-cd', 'flux-system',
     'github-token-broker', 'kafka', 'prow',
 }
 
@@ -83,10 +83,17 @@ def peer_matches(peer, other, namespace):
     return True
 
 
+def policy_types(spec):
+    # Kustomize leaves Kubernetes API defaults unset on the OpenFGA rules.
+    if 'policyTypes' in spec:
+        return spec['policyTypes']
+    return ['Ingress', 'Egress'] if spec.get('egress') else ['Ingress']
+
+
 def allows(policies, direction, subject, other, port, protocol='TCP'):
     selected = [p for p in policies
                 if p['metadata'].get('namespace') == subject['namespace']
-                and direction in p['spec']['policyTypes']
+                and direction in policy_types(p['spec'])
                 and matches(p['spec']['podSelector'], subject['labels'])]
     if not selected:
         return True
@@ -108,7 +115,8 @@ class GCPNetworkPolicyTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
-            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2'
+            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
+            'apps/gcp/authzd', 'apps/gcp/openfga'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
         # Chart rendering is outside this selector/port model.
@@ -253,6 +261,40 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(namespace=namespace, ip=ip, port=port):
                 self.assertEqual(allows(self.rules + self.compat, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
+
+    def test_ee_authz_ingress_after_bypass_removal(self):
+        authzd = endpoint('ee-authz', {'app': 'authzd'})
+        proxy = endpoint('ee-authz', {'app': 'openfga-check'})
+        server = endpoint('ee-authz', {'app.kubernetes.io/name': 'openfga',
+                                       'app.kubernetes.io/instance': 'openfga'})
+        mysql = endpoint('ee-authz', {'app': 'openfga-mysql'})
+        gateway = endpoint('infra', {'app.kubernetes.io/name': 'envoy',
+                                     'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'})
+        collector = endpoint('gmp-system', {'app.kubernetes.io/name': 'collector'})
+        rules = self.rules + self.compat
+        for source, target, port in (
+            (gateway, authzd, 9002),
+            (collector, authzd, 9003),
+            (authzd, proxy, 8080),
+            (proxy, server, 8080),
+            (endpoint('ee-authz', {'app': 'openfga-admin'}), server, 8080),
+            (server, mysql, 3306),
+            (endpoint('ee-authz', {'app': 'openfga-mysql-reload'}), mysql, 3306),
+        ):
+            with self.subTest(source=source, target=target, port=port):
+                self.assertTrue(allows(rules, 'Ingress', target, source, port))
+                for peer in (endpoint(source['namespace']), endpoint('untrusted', source['labels'])):
+                    self.assertFalse(allows(rules, 'Ingress', target, peer, port))
+        for source, target, port in (
+            (gateway, authzd, 9003),
+            (collector, authzd, 9002),
+            (authzd, server, 8080),
+            (proxy, server, 8081),
+            (proxy, mysql, 3306),
+            (authzd, endpoint('ee-authz'), 8080),
+        ):
+            with self.subTest(source=source, target=target, port=port):
+                self.assertFalse(allows(rules, 'Ingress', target, source, port))
 
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
