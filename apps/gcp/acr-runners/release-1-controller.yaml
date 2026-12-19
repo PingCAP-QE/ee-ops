@@ -21,6 +21,9 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    flags:
+      # GKE reads severity from JSON. Plain text on stderr is treated as ERROR.
+      logFormat: json
     securityContext:
       allowPrivilegeEscalation: false
       capabilities:
