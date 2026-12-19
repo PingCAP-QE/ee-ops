@@ -5,6 +5,7 @@ resources:
   # renovate: datasource=github-releases depName=tektoncd/operator versioning=semver
   - https://github.com/tektoncd/operator/releases/download/v0.77.0/release.yaml
   - operator-config.yaml
+  - webhook-pdb.yaml
   # The ManualApprovalGate operand is not deployed: its operator-generated RBAC
   # binds a non-default ClusterRole to Group system:authenticated. Re-enable it
   # only together with scoped RBAC that binds the

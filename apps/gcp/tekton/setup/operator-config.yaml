@@ -29,6 +29,11 @@ spec:
     results-from: sidecar-logs
     max-result-size: 10240 # should <= 1572863
     options:
+      # The Pipeline webhook already has an HPA and prefers separate nodes.
+      horizontalPodAutoscalers:
+        tekton-pipelines-webhook:
+          spec:
+            minReplicas: 2
       deployments:
         tekton-pipelines-controller:
           spec:
@@ -45,6 +50,25 @@ spec:
   trigger:
     default-service-account: "default"
     enable-api-fields: alpha
+    options:
+      deployments:
+        tekton-triggers-webhook:
+          spec:
+            replicas: 2
+            template:
+              spec:
+                affinity:
+                  podAntiAffinity:
+                    preferredDuringSchedulingIgnoredDuringExecution:
+                      - weight: 100
+                        podAffinityTerm:
+                          topologyKey: kubernetes.io/hostname
+                          labelSelector:
+                            matchLabels:
+                              app.kubernetes.io/component: webhook
+                              app.kubernetes.io/instance: default
+                              app.kubernetes.io/name: webhook
+                              app.kubernetes.io/part-of: tekton-triggers
   tektonpruner:
     disabled: true
   pruner:
