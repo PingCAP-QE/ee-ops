@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def documents(yaml):
+    # CD Test pins yq v4.6.1, which requires -j for JSON output.
     return json.loads(subprocess.check_output(
-        ['yq', 'eval-all', '-o=json', '[.]', '-'], input=yaml, text=True))
+        ['yq', 'eval-all', '-j', '[.]', '-'], input=yaml, text=True))
 
 
 def render_delivery(overrides=None):
