@@ -60,7 +60,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ci-dashboard
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/ci-dashboard versioning=semver
-      tag: v2026.12.13-55-gf3bcdacc
+      tag: v2026.12.13-56-g2eb61b19
     resources:
       requests:
         cpu: "2"

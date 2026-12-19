@@ -89,6 +89,24 @@ spec:
 apiVersion: batch/v1
 kind: CronJob
 metadata:
+  # Dashboard writer detection requires an operation in the Job name.
+  name: cost-insight-l4-aws-296171618728-sync
+spec:
+  schedule: "30 20 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: billing
+              args: ["sync-public-billing-daily", "--vendor", "aws", "--account-id", "296171618728", "--enable-pub-billing"]
+              env:
+                - name: COST_INSIGHT_TCMS_ALLOCATION_TABLE
+                  value: tcms_cost.resource_allocation
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
   name: cost-insight-l4-aws-131464424160
 spec:
   schedule: "30 20 * * *"
