@@ -106,6 +106,10 @@ spec:
     worker:
       enabled: true
       replicaCount: 1
+      # Limit staggered polling to the worker. Remove this override at
+      # the next joint upgrade to inherit the API image tag again.
+      image:
+        tag: v2026.12.13-53-g22c53083
       resources:
         requests:
           cpu: "200m"
