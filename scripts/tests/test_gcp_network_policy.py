@@ -14,10 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPAT_NAMESPACES = {
-    'dl', 'flux-system',
-    'kafka', 'prow',
-}
+COMPAT_NAMESPACES = {'dl', 'flux-system', 'kafka'}
 
 
 def documents(yaml):
@@ -145,6 +142,16 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                                  namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd'))
                 self.assertFalse(allows(policies, 'Ingress', target, source, 8081))
 
+    def test_prow_gateway_and_internal_ingress(self):
+        rules = self.rules + self.compat
+        for port in (80, 8080, 8888):
+            with self.subTest(port=port):
+                self.assertTrue(allows(rules, 'Ingress', endpoint('prow'), endpoint('infra'), port))
+                self.assertFalse(allows(rules, 'Ingress', endpoint('prow'), endpoint('ee-cd'), port))
+        for direction in ('Ingress', 'Egress'):
+            self.assertTrue(allows(rules, direction, endpoint('prow'), endpoint('prow'), 9090))
+        self.assertFalse(allows(rules, 'Ingress', endpoint('prow'), endpoint('infra'), 9090))
+
     def test_prow_can_forward_only_to_the_intended_tekton_peer(self):
         source = endpoint('prow')
         for namespace, listener, port, expected in (
@@ -155,9 +162,9 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         ):
             with self.subTest(namespace=namespace, listener=listener, port=port):
                 target = endpoint(namespace, {'eventlistener': listener}, '10.112.2.10')
-                self.assertEqual(allows(self.rules, 'Egress', source, target, port), expected)
+                self.assertEqual(allows(self.rules + self.compat, 'Egress', source, target, port), expected)
                 if expected:
-                    self.assertTrue(allows(self.rules, 'Ingress', target, source, port))
+                    self.assertTrue(allows(self.rules + self.compat, 'Ingress', target, source, port))
 
     def test_tichi_listener_is_only_exposed_to_the_internal_gateway_outside_prow(self):
         release = documents((ROOT / 'apps/gcp/prow/release/release.yaml').read_text())[0]
@@ -175,7 +182,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             (web, 'untrusted', gateway, False),
         ):
             with self.subTest(target=target, namespace=ns, labels=labels):
-                self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(ns, labels), port),
+                self.assertEqual(allows(self.rules + self.compat, 'Ingress', target, endpoint(ns, labels), port),
                                  expected)
 
     def test_tekton_listener_ingress_after_bypass_removal(self):
@@ -349,11 +356,11 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 # A replacement DNS backend with a different IP needs no rule edit.
                 for ip in ('10.112.4.39', '10.112.99.10'):
                     dns = endpoint('kube-system', {'k8s-app': 'kube-dns'}, ip)
-                    self.assertTrue(allows(self.rules, 'Egress', caller, dns, 53, protocol))
+                    self.assertTrue(allows(self.rules + self.compat, 'Egress', caller, dns, 53, protocol))
                 for peer in (endpoint('kube-system', {'k8s-app': 'unrelated'}),
                              endpoint('untrusted', {'k8s-app': 'kube-dns'})):
-                    self.assertFalse(allows(self.rules, 'Egress', caller, peer, 53, protocol))
-            self.assertFalse(allows(self.rules, 'Egress', caller,
+                    self.assertFalse(allows(self.rules + self.compat, 'Egress', caller, peer, 53, protocol))
+            self.assertFalse(allows(self.rules + self.compat, 'Egress', caller,
                                     endpoint('kube-system', {'k8s-app': 'kube-dns'}), 54))
 
     def test_api_exception_does_not_open_the_service_cidr(self):
@@ -361,10 +368,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             for ip, allowed in (('10.116.0.1', True), ('10.128.0.37', True),
                                 ('10.116.0.2', False), ('10.128.0.38', False)):
                 with self.subTest(caller=caller['namespace'], ip=ip):
-                    self.assertEqual(allows(self.rules, 'Egress', caller,
+                    self.assertEqual(allows(self.rules + self.compat, 'Egress', caller,
                                             endpoint(None, ip=ip), 443), allowed)
                     if allowed:
-                        self.assertFalse(allows(self.rules, 'Egress', caller,
+                        self.assertFalse(allows(self.rules + self.compat, 'Egress', caller,
                                                 endpoint(None, ip=ip), 8443))
 
     def test_remaining_compatibility_policies_allow_both_directions(self):
