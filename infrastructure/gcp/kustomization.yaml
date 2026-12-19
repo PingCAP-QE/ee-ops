@@ -14,4 +14,3 @@ resources:
   - terraform
   - compute-classes
   - storage-classes
-  - network-policy-enablement.yaml

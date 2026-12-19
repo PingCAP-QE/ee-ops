@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Offline traffic contracts for repaired rules and the temporary allow-all layer.
+"""Offline traffic contracts for GCP NetworkPolicies.
 
-Models the selectors, TCP ports and CIDRs used here, not CNI, NAT, existing
-connections or authentication. Runtime positive/negative probes remain required.
-Uses kustomize/yq and the CI-pinned Flux CLI; no cluster access.
+The model covers selectors, protocols, ports and CIDRs. Check traffic flow,
+Service NAT and application authentication separately with fresh connections.
+The tests use kustomize, yq and the CI-pinned Flux CLI without cluster access.
 """
 
 import ipaddress
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def documents(yaml):
     return json.loads(subprocess.check_output(
-        ['yq', 'eval-all', '-j', '[.]', '-'], input=yaml, text=True))
+        ['yq', 'eval-all', '-o=json', '[.]', '-'], input=yaml, text=True))
 
 
 def render_delivery(overrides=None):
@@ -129,21 +129,19 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      'policyTypes': ['Ingress', 'Egress'],
                      'egress': cls.broker_values['networkPolicy']['egress']},
         })
-        cls.compat = render('infrastructure/gcp/network-policy-enablement')
 
-    def test_tibuild_ingress_after_first_batch(self):
+    def test_tibuild_api_ingress(self):
         target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
                                       'app.kubernetes.io/instance': 'v2'})
         for namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd', 'ee-portal', 'untrusted'):
             with self.subTest(namespace=namespace):
                 source = endpoint(namespace)
-                policies = self.rules + self.compat
-                self.assertEqual(allows(policies, 'Ingress', target, source, 80),
+                self.assertEqual(allows(self.rules, 'Ingress', target, source, 80),
                                  namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd'))
-                self.assertFalse(allows(policies, 'Ingress', target, source, 8081))
+                self.assertFalse(allows(self.rules, 'Ingress', target, source, 8081))
 
     def test_prow_gateway_and_internal_ingress(self):
-        rules = self.rules + self.compat
+        rules = self.rules
         for port in (80, 8080, 8888):
             with self.subTest(port=port):
                 self.assertTrue(allows(rules, 'Ingress', endpoint('prow'), endpoint('infra'), port))
@@ -162,9 +160,9 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         ):
             with self.subTest(namespace=namespace, listener=listener, port=port):
                 target = endpoint(namespace, {'eventlistener': listener}, '10.112.2.10')
-                self.assertEqual(allows(self.rules + self.compat, 'Egress', source, target, port), expected)
+                self.assertEqual(allows(self.rules, 'Egress', source, target, port), expected)
                 if expected:
-                    self.assertTrue(allows(self.rules + self.compat, 'Ingress', target, source, port))
+                    self.assertTrue(allows(self.rules, 'Ingress', target, source, port))
 
     def test_tichi_listener_is_only_exposed_to_the_internal_gateway_outside_prow(self):
         release = documents((ROOT / 'apps/gcp/prow/release/release.yaml').read_text())[0]
@@ -182,11 +180,11 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             (web, 'untrusted', gateway, False),
         ):
             with self.subTest(target=target, namespace=ns, labels=labels):
-                self.assertEqual(allows(self.rules + self.compat, 'Ingress', target, endpoint(ns, labels), port),
+                self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(ns, labels), port),
                                  expected)
 
-    def test_tekton_listener_ingress_after_bypass_removal(self):
-        rules = self.rules + self.compat
+    def test_tekton_listener_ingress(self):
+        rules = self.rules
         for namespace, listener in (('prow', 'github'), ('tibuild', 'tibuild')):
             source = endpoint(namespace)
             target = endpoint('ee-cd', {'eventlistener': listener})
@@ -210,13 +208,13 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             ):
                 with self.subTest(task=task, namespace=namespace, port=port):
                     source = endpoint(namespace, {'tekton.dev/task': source_task})
-                    self.assertEqual(allows(self.rules + self.compat, 'Ingress', target, source, port), expected)
+                    self.assertEqual(allows(self.rules, 'Ingress', target, source, port), expected)
             # The same delivery Task must not open ingress to arbitrary build Pods.
-            self.assertFalse(allows(self.rules + self.compat, 'Ingress', endpoint('ee-cd'),
+            self.assertFalse(allows(self.rules, 'Ingress', endpoint('ee-cd'),
                                     endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
 
     def test_native_lb_reaches_only_public_data_and_health_ports(self):
-        rules = self.rules + self.compat
+        rules = self.rules
         labels = {'app.kubernetes.io/name': 'dl', 'app.kubernetes.io/instance': 'dl-public'}
         public = endpoint('dl', labels)
         management = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl-management'})
@@ -273,10 +271,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             ('untrusted', http, False),
         ):
             with self.subTest(namespace=namespace, port=port):
-                self.assertEqual(allows(self.rules + self.compat, 'Ingress', target,
+                self.assertEqual(allows(self.rules, 'Ingress', target,
                                         endpoint(namespace), port), expected)
 
-    def test_dl_approval_egress_after_bypass_removal(self):
+    def test_dl_approval_egress(self):
         sender = endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
                                          'app.kubernetes.io/instance': 'dl-approval'})
         for namespace, ip, port, expected in (
@@ -291,10 +289,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             (None, '192.168.0.5', 443, False),
         ):
             with self.subTest(namespace=namespace, ip=ip, port=port):
-                self.assertEqual(allows(self.rules + self.compat, 'Egress', sender,
+                self.assertEqual(allows(self.rules, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
 
-    def test_ee_authz_ingress_after_bypass_removal(self):
+    def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})
         proxy = endpoint('ee-authz', {'app': 'openfga-check'})
         server = endpoint('ee-authz', {'app.kubernetes.io/name': 'openfga',
@@ -303,7 +301,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         gateway = endpoint('infra', {'app.kubernetes.io/name': 'envoy',
                                      'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'})
         collector = endpoint('gmp-system', {'app.kubernetes.io/name': 'collector'})
-        rules = self.rules + self.compat
+        rules = self.rules
         for source, target, port in (
             (gateway, authzd, 9002),
             (collector, authzd, 9003),
@@ -328,8 +326,8 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(source=source, target=target, port=port):
                 self.assertFalse(allows(rules, 'Ingress', target, source, port))
 
-    def test_broker_tls_and_delegation_after_bypass_removal(self):
-        rules = self.rules + self.compat
+    def test_broker_tls_and_delegation(self):
+        rules = self.rules
         tls = self.broker_values['server']['tls']
         self.assertTrue(tls['enabled'])
         # Only the two standalone ingress policies should add peers.
@@ -364,11 +362,11 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 # A replacement DNS backend with a different IP needs no rule edit.
                 for ip in ('10.112.4.39', '10.112.99.10'):
                     dns = endpoint('kube-system', {'k8s-app': 'kube-dns'}, ip)
-                    self.assertTrue(allows(self.rules + self.compat, 'Egress', caller, dns, 53, protocol))
+                    self.assertTrue(allows(self.rules, 'Egress', caller, dns, 53, protocol))
                 for peer in (endpoint('kube-system', {'k8s-app': 'unrelated'}),
                              endpoint('untrusted', {'k8s-app': 'kube-dns'})):
-                    self.assertFalse(allows(self.rules + self.compat, 'Egress', caller, peer, 53, protocol))
-            self.assertFalse(allows(self.rules + self.compat, 'Egress', caller,
+                    self.assertFalse(allows(self.rules, 'Egress', caller, peer, 53, protocol))
+            self.assertFalse(allows(self.rules, 'Egress', caller,
                                     endpoint('kube-system', {'k8s-app': 'kube-dns'}), 54))
 
     def test_api_exception_does_not_open_the_service_cidr(self):
@@ -376,14 +374,14 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             for ip, allowed in (('10.116.0.1', True), ('10.128.0.37', True),
                                 ('10.116.0.2', False), ('10.128.0.38', False)):
                 with self.subTest(caller=caller['namespace'], ip=ip):
-                    self.assertEqual(allows(self.rules + self.compat, 'Egress', caller,
+                    self.assertEqual(allows(self.rules, 'Egress', caller,
                                             endpoint(None, ip=ip), 443), allowed)
                     if allowed:
-                        self.assertFalse(allows(self.rules + self.compat, 'Egress', caller,
+                        self.assertFalse(allows(self.rules, 'Egress', caller,
                                                 endpoint(None, ip=ip), 8443))
 
     def test_flux_controllers_are_private_except_for_metrics_and_webhooks(self):
-        rules = self.rules + self.compat
+        rules = self.rules
         source = endpoint('flux-system', {'app': 'source-controller'})
         notification = endpoint('flux-system', {'app': 'notification-controller'})
         external = endpoint('untrusted')
@@ -393,9 +391,6 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertTrue(allows(rules, 'Ingress', notification, external, 9292))
         self.assertFalse(allows(rules, 'Ingress', source, external, 9292))
         self.assertTrue(allows(rules, 'Egress', source, endpoint(None, ip='10.116.0.1'), 443))
-
-    def test_compatibility_inventory_is_empty_before_owner_cleanup(self):
-        self.assertEqual(self.compat, [])
 
 
 if __name__ == '__main__':
