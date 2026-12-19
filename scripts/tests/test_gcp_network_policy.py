@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPAT_NAMESPACES = {'dl', 'flux-system', 'kafka'}
+COMPAT_NAMESPACES = {'flux-system', 'kafka'}
 
 
 def documents(yaml):
@@ -216,6 +216,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                                     endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
 
     def test_native_lb_reaches_only_public_data_and_health_ports(self):
+        rules = self.rules + self.compat
         labels = {'app.kubernetes.io/name': 'dl', 'app.kubernetes.io/instance': 'dl-public'}
         public = endpoint('dl', labels)
         management = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl-management'})
@@ -224,19 +225,26 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             for port in (80, 8001):
                 with self.subTest(ip=ip, port=port):
                     expected = port == 80 or ip == '35.191.1.1'
-                    self.assertEqual(allows(self.rules, 'Ingress', public, source, port), expected)
-                    self.assertFalse(allows(self.rules, 'Ingress', management, source, port))
-            self.assertFalse(allows(self.rules, 'Ingress', public, source, 8080))
-        self.assertFalse(allows(self.rules, 'Ingress', public,
+                    self.assertEqual(allows(rules, 'Ingress', public, source, port), expected)
+                    self.assertFalse(allows(rules, 'Ingress', management, source, port))
+            self.assertFalse(allows(rules, 'Ingress', public, source, 8080))
+        self.assertFalse(allows(rules, 'Ingress', public,
                                 endpoint(None, ip='203.0.113.10'), 80))
-        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 80))
+        self.assertFalse(allows(rules, 'Ingress', public, endpoint('untrusted'), 80))
         # infra is an existing application-path peer on 80, not a health prober.
-        self.assertTrue(allows(self.rules, 'Ingress', public, endpoint('infra'), 80))
-        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('infra'), 8001))
-        self.assertFalse(allows(self.rules, 'Ingress', public, endpoint('untrusted'), 8001))
+        self.assertTrue(allows(rules, 'Ingress', public, endpoint('infra'), 80))
+        self.assertFalse(allows(rules, 'Ingress', public, endpoint('infra'), 8001))
+        self.assertFalse(allows(rules, 'Ingress', public, endpoint('untrusted'), 8001))
+        approval = endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
+                                           'app.kubernetes.io/instance': 'dl-approval'})
+        self.assertTrue(allows(rules, 'Egress', approval, management, 80))
+        self.assertTrue(allows(rules, 'Ingress', management, approval, 80))
+        self.assertFalse(allows(rules, 'Ingress', management, approval, 8001))
+        self.assertFalse(allows(rules, 'Ingress', management, endpoint('ee-cd'), 80))
+        self.assertFalse(allows(rules, 'Ingress', public, approval, 80))
         # GA uploads call the distinct legacy Service, not management/public.
         legacy = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl'})
-        self.assertTrue(allows(self.rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
+        self.assertTrue(allows(rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
 
     def test_lb_variables_are_applied_by_the_actual_flux_owner(self):
         values = {'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24',
