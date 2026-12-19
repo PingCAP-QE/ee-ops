@@ -15,7 +15,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPAT_NAMESPACES = {
-    'dl', 'dl-approval', 'ee-authz', 'ee-cd', 'flux-system',
+    'dl', 'ee-authz', 'ee-cd', 'flux-system',
     'github-token-broker', 'kafka', 'prow',
 }
 
@@ -233,8 +233,26 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             ('untrusted', http, False),
         ):
             with self.subTest(namespace=namespace, port=port):
-                self.assertEqual(allows(self.rules, 'Ingress', target, endpoint(namespace), port),
-                                 expected)
+                self.assertEqual(allows(self.rules + self.compat, 'Ingress', target,
+                                        endpoint(namespace), port), expected)
+
+    def test_dl_approval_egress_after_bypass_removal(self):
+        sender = endpoint('dl-approval', {'app.kubernetes.io/name': 'delivery-approval',
+                                         'app.kubernetes.io/instance': 'dl-approval'})
+        for namespace, ip, port, expected in (
+            ('dl', '10.112.1.10', 80, True),
+            ('dl', '10.112.1.10', 8001, False),
+            ('untrusted', '10.112.1.20', 80, False),
+            (None, '203.0.113.10', 443, True),
+            (None, '203.0.113.10', 4000, True),
+            (None, '203.0.113.10', 80, False),
+            (None, '10.116.0.1', 443, False),
+            (None, '172.16.0.5', 4000, False),
+            (None, '192.168.0.5', 443, False),
+        ):
+            with self.subTest(namespace=namespace, ip=ip, port=port):
+                self.assertEqual(allows(self.rules + self.compat, 'Egress', sender,
+                                        endpoint(namespace, ip=ip), port), expected)
 
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
