@@ -57,8 +57,9 @@ in GKE Prow, namespace `apps`. If present, confirm it is suspended, absent
 from Flux inventory, and has no active child Jobs or Pods; stop if any check
 fails. Archive the live CronJob YAML, then delete only that CronJob using
 `kubectl delete cronjob … --cascade=orphan` to retain historical Jobs and logs.
-Leave `cost-insight-sync-azure-warehouse-summary` (16:10 Beijing time), the
+Leave `cost-insight-l4-azure-dev` (21:30 Beijing time), the
 native refresh, cost tables, checkpoints, and shared service accounts intact.
+See [public billing](public-billing-daily/README.md#replaced-imports) for retired-import cleanup.
 
 The migration notes below are historical rollout evidence; their old-source
 holds do not override this current daily-versus-rebuild scheduling policy.
