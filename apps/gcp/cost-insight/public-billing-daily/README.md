@@ -36,6 +36,14 @@ Names below omit the `cost-insight-sync-` prefix.
 | `aws-f04-billing-summary` | One F04-only job |
 | `azure-warehouse-summary` | One Azure Dev job; no Azure Prod job |
 
+On 2026-12-20, all four suspended live remnants were deleted from GKE Prow,
+namespace `apps`, after exclusion from Flux inventory and rendered manifests
+was verified and credential-free templates were archived privately. Each API
+`DeleteOptions` used `propagationPolicy: Orphan` with exact UID **and**
+resourceVersion preconditions; all four subsequent lookups returned `NotFound`.
+All 33 historical child Jobs were retained. The recovery inspector, AWS Split
+Cost `946646677266`, and the twelve replacement routes were unchanged.
+
 The old hourly recovery inspector depends on the removed AWS template and
 must remain suspended. Do not point it at any new job. Each account has its
 own Kubernetes retry budget and daily binding.
