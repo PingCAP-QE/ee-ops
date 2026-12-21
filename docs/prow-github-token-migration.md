@@ -51,14 +51,39 @@ admission policy is not necessarily the repository the job updates.
    Roll back CI first, drain running jobs, then remove the external grants
    before retiring the identities and admission guard.
 
-## Remaining 31 jobs after the first rollout
+## TKE flaky reporters (14 periodics)
+
+Each job authenticates to the TKE gateway using its profile's ServiceAccount
+in `prow-test-pods`. Grant only `issues: write` on one repository per identity.
+GCP reserves the same names because the clusters share the broker policy.
+The TKE admission rule requires the Prow creator, periodic type and exact job.
+
+| Account | Target | Jobs |
+| --- | --- | ---: |
+| prow-flaky-tidb | pingcap/tidb | 5 |
+| prow-flaky-pd | tikv/pd | 5 |
+| prow-flaky-cse | GitHub repository ID 492109999 | 4 |
+
+The broker requires owner/name before GitHub can resolve a private ID.
+Store that locator alone in `prow-flaky-cse-repository` in Secret Manager.
+On rename, verify the ID, update the single-repo grant and locator together,
+then check the ExternalSecret and both broker replicas before the next run.
+A mismatch must stop the reporter before issue or email delivery.
+
+After Flux sync, check both dedicated webhooks, the TKE ServiceAccounts,
+the GCP name reservation and denial of mismatched jobs. Verify single-repo
+issuance and denial of extra permissions through the TKE gateway before
+enabling the jobs. On rollback, revert the CI jobs and remove the three
+broker rules before retiring these identities. Keep the shared PAT for
+the remaining jobs, including the separate CSE collector.
+
+## Remaining 17 jobs after both rollouts
 
 These are candidate permission ceilings based on the operations, pending
 installation and runtime checks. Keep the job Secret while consumers remain.
 
 | Jobs | Count | Target and migration constraints |
 | --- | ---: | --- |
-| periodic-reporter-flaky-tests-* (TKE) | 14 | pingcap/tidb, tikv/pd and CSE (repository ID 492109999). Issue search, creation, comments, labels and reopen need issues write. Pin the current CSE name before minting and verify ID. |
 | periodic-collect-case-runs-cse | 1 | ID 492109999, actions read for runs and artifact downloads. |
 | periodic-update-pingcap-monitoring* | 6 | Separate snapshot input reads (inventory upstream repos first) from contents and pull_requests write on pingcap/monitoring. Replace interactive gh login and refresh before push. |
 | create-updating-owners-pr* | 3 | Read pingcap/community or tikv/community membership. Mint contents and pull_requests write separately for each reviewed destination from membership data, including pingcap/tidb release-8.5. |

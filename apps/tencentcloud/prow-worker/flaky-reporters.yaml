@@ -1,0 +1,18 @@
+# No Kubernetes permissions. Only the reviewed periodic jobs opt into a token.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-flaky-tidb
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-flaky-pd
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-flaky-cse
+automountServiceAccountToken: false
