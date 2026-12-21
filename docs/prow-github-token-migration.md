@@ -94,7 +94,26 @@ cannot read it. The jobs request a separate writer only for changed snapshots.
 Test both admission profiles with `scripts/check_prow_broker_admission.sh`.
 On rollback, revert CI and drain active jobs before withdrawing the grants.
 
-## Remaining 11 jobs after the Monitoring rollout
+## Final 11 jobs after the Monitoring rollout
+
+Each row below binds one GCP account to one job. Reserve all names on TKE.
+Verify single-repository issuance and denied requests before enabling each job.
+Roll back the job first, then withdraw grants after running Pods exit.
+
+| Account | Job |
+| --- | --- |
+| prow-community-pingcap | pingcap/community/create-updating-owners-pr |
+| prow-community-tikv | tikv/community/create-updating-owners-pr |
+| prow-community-85 | pingcap/community/create-updating-owners-pr-tidb-85 |
+| prow-ng-main | pingcap/ng-monitoring/update-submodule-main-branch |
+| prow-ng-release | pingcap/ng-monitoring/update-submodule-release-branches |
+| prow-enterprise-submodule | pingcap-inc/enterprise-extensions/push-update-submodule-in-tidb |
+| prow-tidb-test-merge | pingcap/tidb/auto-handle-tidb-test-pr |
+| prow-config-labels | ti-community-infra/configs/post-configs-label-sync |
+| prow-community-stale | periodic-ti-community-infra-stale |
+| prow-community-rotten | periodic-ti-community-infra-rotten |
+| prow-collect-cse | periodic-collect-case-runs-cse |
+
 
 These are candidate permission ceilings based on the operations, pending
 installation and runtime checks. Keep the job Secret while consumers remain.

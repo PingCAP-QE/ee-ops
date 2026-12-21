@@ -147,3 +147,184 @@ spec:
   containers:
     - name: check
       image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-community-pingcap
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "create-updating-owners-pr"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap"
+    prow.k8s.io/refs.repo: "community"
+spec:
+  serviceAccountName: prow-community-pingcap
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-community-tikv
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "create-updating-owners-pr"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "tikv"
+    prow.k8s.io/refs.repo: "community"
+spec:
+  serviceAccountName: prow-community-tikv
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-community-85
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "create-updating-owners-pr-tidb-85"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap"
+    prow.k8s.io/refs.repo: "community"
+spec:
+  serviceAccountName: prow-community-85
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-ng-main
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "update-submodule-main-branch"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap"
+    prow.k8s.io/refs.repo: "ng-monitoring"
+spec:
+  serviceAccountName: prow-ng-main
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-ng-release
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "update-submodule-release-branches"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap"
+    prow.k8s.io/refs.repo: "ng-monitoring"
+spec:
+  serviceAccountName: prow-ng-release
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-enterprise-submodule
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "push-update-submodule-in-tidb"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap-inc"
+    prow.k8s.io/refs.repo: "enterprise-extensions"
+spec:
+  serviceAccountName: prow-enterprise-submodule
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-tidb-test-merge
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "auto-handle-tidb-test-pr"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "pingcap"
+    prow.k8s.io/refs.repo: "tidb"
+spec:
+  serviceAccountName: prow-tidb-test-merge
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-config-labels
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "post-configs-label-sync"
+    prow.k8s.io/type: "postsubmit"
+    prow.k8s.io/refs.org: "ti-community-infra"
+    prow.k8s.io/refs.repo: "configs"
+spec:
+  serviceAccountName: prow-config-labels
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-community-stale
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "periodic-ti-community-infra-stale"
+    prow.k8s.io/type: "periodic"
+spec:
+  serviceAccountName: prow-community-stale
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-community-rotten
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "periodic-ti-community-infra-rotten"
+    prow.k8s.io/type: "periodic"
+spec:
+  serviceAccountName: prow-community-rotten
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: prow-collect-cse
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/job: "periodic-collect-case-runs-cse"
+    prow.k8s.io/type: "periodic"
+spec:
+  serviceAccountName: prow-collect-cse
+  containers:
+    - name: test
+      image: busybox

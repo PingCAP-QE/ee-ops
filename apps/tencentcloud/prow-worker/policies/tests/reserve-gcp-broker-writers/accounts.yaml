@@ -27,3 +27,69 @@ kind: ServiceAccount
 metadata:
   name: prow-monitoring-release
   namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-community-pingcap
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-community-tikv
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-community-85
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-ng-main
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-ng-release
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-enterprise-submodule
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-tidb-test-merge
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-config-labels
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-community-stale
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-community-rotten
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-collect-cse
+  namespace: prow-test-pods
