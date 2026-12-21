@@ -73,6 +73,7 @@ spec:
         listen: ":8080"
         health_address: ":8081"
         public_url: https://prow.pingcap.net/dl/grants
+        portal_api: true
         dl_base_url: http://dl-management.dl.svc.cluster.local
         allowed_email_domains:
           - pingcap.com
