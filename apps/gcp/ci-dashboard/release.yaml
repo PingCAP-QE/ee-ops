@@ -120,5 +120,9 @@ spec:
                 path:
                   type: ReplacePrefixMatch
                   replacePrefixMatch: /
+            - type: RequestHeaderModifier
+              requestHeaderModifier: {remove: [Cookie]}
+            - type: ResponseHeaderModifier
+              responseHeaderModifier: {remove: [Set-Cookie]}
     secretEnvFrom:
       - ci-dashboard-eq-prd-insight-db
