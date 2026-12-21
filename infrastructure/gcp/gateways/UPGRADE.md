@@ -172,7 +172,7 @@ the exception on ownership or backend changes. Hook, Owners and TiChi
 must not inherit the Deck exception. Keep Dashboard login independent.
 Direct GKE routes and same-origin scripts are outside this control.
 
-The two conflict routes return 400 for duplicate ee-apps-v1 session
+The Portal, TiBuild and Approval conflict routes return 400 for duplicate ee-apps-v1 session
 fields before OAuth can choose a value. They have no application backend.
 Keep route methods, paths and suffix synchronized. Only remove the
 duplicate fields on the affected host. Never clear all site cookies.

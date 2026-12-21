@@ -78,6 +78,7 @@ class CookieBoundary(unittest.TestCase):
                      and o["metadata"]["name"] == reject]
         self.assertEqual(response["directResponse"]["statusCode"], 400)
         for name, prefix, hosts, methods in [
+            ("ee-approval-cookie-conflict", "/dl/grants", ["prow.pingcap.net"], [None]),
             (reject, "/web", ["prow.pingcap.net"], ["GET", "HEAD"]),
             ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net"],
              ["GET", "HEAD", "OPTIONS", "POST"]),
@@ -92,9 +93,11 @@ class CookieBoundary(unittest.TestCase):
                 for method in methods:
                     path = ({"type": "Exact", "value": "/tibuild/api/v2/devbuilds"} if method == "POST"
                             else {"type": "PathPrefix", "value": prefix})
-                    matches.append({"path": path, "method": method, "headers": [
+                    matches.append({"path": path, "headers": [
                         {"name": "Cookie", "type": "RegularExpression", "value": pattern}
                     ]})
+                    if method:
+                        matches[-1]["method"] = method
                 rules.append({"matches": matches, "filters": [
                     {"type": "ExtensionRef", "extensionRef": {
                         "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": reject
@@ -137,13 +140,15 @@ class CookieBoundary(unittest.TestCase):
             self.assertNotEqual(o.get("kind"), "EnvoyExtensionPolicy", "review Gateway policy precedence")
             if o.get("kind") == "HTTPRoute":
                 if (o["metadata"].get("namespace") == "infra"
-                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict")):
+                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict",
+                                                         "ee-approval-cookie-conflict")):
                     # The rendered specs are exhaustively checked above.
                     continue
                 spec = o["spec"]
             elif o.get("kind") == "HelmRelease":
                 if (o["metadata"].get("namespace") == "infra"
-                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict")):
+                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict",
+                                                         "ee-approval-cookie-conflict")):
                     # The rendered specs are exhaustively checked above.
                     continue
                 spec = o["spec"].get("values", {}).get("httpRoute") or {}
