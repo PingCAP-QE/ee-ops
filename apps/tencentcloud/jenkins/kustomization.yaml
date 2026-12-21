@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: jenkins
 resources:
   - namespace.yaml
+  - ../../_base/jenkins-reader-scheduler
   - pre.yaml
   - release.yaml
   - post.yaml
