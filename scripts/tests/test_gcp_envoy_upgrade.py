@@ -27,6 +27,18 @@ class EnvoyUpgradeTest(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 guard.check_owner({**owner, "spec": {**owner["spec"], **override}})
 
+    def test_session_version_and_membership(self):
+        guard.check_policies(self.apps)
+        if guard.sessions.ACTIVE != "independent":
+            for pair in guard.STAGES[:-1]:
+                with self.assertRaisesRegex(ValueError, "downgrade"):
+                    guard.check_policies(self.apps, pair)
+        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "ci-dashboard-oidc", "dl-approval-oidc"):
+            apps = copy.deepcopy(self.apps)
+            apps[name]["oidc"]["cookieNames"] = {"suffix": "unreviewed"}
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "suffix"):
+                guard.check_policies(apps)
+
     def test_missing_rendered_policies(self):
         for name in ("ee-portal-oidc", "tibuild-v2-oidc", "dl-approval-oidc", "tekton-dashboard-oidc"):
             apps = self.apps.copy()

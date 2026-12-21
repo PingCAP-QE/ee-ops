@@ -9,8 +9,9 @@ spec:
       kind: HTTPRoute
       name: ee-portal
   csrf: {}
-  # Keep all cookie names scoped to the policy UID, including integrity and expiry.
+  # Stage one. Use a host-only suffix for the entire session.
   oidc:
+    cookieNames: {suffix: ee-apps-v1}
     provider:
       issuer: https://accounts.google.com
     clientIDRef:

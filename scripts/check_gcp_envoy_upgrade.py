@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from check_gcp_gateway_tls import ROOT, render, yaml_objects
+import check_gcp_oidc_sessions as sessions
 
 
 DIR = Path("infrastructure/gcp/gateways/envoy-gateway")
@@ -115,7 +116,11 @@ def policies():
     return result
 
 
-def check_policies(apps):
+def check_policies(apps, versions_pair=(NEW, NEW)):
+    members = {member[1]: names for member, names in zip(
+        (sessions.PORTAL, sessions.BUILD), sessions.STAGES[sessions.ACTIVE])}
+    require(sessions.ACTIVE == "independent" or versions_pair == (NEW, NEW),
+            "withdraw session suffixes before gateway downgrade")
     require({"ee-portal-oidc", "tibuild-v2-machine-jwt", "tibuild-v2-oidc", "dl-approval-oidc",
              "dl-oidc", "tekton-dashboard-oidc", "github-token-broker-authz", "ci-dashboard-oidc"}
             <= apps.keys(), "missing rendered GCP SecurityPolicy")
@@ -123,7 +128,10 @@ def check_policies(apps):
         oidc = spec.get("oidc")
         if oidc:
             require(oidc["provider"]["issuer"].startswith("https://"), f"{name}: HTTPS issuer required")
-            require("suffix" not in oidc.get("cookieNames", {}), f"{name}: defer suffix to session rollout")
+            if name in members:
+                require(oidc.get("cookieNames") == members[name], f"{name}: unexpected session suffix or overrides")
+            else:
+                require("suffix" not in oidc.get("cookieNames", {}), f"{name}: nonmember suffix")
         providers = {p["name"] for p in spec.get("jwt", {}).get("providers", [])}
         for rule in spec.get("authorization", {}).get("rules", []):
             jwt = rule.get("principal", {}).get("jwt")
@@ -158,7 +166,7 @@ def main():
     spec = releases[0]["spec"]
     require(spec == release_spec(), "unexpected overlay on Envoy HelmRelease")
     check_helm(spec)
-    check_policies(policies())
+    check_policies(policies(), after)
     print(f"PASS: GCP Envoy CRDs {after[0]}, controller {after[1]}, OIDC and JWT policies")
 
 
