@@ -12,12 +12,12 @@ spec:
       name: dl-approval-grants
   # No Envoy CSRF filter. It compares the request Origin with the destination
   # origin derived from this plain-HTTP listener (port 80), while the browser
-  # posts from either Prow hostname (443), so every form submit is rejected
+  # posts from prow.pingcap.net (443), so every form submit is rejected
   # with `Invalid origin` / `csrf_origin_mismatch`. `additionalOrigins` does not
   # help: the policy renders them as a host-only matcher, which never matches
   # the full origin string Envoy compares.
   # The service enforces its own `approval_csrf` double-submit token instead
-  # (cookie + hidden form field, constant-time compare), so mutating requests
+  # (cookie + account-bound form field, constant-time compare), so mutating requests
   # are still protected against cross-site submission.
   oidc:
     provider:
@@ -27,8 +27,7 @@ spec:
     clientSecret:
       name: dl-approval-oidc
     cookieNames:
-      accessToken: ee-apps-access-token
-      idToken: ee-apps-id-token
+      suffix: ee-apps-v1
     forwardIDToken:
       header: X-Approval-Id-Token
     redirectURL: "https://%REQ(:authority)%/dl/grants/oauth2/callback"
