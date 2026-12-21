@@ -1,0 +1,17 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: reserve-gcp-broker-writers
+policies:
+  - ../../reserve-gcp-broker-writers.yaml
+resources:
+  - accounts.yaml
+results:
+  - policy: reserve-gcp-broker-writers
+    resources: [prow-owners-tidb, prow-gomod-tiflow]
+    kind: ServiceAccount
+    result: fail
+  - policy: reserve-gcp-broker-writers
+    resources: [default]
+    kind: ServiceAccount
+    result: pass

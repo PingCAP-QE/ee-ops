@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-owners-tidb
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-gomod-tiflow
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: prow-test-pods

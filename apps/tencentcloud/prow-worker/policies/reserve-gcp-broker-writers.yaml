@@ -1,0 +1,33 @@
+# Both clusters consume the same broker policy keyed by namespace and SA.
+# Keep the GCP-only writers absent here, including for direct TokenRequests.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: reserve-gcp-broker-writers
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    # Isolate from the selector on the PR-only Pod webhook.
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["serviceaccounts"]
+  validations:
+    - expression: |
+        !(object.metadata.name in [
+          'prow-owners-tidb', 'prow-owners-tiflash', 'prow-owners-ticdc',
+          'prow-owners-tiflow', 'prow-gomod-tidb', 'prow-gomod-tiflow'
+        ])
+      message: These GitHub broker ServiceAccounts are reserved for GCP Prow.
