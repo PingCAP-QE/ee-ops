@@ -28,7 +28,7 @@ to the TiBuild ingress policy. No backend authorization, database or
 service-account credentials are required for static content.
 
 Publish `https://prow.pingcap.net/web/tibuild` directly to Workspace users.
-Existing `/tibuild/web` links still serve the standalone UI on each host.
+The retired `/tibuild/web` entry returns HTTP 404.
 To restore the pilot audience, revert the authorization rule and matching guard.
 
 ## Browser session checks
