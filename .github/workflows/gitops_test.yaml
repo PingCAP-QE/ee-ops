@@ -64,7 +64,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends lua5.4
           fi
-          yq -r '.spec.lua[0].inline' infrastructure/gcp/gateways/config/prow-browser-cookies.yaml > "$RUNNER_TEMP/filter.lua"
+          yq eval -r '.spec.lua[0].inline' infrastructure/gcp/gateways/config/prow-browser-cookies.yaml > "$RUNNER_TEMP/filter.lua"
           lua5.4 -e "dofile('$RUNNER_TEMP/filter.lua')" scripts/tests/gcp_cookie_filter.lua
       - name: Verify GCP pod cleanup scope and selection
         if: matrix.path == 'infrastructure'
