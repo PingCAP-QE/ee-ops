@@ -4,7 +4,7 @@ The 1.x chart serves a static React bundle under `/web`. The pilot accepts
 GET and HEAD only on `https://prow.pingcap.net/web`. Google login and the
 verified Workspace email allowlist are enforced at the gateway. Adding a
 pilot user requires a policy review and matching regression test changes.
-Envoy Gateway 1.9 assigns HMAC and expiry cookies per policy UID.
+Envoy Gateway 1.10.1 still scopes HMAC and expiry cookies to each policy by default.
 Use independent sessions and sign-out actions. The Portal opens the existing
 TiBuild browser entry in a separate tab if its session needs renewal.
 
@@ -32,3 +32,23 @@ The experimental `modules/` and `generated/` directories remain only for
 legacy compiler checks. No registry is projected. Do not restore `/ee`
 or its proxy. A rollback withdraws the Portal route first, then reverts the
 image pin. Keep the existing `/tibuild/web` available throughout the pilot.
+
+## Browser session checks
+
+Run `python3 scripts/check_gcp_oidc_sessions.py` from the repository root.
+CI verifies the rendered policy identities, route hosts, OAuth client
+sources, callbacks, logout paths and complete cookie settings. It never
+needs Secret data. The live contract is `independent`.
+
+The test fixtures also cover a Portal-only suffix, shared login and a
+withdrawal with distinct new suffixes. Activating any of them requires
+a reviewed change to the active stage, the corresponding manifests and
+the existing upgrade and Portal guards. Validate effective cookie and header
+handling on every same-origin route, including Jenkins, before sharing.
+Keep authorization checks, the machine routes and approval independent.
+
+For withdrawal, choose a fresh name for each policy. The recovery names
+in the fixtures are examples for one transition only. Never restore the
+previous names while sessions or refresh credentials could still be valid.
+A name change does not revoke a token. Keep the upgraded gateway running
+while verifying logout, account changes and the absence of write replay.
