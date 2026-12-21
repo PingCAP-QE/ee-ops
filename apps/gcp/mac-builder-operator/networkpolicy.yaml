@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mac-builder-operator-logs-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: mac-builder-operator
+      app.kubernetes.io/name: mac-builder-operator
+      control-plane: controller-manager
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # GKE sends authenticated API server services/proxy connections
+        # through these agents. Kubernetes RBAC authorizes the caller.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: konnectivity-agent
+      ports:
+        - port: 8080
+          protocol: TCP

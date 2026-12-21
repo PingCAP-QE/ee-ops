@@ -4,3 +4,4 @@ namespace: mac-builder-operator
 resources:
   - namespace.yaml
   - release.yaml
+  - networkpolicy.yaml

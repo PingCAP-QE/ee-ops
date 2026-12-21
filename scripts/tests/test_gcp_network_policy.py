@@ -115,6 +115,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             'apps/gcp/dl/app',
             'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
             'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
+            'apps/gcp/mac-builder-operator',
             'clusters/gcp/flux-system'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
@@ -131,6 +132,25 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      'policyTypes': ['Ingress', 'Egress'],
                      'egress': cls.broker_values['networkPolicy']['egress']},
         })
+
+    def test_mac_builder_logs_ingress_only_allows_the_gke_api_proxy(self):
+        operator = endpoint('mac-builder-operator', {
+            'app.kubernetes.io/instance': 'mac-builder-operator',
+            'app.kubernetes.io/name': 'mac-builder-operator',
+            'control-plane': 'controller-manager',
+        })
+        agent = {'k8s-app': 'konnectivity-agent'}
+        for namespace, labels, port, expected in (
+            ('kube-system', agent, 8080, True),
+            ('kube-system', agent, 8443, False),
+            ('kube-system', {}, 8080, False),
+            ('ee-cd', {}, 8080, False),
+            ('default', agent, 8080, False),
+            ('mac-builder-operator', {}, 8080, False),
+        ):
+            with self.subTest(namespace=namespace, labels=labels, port=port):
+                self.assertEqual(allows(self.rules, 'Ingress', operator,
+                                        endpoint(namespace, labels), port), expected)
 
     def test_tibuild_api_ingress(self):
         target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
