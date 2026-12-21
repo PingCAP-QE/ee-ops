@@ -36,15 +36,15 @@ To restore the pilot audience, revert the authorization rule and matching guard.
 Run `python3 scripts/check_gcp_oidc_sessions.py` from the repository root.
 CI verifies the rendered policy identities, route hosts, OAuth client
 sources, callbacks, logout paths and complete cookie settings. It never
-needs Secret data. The live contract is `shared`.
+needs Secret data. The live contract is `delivery`.
 
 The test fixtures also cover independent login, a Portal-only suffix and a
 withdrawal with distinct new suffixes. Activating any of them requires
 a reviewed change to the active stage, the corresponding manifests and
 the existing upgrade and Portal guards.
 
-Only the Portal and TiBuild browser policies are candidates for shared
-login. Keep CI Dashboard and delivery approval sessions independent. Preserve
+Portal, TiBuild and Delivery Approval share one host-only session on
+`prow.pingcap.net`. Keep CI Dashboard and `/dl` independent. Preserve
 each service's authorization checks and the separate machine routes. Before
 sharing, verify how Envoy handles request cookies and upstream Set-Cookie
 headers on same-origin routes, including routes outside the session group.

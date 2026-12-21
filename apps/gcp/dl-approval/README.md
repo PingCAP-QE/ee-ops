@@ -159,6 +159,17 @@ Add it in the Google Cloud console (APIs & Services → Credentials → the OAut
 2.0 Client used by the Prow browser routes), and register `pingcap.net` as an
 authorized domain for the consent screen.
 
+The `/dl/grants` policy shares the `ee-apps-v1` session with EE Portal and
+TiBuild only on `prow.pingcap.net`. Signing out through any member ends the
+session for all three. The parent download route stays independent. Keep
+ID token validation, role checks, account-bound form tokens and API CSRF
+checks in the service. Retain the duplicate cookie rejection route.
+
+To withdraw, first restore the independent Portal build and then set a fresh
+Approval suffix and the `delivery-withdrawn` guard in the same change. Never
+re-enable an old session name. Run `python3 scripts/check_gcp_oidc_sessions.py`
+and verify all three browser routes after reconciliation.
+
 ## 5. Lark app
 
 Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
