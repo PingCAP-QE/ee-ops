@@ -25,7 +25,8 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     $route.rules[0].matches == (["GET","HEAD"] | map({method:.,path:{type:"PathPrefix",value:"/web"}})) and
     $route.rules[0].backendRefs == [{name:"ee-portal", namespace:"ee-portal", port:8080}] and
     $route.rules[0].filters == [{type:"RequestHeaderModifier", requestHeaderModifier:{
-      remove:["Authorization","Cookie","X-EE-Portal-ID-Token","X-Authzd-Id-Token","X-User-Id","X-User-Email","X-User-Name"]}}];
+      remove:["Authorization","Cookie","X-EE-Portal-ID-Token","X-Authzd-Id-Token","X-User-Id","X-User-Email","X-User-Name"]}},
+      {type:"ResponseHeaderModifier",responseHeaderModifier:{remove:["Set-Cookie"]}}];
     "Portal must serve only the static GET/HEAD route") |
   require($grant == {
     from:[{group:"gateway.networking.k8s.io",kind:"HTTPRoute",namespace:"apps"}],

@@ -110,7 +110,11 @@ check_machine_policy() {
         .matches[0].headers[0].name == "Authorization" and
         .matches[0].headers[0].type == "RegularExpression" and
         .matches[0].headers[0].value == "^Bearer .+$" and
-        (.filters | length == 1) and
+        (.filters | length == 3) and
+        .filters[1].type == "RequestHeaderModifier" and
+        .filters[1].requestHeaderModifier.remove[0] == "Cookie" and
+        .filters[2].type == "ResponseHeaderModifier" and
+        .filters[2].responseHeaderModifier.remove[0] == "Set-Cookie" and
         .filters[0].type == "URLRewrite" and
         .filters[0].urlRewrite.path.type == "ReplacePrefixMatch" and
         .filters[0].urlRewrite.path.replacePrefixMatch == "/" and
@@ -132,7 +136,11 @@ check_machine_policy() {
         .matches[0].headers[0].name == "Authorization" and
         .matches[0].headers[0].type == "RegularExpression" and
         .matches[0].headers[0].value == "^Bearer .+$" and
-        (.filters | length == 1) and
+        (.filters | length == 3) and
+        .filters[1].type == "RequestHeaderModifier" and
+        .filters[1].requestHeaderModifier.remove[0] == "Cookie" and
+        .filters[2].type == "ResponseHeaderModifier" and
+        .filters[2].responseHeaderModifier.remove[0] == "Set-Cookie" and
         .filters[0].type == "URLRewrite" and
         .filters[0].urlRewrite.path.type == "ReplaceFullPath" and
         .filters[0].urlRewrite.path.replaceFullPath == "/api/v2/devbuilds" and
@@ -374,7 +382,7 @@ check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/
 # the verified claims, and a route-level remove runs after that filter, so
 # stripping there would delete the values Envoy itself vouched for.
 check_browser_strips_identity_headers() {
-  local file=$1 expected="X-User-Id,X-User-Email,X-User-Name"
+  local file=$1 expected="X-User-Id,X-User-Email,X-User-Name,Cookie"
   local rules stripped
   rules=$(yq eval '.spec.values.httpRoute.rules | length' "$repo_root/$file")
   stripped=$(yq eval '

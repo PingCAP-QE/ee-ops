@@ -31,6 +31,10 @@ for name in ("release.yaml", "security-policy.yaml", "external-secret.yaml",
              "api-key-read-route.yaml", "api-key-pages-route.yaml"):
     require(name in resources, "kustomization.yaml must include " + name)
 
+cookie_filters = [
+    {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": ["Cookie"]}},
+    {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
+]
 release = load("release.yaml")
 require("postRenderers" not in release["spec"], "review any Dashboard Helm postRenderers addition")
 require(release["spec"]["values"].get("httpRoute") == {
@@ -39,7 +43,7 @@ require(release["spec"]["values"].get("httpRoute") == {
     "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
     "rules": [{"matches": [{"path": {"type": "PathPrefix", "value": "/dashboard/"}}],
                "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
-                   "type": "ReplacePrefixMatch", "replacePrefixMatch": "/"}}}]}],
+                   "type": "ReplacePrefixMatch", "replacePrefixMatch": "/"}}}, *cookie_filters]}],
 }, "retain the enabled primary browser route and its exact hosts/parent/rewrite")
 flaky = load("flaky-read-route.yaml", 'select(.kind == "HTTPRoute")')
 require(flaky["spec"] == {
@@ -48,7 +52,7 @@ require(flaky["spec"] == {
     "rules": [{"matches": [{"method": "GET", "path": {"type": "Exact", "value":
                    path.replace("/api/v1/", "/dashboard/api/v1/", 1)}}],
                "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
-                   "type": "ReplaceFullPath", "replaceFullPath": path}}}],
+                   "type": "ReplaceFullPath", "replaceFullPath": path}}}, *cookie_filters],
                "backendRefs": [{"name": "ci-dashboard", "port": 80}],
                "timeouts": {"request": "15s"}}
               for path in ("/api/v1/flaky/top-cases", "/api/v1/pages/flaky/period_comparison",
@@ -86,7 +90,7 @@ for filename, name, paths in (
                        "headers": [{"name": "X-CI-Dashboard-API-Key",
                                     "type": "RegularExpression", "value": ".*"}]}],
                    "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
-                       "type": "ReplaceFullPath", "replaceFullPath": path}}}],
+                       "type": "ReplaceFullPath", "replaceFullPath": path}}}, *cookie_filters],
                    "backendRefs": [{"name": "ci-dashboard", "port": 80}]}
                   for path in paths],
     }, "retain the exact same-URL API-key GET/header/rewrite contract: " + name)
