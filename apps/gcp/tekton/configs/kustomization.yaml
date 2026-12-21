@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - 0-namespace.yaml
   - policies.yaml
+  - identity-policies.yaml
   - networkpolicy.yaml
   - build-scenarios.yaml
   - secrets

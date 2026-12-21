@@ -1,0 +1,138 @@
+# Flux targets ee-cd. Restrict new identities before the templates switch.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: bind-tekton-pipeline-identities
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: ["tekton.dev"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pipelineruns"]
+  variables:
+    - name: protectedAccounts
+      expression: "['github-bot', 'build-reader', 'oci-writer', 'image-releaser']"
+    - name: bindings
+      expression: |
+        has(object.spec.taskRunSpecs) ? object.spec.taskRunSpecs : []
+  validations:
+    - expression: |
+        !has(object.spec.taskRunTemplate) ||
+        !has(object.spec.taskRunTemplate.serviceAccountName) ||
+        !(object.spec.taskRunTemplate.serviceAccountName in variables.protectedAccounts)
+      message: Assign build and publication identities per task only.
+    - expression: |
+        !variables.bindings.exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts) ||
+        (
+          ((request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:ee-cd:tekton-trigger-eventlistener') ||
+           (request.operation == 'UPDATE' &&
+             oldObject.spec.all(k, k in ['status', 'statusMessage'] || k in object.spec) &&
+             object.spec.all(k, k in ['status', 'statusMessage'] ||
+             (k in oldObject.spec && oldObject.spec[k] == object.spec[k])))) &&
+          has(object.spec.pipelineRef) && !has(object.spec.pipelineSpec) &&
+          !has(object.spec.pipelineRef.resolver) &&
+          object.spec.pipelineRef.name == 'pingcap-build-package-linux' &&
+          variables.bindings.all(t, !has(t.serviceAccountName) ||
+            !(t.serviceAccountName in variables.protectedAccounts) ||
+            (t.serviceAccountName == 'github-bot' && t.pipelineTaskName == 'checkout') ||
+            (t.serviceAccountName == 'image-releaser' && t.pipelineTaskName in ['build-binaries', 'build-images', 'deliver-images']) ||
+            (t.serviceAccountName == 'build-reader' && t.pipelineTaskName == 'build-binaries') ||
+            (t.serviceAccountName == 'oci-writer' && t.pipelineTaskName in ['publish-binaries', 'build-images']))
+        )
+      message: Only the build listener may bind the Linux build reader and OCI publishers to their designated tasks.
+---
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: bind-tekton-task-identities
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: ["tekton.dev"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["taskruns"]
+  matchConditions:
+    - name: protected-account
+      expression: |
+        has(object.spec.serviceAccountName) && object.spec.serviceAccountName in ['github-bot', 'build-reader', 'oci-writer', 'image-releaser']
+  validations:
+    - expression: |
+        has(object.spec.taskRef) && !has(object.spec.taskSpec) &&
+        !has(object.spec.taskRef.resolver) &&
+        (!has(object.spec.taskRef.kind) || object.spec.taskRef.kind == 'Task') &&
+        (
+          (object.spec.serviceAccountName == 'github-bot' && object.spec.taskRef.name == 'pingcap-git-clone') ||
+          (object.spec.serviceAccountName == 'image-releaser' &&
+            object.spec.taskRef.name in ['pingcap-build-binaries-linux', 'pingcap-build-images', 'pingcap-deliver-images', 'multi-arch-image-collect']) ||
+          (object.spec.serviceAccountName == 'build-reader' && object.spec.taskRef.name == 'pingcap-build-binaries-linux') ||
+          (object.spec.serviceAccountName == 'oci-writer' &&
+            object.spec.taskRef.name in ['pingcap-publish-binaries', 'pingcap-build-images', 'multi-arch-image-collect'])
+        )
+      message: The protected identity requires the matching local Task.
+    - expression: |
+        (request.operation == 'UPDATE' &&
+             oldObject.spec.all(k, k in ['status', 'statusMessage'] || k in object.spec) &&
+             object.spec.all(k, k in ['status', 'statusMessage'] ||
+          (k in oldObject.spec && oldObject.spec[k] == object.spec[k]))) ||
+        (request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:ee-cd:tekton-trigger-eventlistener' &&
+          object.spec.taskRef.name == 'multi-arch-image-collect') ||
+        (request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller' &&
+          object.spec.taskRef.name != 'multi-arch-image-collect' &&
+          has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o,
+            o.kind == 'PipelineRun' && o.apiVersion == 'tekton.dev/v1' && has(o.controller) && o.controller))
+      message: Require a PipelineRun managed by the pipelines controller or the direct multi-arch listener.
+---
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: bind-tekton-pod-identities
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  validations:
+    - expression: |
+        !has(object.spec.serviceAccountName) ||
+        !(object.spec.serviceAccountName in ['github-bot', 'build-reader', 'oci-writer', 'image-releaser']) ||
+        (request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller' &&
+          has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o,
+            o.kind == 'TaskRun' && o.apiVersion == 'tekton.dev/v1' && has(o.controller) && o.controller))
+      message: Only the pipelines controller can start protected TaskRun pods.
+    # A Secret reference does not require Secret get privileges. Check the
+    # resulting Pod including init containers, regardless of its Task name.
+    - expression: |
+        (has(object.spec.serviceAccountName) && object.spec.serviceAccountName in ['image-releaser', 'oci-writer'] &&
+          request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller') ||
+        (
+          (!has(object.spec.volumes) || object.spec.volumes.all(v,
+            (!has(v.secret) || v.secret.secretName != 'image-release-cred') &&
+            (!has(v.projected) || v.projected.sources.all(s, !has(s.secret) || s.secret.name != 'image-release-cred')))) &&
+          (object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : [])).all(c,
+            (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef) || e.secretRef.name != 'image-release-cred')) &&
+            (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) ||
+              e.valueFrom.secretKeyRef.name != 'image-release-cred')))
+        )
+      message: Keep the release secret on controller-created OCI publishing pods during migration.
