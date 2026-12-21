@@ -3,7 +3,7 @@ kind: HTTPRoute
 metadata:
   name: prow
   annotations:
-    authz.pingcap.net/exempt: "GitHub webhook receiver: Prow verifies the webhook signature, so the entry is authenticated by HMAC rather than by a user identity"
+    authz.pingcap.net/exempt: "Public Prow Deck UI"
   namespace: prow
 spec:
   parentRefs:
@@ -21,6 +21,22 @@ spec:
         - path:
             type: PathPrefix
             value: /
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: prow-integrations
+  annotations:
+    authz.pingcap.net/exempt: "GitHub webhook receiver: Prow verifies the webhook signature, so the entry is authenticated by HMAC rather than by a user identity"
+  namespace: prow
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames:
+    - prow.pingcap.net
+  rules:
     - backendRefs:
         - name: prow-hook
           port: 80

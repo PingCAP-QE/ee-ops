@@ -38,7 +38,7 @@ class CookieBoundary(unittest.TestCase):
         self.assertEqual(response["directResponse"]["statusCode"], 400)
         for name, prefix, hosts, methods in [
             (reject, "/web", ["prow.pingcap.net"], ["GET", "HEAD"]),
-            ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net", "prow.tidb.net"],
+            ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net"],
              ["GET", "HEAD", "OPTIONS", "POST"]),
         ]:
             route, = [o for o in config if o["kind"] == "HTTPRoute" and o["metadata"]["name"] == name]

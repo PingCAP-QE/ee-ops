@@ -44,7 +44,7 @@ assert(sent == session and got == session .. "; Secure|" .. deletion)
 sent, got = exchange(approval, input, output, false, "PROW.TIDB.NET:443")
 assert(sent == csrf and got == csrf .. "; HttpOnly")
 for _, route in ipairs({"tibuild/v2-tibuild-v2", "apps/ee-portal", "apps/ci-dashboard",
-                        "dl/dl", "tekton-pipelines/tekton", "other/prow"}) do
+                        "dl/dl", "tekton-pipelines/tekton", "other/prow", "prow/prow-integrations"}) do
   sent, got = exchange(route, input, output)
   assert(sent == "" and got == "")
 end

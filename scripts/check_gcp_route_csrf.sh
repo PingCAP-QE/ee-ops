@@ -70,27 +70,16 @@ check_oidc_only_browser_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild 
 
 check_machine_policy() {
   local file=$1 route=$2
-  shift 2
-  if (( $# == 0 )); then
-    echo "FAIL: no expected hostnames specified for $file" >&2
-    return 1
-  fi
-  if (( $# != 2 )); then
-    echo "FAIL: $file must specify both expected hostnames" >&2
-    return 1
-  fi
-  local first_hostname=$1 second_hostname=$2
   local directory
   directory=$(dirname "$file")
   yq eval -e '.resources[] | select(. == "machine-access.yaml")' \
     "$repo_root/$directory/kustomization.yaml" > /dev/null
-  if ! FIRST_HOSTNAME="$first_hostname" SECOND_HOSTNAME="$second_hostname" yq eval -e '
+  if ! yq eval -e '
     select(.kind == "HTTPRoute") |
-    (.spec.hostnames | length == 2) and
-    .spec.hostnames[0] == strenv(FIRST_HOSTNAME) and
-    .spec.hostnames[1] == strenv(SECOND_HOSTNAME)
+    (.spec.hostnames | length == 1) and
+    .spec.hostnames[0] == "prow.pingcap.net"
   ' "$repo_root/$file" > /dev/null; then
-    echo "FAIL: $file must serve both expected hostnames" >&2
+    echo "FAIL: $file must serve only prow.pingcap.net" >&2
     return 1
   fi
   # GET + Bearer must outrank the browser GET match; retain the method-less
@@ -153,7 +142,7 @@ check_machine_policy() {
     echo "FAIL: $file must target one or two HTTPRoutes (found ${targets:-0})" >&2
     return 1
   fi
-  if ! FIRST_HOSTNAME="$first_hostname" SECOND_HOSTNAME="$second_hostname" yq eval -e '
+  if ! yq eval -e '
     select(.kind == "SecurityPolicy") |
     (.spec | has("oidc") | not) and
     .spec.jwt.optional == false and
@@ -161,8 +150,8 @@ check_machine_policy() {
     .spec.jwt.providers[0].issuer == "https://accounts.google.com" and
     .spec.jwt.providers[0].remoteJWKS.uri == "https://www.googleapis.com/oauth2/v3/certs" and
     (.spec.jwt.providers[0].audiences | length == 2) and
-    .spec.jwt.providers[0].audiences[0] == strenv(FIRST_HOSTNAME) and
-    .spec.jwt.providers[0].audiences[1] == strenv(SECOND_HOSTNAME)
+    .spec.jwt.providers[0].audiences[0] == "prow.tidb.net" and
+    .spec.jwt.providers[0].audiences[1] == "prow.pingcap.net"
   ' "$repo_root/$file" > /dev/null; then
     echo "FAIL: $file must require JWT authentication without OIDC fallback" >&2
     return 1
@@ -170,7 +159,7 @@ check_machine_policy() {
   echo "PASS: $route requires a verified JWT"
 }
 
-check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine prow.tidb.net prow.pingcap.net
+check_machine_policy apps/gcp/tibuild/v2/machine-access.yaml tibuild-v2-machine
 
 # Gateway JWT acceptance alone does not make a token valid at authzd. Keep its
 # independent verifier on the same two machine audiences and ensure this public

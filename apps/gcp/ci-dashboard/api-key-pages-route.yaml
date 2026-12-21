@@ -13,8 +13,6 @@ spec:
       name: eg-internal
       namespace: infra
   hostnames:
-    # Keep existing API-key clients working while they migrate to prow.pingcap.net.
-    - prow.tidb.net
     - prow.pingcap.net
   rules:
     - matches:

@@ -169,7 +169,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("wrong rewrite", lambda d: d["spec"]["rules"][0]["filters"][0]["urlRewrite"]["path"].update(replaceFullPath="/api/v1/pages/cost")),
             ("retry", lambda d: d["spec"]["rules"][0].update(retry={"attempts": 1})),
             ("timeout", lambda d: d["spec"]["rules"][0].update(timeouts={"request": "15s"})),
-            ("missing legacy host", lambda d: d["spec"]["hostnames"].remove("prow.tidb.net")),
+            ("unexpected legacy host", lambda d: d["spec"]["hostnames"].append("prow.tidb.net")),
             ("missing alias host", lambda d: d["spec"]["hostnames"].remove("prow.pingcap.net")),
             ("unapproved host", lambda d: d["spec"]["hostnames"].append("other.invalid")),
             ("wrong gateway", lambda d: d["spec"]["parentRefs"][0].update(name="other")),

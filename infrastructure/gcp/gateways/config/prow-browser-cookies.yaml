@@ -68,8 +68,8 @@ spec:
                            "Conflicting sign-in cookies. Remove duplicate ee-apps-v1 cookies and sign in again.")
             return
           end
-          -- Only rule 0 maps to Deck. Never pass Deck cookies to hook,
-          -- owners or tichi via the other rules of the same HTTPRoute.
+          -- Only rule 0 of prow/prow maps to Deck. The separate
+          -- prow-integrations route must never receive Deck cookies.
           local route = rule == "0" and owner or ""
           info:dynamicMetadata():set(namespace, "route", route)
           if not select_request(h, owners[route] or {}, members[owner]) then

@@ -124,7 +124,6 @@ spec:
           name: eg-internal
           namespace: infra
       hostnames:
-        - prow.tidb.net
         - prow.pingcap.net
       rules:
         # Reads and the browser create POST share one OIDC
