@@ -4,3 +4,4 @@ namespace: jenkins-tiflow
 resources:
   - namespace.yaml
   - ../_base
+  - ../../../../../_base/jenkins-github-reader

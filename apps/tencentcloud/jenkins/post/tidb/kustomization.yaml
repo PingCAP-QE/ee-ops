@@ -4,6 +4,7 @@ namespace: jenkins-tidb
 resources:
   - namespace.yaml
   - ../_base
+  - ../../../../_base/jenkins-github-reader
 configMapGenerator:
   - name: bazel
     options:
