@@ -55,6 +55,7 @@ jobs:
         run: |
           python3 scripts/check_gcp_envoy_upgrade.py ${PR_BASE:+--base "$PR_BASE"}
           python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py -v
+          python3 -m unittest discover -s scripts/tests -p test_gateway_lua_admission.py -v
       - name: Verify GCP pod cleanup scope and selection
         if: matrix.path == 'infrastructure'
         run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v
