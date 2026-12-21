@@ -7,3 +7,4 @@ resources:
   - tiflash
   - tiflow
   - tikv
+  - reader

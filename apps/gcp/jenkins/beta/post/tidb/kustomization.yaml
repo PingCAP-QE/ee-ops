@@ -5,7 +5,6 @@ resources:
   - namespace.yaml
   - serviceaccount.yaml
   - ../_base
-  - ../../../../../_base/jenkins-github-reader
 configMapGenerator:
   - name: bazel
     options:
