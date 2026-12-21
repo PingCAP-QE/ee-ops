@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tidb
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-reporter-flaky-tests-tidb-v85
+spec:
+  serviceAccountName: prow-flaky-tidb
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pd
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-reporter-flaky-tests-pd
+spec:
+  serviceAccountName: prow-flaky-pd
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cse
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-reporter-flaky-tests-cse-ng2609
+spec:
+  serviceAccountName: prow-flaky-cse
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ordinary
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: default
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cross
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-reporter-flaky-tests-tidb
+spec:
+  serviceAccountName: prow-flaky-pd
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pull
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/job: periodic-reporter-flaky-tests-tidb
+spec:
+  serviceAccountName: prow-flaky-tidb
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unknown
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-reporter-flaky-tests-cse-v85
+spec:
+  serviceAccountName: prow-flaky-cse
+  containers:
+    - name: main
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlabeled
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: prow-flaky-cse
+  containers:
+    - name: main
+      image: busybox

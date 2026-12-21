@@ -1,0 +1,29 @@
+# Both brokers read the same namespace/SA grants. Reserve TKE identities here.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: reserve-tke-flaky-reporters
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    # Dedicated webhook, independent of the PR-only selectors (ee-ops #3228).
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["serviceaccounts"]
+  validations:
+    - expression: |
+        !(object.metadata.name in ['prow-flaky-tidb', 'prow-flaky-pd', 'prow-flaky-cse'])
+      message: Flaky reporter accounts are reserved for Tencent Cloud Prow.

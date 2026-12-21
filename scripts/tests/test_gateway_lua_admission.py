@@ -23,10 +23,12 @@ class AdmissionTest(unittest.TestCase):
         }]})
         self.assertNotIn("matchConditions", policy)
         rule, = policy["validations"]
-        for clause in ("!has(object.spec.lua)", "request.namespace == 'infra'",
-                       "object.metadata.name == 'prow-browser-cookies'",
-                       "request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller'",
-                       "size(object.spec.lua) == 1", "object.spec.lua[0].type == 'Inline'",
-                       "object.spec.targetRefs[0].name == 'eg-internal'",
-                       "object.spec.targetRefs[0].kind == 'Gateway'"):
-            self.assertIn(clause, rule["expression"])
+        self.assertEqual(rule["expression"], "!has(object.spec.lua)")
+
+    def test_controller_has_no_script_support(self):
+        releases = render("infrastructure/gcp/gateways/envoy-gateway")
+        controller, = [o["spec"] for o in releases if o and o["kind"] == "HelmRelease"
+                       and o["metadata"]["name"] == "envoy-gateway"]
+        extensions = controller["values"]["config"]["envoyGateway"].get("extensionApis", {})
+        self.assertFalse(extensions.get("enableLua"))
+        self.assertNotIn("disableLua", extensions)

@@ -79,11 +79,11 @@ No public HTTPRoute exists for `publisher` (removed),
 services are ClusterIP-only; Gateway policy does not apply. If one is exposed
 later, add a route and a policy in the same change.
 
-The static EE Portal pilot serves only `GET` and `HEAD` on
+The static EE Portal serves only `GET` and `HEAD` on
 `prow.pingcap.net/web`. The `apps/ee-portal-oidc` SecurityPolicy requires
 Google login. A mandatory JWT check validates the forwarded ID token for the
-EE Apps OAuth client. An explicit deny-by-default rule matches both the
-Workspace domain and the approved pilot email. The gateway removes credentials
+EE Apps OAuth client. An explicit deny-by-default rule requires the exact
+Google Workspace claim `hd=pingcap.com`. The gateway removes credentials
 before sending requests to Nginx. The browser still calls `/tibuild` directly
 under the independent TiBuild policy. No Portal workload can access the API
 through a new NetworkPolicy grant.
@@ -364,7 +364,7 @@ machine writes stay on the JWT route, that both routes match the exact DevBuild
 create path with Bearer taking precedence, that every browser rule strips the
 client's `X-User-*` headers, and that the API NetworkPolicy admits exactly the
 reviewed namespaces. It also checks the rendered Portal route, OIDC, required JWT
-and single-account allowlist with `scripts/check_ee_portal_routes.sh`. Extend that script when a new protected route is added.
+and Workspace restriction with `scripts/check_ee_portal_routes.sh`. Extend that script when a new protected route is added.
 
 `scripts/check_ci_dashboard_auth_config.sh` separately guards Dashboard's Google
 identity forwarding and unchanged browser policy targets. The **prepared Phase C**
