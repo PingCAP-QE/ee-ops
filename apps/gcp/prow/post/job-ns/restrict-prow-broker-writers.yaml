@@ -50,3 +50,22 @@ spec:
          object.metadata.labels[?'prow.k8s.io/job'].orValue('') ==
            variables.writers[object.spec.serviceAccountName])
       message: Only the Prow controller may select the broker writer for its designated postsubmit.
+    # Only master needs to read a private input. Do not let a release
+    # periodic select that identity or trust the job name without its creator.
+    - expression: |
+        !has(object.spec.serviceAccountName) ||
+        !(object.spec.serviceAccountName in ['prow-monitoring-master', 'prow-monitoring-release']) ||
+        (request.userInfo.username == 'system:serviceaccount:prow:prow-pcm' &&
+         has(object.metadata.labels) &&
+         object.metadata.labels[?'created-by-prow'].orValue('') == 'true' &&
+         object.metadata.labels[?'prow.k8s.io/type'].orValue('') == 'periodic' &&
+         (object.spec.serviceAccountName == 'prow-monitoring-master'
+           ? object.metadata.labels[?'prow.k8s.io/job'].orValue('') == 'periodic-update-pingcap-monitoring'
+           : object.metadata.labels[?'prow.k8s.io/job'].orValue('') in [
+               'periodic-update-pingcap-monitoring-9.0',
+               'periodic-update-pingcap-monitoring-lts-8.5',
+               'periodic-update-pingcap-monitoring-lts-8.1',
+               'periodic-update-pingcap-monitoring-lts-7.5',
+               'periodic-update-pingcap-monitoring-lts-7.1'
+             ]))
+      message: Only the matching Monitoring periodic may use its broker identity.

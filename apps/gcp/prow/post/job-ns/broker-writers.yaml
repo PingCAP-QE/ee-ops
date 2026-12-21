@@ -34,3 +34,15 @@ kind: ServiceAccount
 metadata:
   name: prow-gomod-tiflow
 automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-monitoring-master
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-monitoring-release
+automountServiceAccountToken: false

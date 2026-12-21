@@ -149,15 +149,13 @@ Until that image bump, treat policy changes as requiring a rollout.
 
 ## 4. Google OAuth
 
-The existing internal client `google-oauth2-client-ee-apps` must allow both
-Prow hostname callbacks:
+The existing internal client `google-oauth2-client-ee-apps` must allow this callback:
 
 ```text
-https://prow.tidb.net/dl/grants/oauth2/callback
 https://prow.pingcap.net/dl/grants/oauth2/callback
 ```
 
-Add both in the Google Cloud console (APIs & Services → Credentials → the OAuth
+Add it in the Google Cloud console (APIs & Services → Credentials → the OAuth
 2.0 Client used by the Prow browser routes), and register `pingcap.net` as an
 authorized domain for the consent screen.
 

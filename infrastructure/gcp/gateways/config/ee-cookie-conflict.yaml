@@ -95,7 +95,7 @@ metadata:
 spec:
   parentRefs:
     - name: eg-internal
-  hostnames: [prow.pingcap.net, prow.tidb.net]
+  hostnames: [prow.pingcap.net]
   rules:
     - matches:
         - method: GET

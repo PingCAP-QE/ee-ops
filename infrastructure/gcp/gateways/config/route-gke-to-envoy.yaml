@@ -20,11 +20,8 @@ spec:
 # second, authenticated TLS connection to Envoy; Envoy handles hostname + path
 # routing and SecurityPolicy (OIDC/JWT). The HTTP Host header is unchanged.
 #
-# prow.tidb.net: still has other hostname-specific GKE routes (jenkins /jenkins,
-# dl /dl), so GKE keeps a host rule for it; this / catch-all forwards everything
-# else (/, /hook, /tibuild, /dashboard, /tekton, ...) to Envoy — requests hitting
-# the host rule without a matching path rule would otherwise get a GKE 404
-# ("fault filter abort") instead of falling through.
+# GKE routes prow.pingcap.net/jenkins directly to Jenkins. The catch-all
+# forwards other paths and all prow.tidb.net requests to Envoy.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

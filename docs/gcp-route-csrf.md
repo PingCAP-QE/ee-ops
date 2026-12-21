@@ -41,9 +41,9 @@ additional `Authorization: Bearer ...` header match on the exact create POST.
 Both create rules match the same path and method. Gateway API header match
 precedence selects the Bearer rule when it matches. The machine route has a
 separate JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
-audience `prow.tidb.net`. This route deliberately has no CSRF policy: clients
+audience `prow.pingcap.net`. This route deliberately has no CSRF policy: clients
 such as production Tirelease (`apps/prod2/tirelease/configmaps.yaml`, which sets
-`baseURL: https://prow.tidb.net/tibuild`) do not send browser Origin headers.
+`baseURL: https://prow.pingcap.net/tibuild`) do not send browser Origin headers.
 
 The header only selects a route; it does **not** authenticate the request. An
 invalid, expired, wrongly signed or wrong-audience token is rejected, even if the
