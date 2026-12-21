@@ -9,3 +9,4 @@ resources:
   - backend-tls-policy-eg-internal.yaml
   - route-gke-to-envoy.yaml
   - prow-browser-cookies.yaml
+  - ee-cookie-conflict.yaml

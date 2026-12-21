@@ -175,3 +175,12 @@ routes, then revert the extension and filter order together via GitOps.
 Verify removal on both replicas before disabling Lua and rolling the
 controller. Keep admission in place until Lua is disabled. Never remove
 the extension while relying on shared cookies for isolation.
+
+The two conflict routes reject duplicate ee-apps-v1 session fields on
+browser methods before OAuth chooses a value. They have no backend.
+The Lua filter terminates these requests before changing Cookie. Keep
+route names, methods, application paths and the suffix synchronized with
+the session policy. Affected users should remove only the duplicate
+ee-apps-v1 cookies for that hostname and sign in again. Do not clear all
+site cookies. If rollback is necessary, withdraw sharing before reverting
+the conflict routes.
