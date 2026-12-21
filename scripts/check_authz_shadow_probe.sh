@@ -31,7 +31,7 @@
 # and, optionally, by --expect-principal.
 set -euo pipefail
 
-base_url="https://prow.tidb.net"
+base_url="https://prow.pingcap.net"
 id_token=""
 cookie=""
 expect_decisions=0

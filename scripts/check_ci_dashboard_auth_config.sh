@@ -40,7 +40,7 @@ require("postRenderers" not in release["spec"], "review any Dashboard Helm postR
 require(release["spec"]["values"].get("httpRoute") == {
     "enabled": True,
     "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
-    "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
+    "hostnames": ["prow.pingcap.net"],
     "rules": [{"matches": [{"path": {"type": "PathPrefix", "value": "/dashboard/"}}],
                "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
                    "type": "ReplacePrefixMatch", "replacePrefixMatch": "/"}}}, *cookie_filters]}],
@@ -48,7 +48,7 @@ require(release["spec"]["values"].get("httpRoute") == {
 flaky = load("flaky-read-route.yaml", 'select(.kind == "HTTPRoute")')
 require(flaky["spec"] == {
     "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
-    "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
+    "hostnames": ["prow.pingcap.net"],
     "rules": [{"matches": [{"method": "GET", "path": {"type": "Exact", "value":
                    path.replace("/api/v1/", "/dashboard/api/v1/", 1)}}],
                "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
@@ -84,7 +84,7 @@ for filename, name, paths in (
     }, "retain the reviewed API-key route exemption: " + name)
     require(route["spec"] == {
         "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
-        "hostnames": ["prow.tidb.net", "prow.pingcap.net"],
+        "hostnames": ["prow.pingcap.net"],
         "rules": [{"matches": [{"method": "GET", "path": {
                        "type": "Exact", "value": "/dashboard" + path},
                        "headers": [{"name": "X-CI-Dashboard-API-Key",

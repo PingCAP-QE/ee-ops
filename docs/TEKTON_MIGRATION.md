@@ -93,8 +93,8 @@ Manual follow-ups (not in GitOps):
 
 - remove `https://do.pingcap.net/tekton/oauth2/callback` from the Google OAuth
   client stored in Secret Manager key `google-oauth2-client-ee-apps` (the gcp
-  route keeps `https://prow.tidb.net/tekton/oauth2/callback`).
-- the Tekton dashboard of the gcp cluster (`https://prow.tidb.net/tekton`)
+  route keeps `https://prow.pingcap.net/tekton/oauth2/callback`).
+- the Tekton dashboard of the gcp cluster (`https://prow.pingcap.net/tekton`)
   remains the only dashboard; pipeline view links for tencentcloud no longer
   exist.
 - reverting this means re-adding `apps/tencentcloud/tekton/` and the

@@ -13,7 +13,6 @@ spec:
       name: eg-internal
       namespace: infra
   hostnames:
-    - prow.tidb.net
     - prow.pingcap.net
   rules:
     - matches:

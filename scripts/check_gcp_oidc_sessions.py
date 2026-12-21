@@ -86,7 +86,7 @@ def check(objects, stage):
     for key, names in zip((PORTAL, BUILD), STAGES[stage]):
         check_member(policies[key], secrets.get(key), key, names)
         route = routes.get(key, {})
-        hosts = ["prow.pingcap.net"] if key == PORTAL else ["prow.pingcap.net", "prow.tidb.net"]
+        hosts = ["prow.pingcap.net"]
         require(sorted(route.get("hostnames", [])) == hosts and route.get("parentRefs") == [
             {"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}
         ] and (key != BUILD or route.get("enabled") is True), f"{key}: unreviewed host or gateway")

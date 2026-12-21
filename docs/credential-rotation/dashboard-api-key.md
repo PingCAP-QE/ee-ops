@@ -111,7 +111,7 @@ ESO for this feature.
 
 Phase C prepares `ci-dashboard-key-read` (8 direct APIs) and
 `ci-dashboard-key-pages` (9 page reads). Two HTTPRoute objects only accommodate
-the rule limit of 16; they are not new business APIs. Both use `prow.tidb.net`,
+the rule limit of 16; they are not new business APIs. Both use `prow.pingcap.net`,
 parent `infra/eg-internal`, and the **existing** `/dashboard/api/v1/...` URLs,
 rewriting to the same `/api/v1/...` on `ci-dashboard:80` with queries preserved.
 The previously proposed `/dashboard-api/` prefix is not used.

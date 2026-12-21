@@ -59,17 +59,17 @@ source registration is not evidence of production activation.
 
 | Route | Auth | Notes |
 | --- | --- | --- |
-| `prow.tidb.net/` (`prow` HTTPRoute) | Public allowlist | Prow Deck UI; upstream parity |
-| `prow.tidb.net/hook` | Public + Prow HMAC | GitHub webhook |
-| `prow.tidb.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
-| `prow.tidb.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
-| `prow.tidb.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
+| `prow.tidb.net/` and `prow.pingcap.net/` (`prow` HTTPRoute) | Public allowlist | Prow Deck UI; upstream parity |
+| `prow.pingcap.net/hook` | Public + Prow HMAC | GitHub webhook |
+| `prow.pingcap.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
+| `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
+| `prow.pingcap.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
 | `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
-| `prow.tidb.net/dashboard/` (also `prow.pingcap.net`) | OIDC + CSRF, then backend Google ID-token validation | Existing browser/no-Key flow; browser route specs unchanged |
-| `prow.tidb.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
-| `prow.tidb.net/tekton` | OIDC + CSRF | Tekton Dashboard |
-| `prow.tidb.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
-| `prow.tidb.net/jenkins` | Public allowlist | Community read-only Jenkins |
+| `prow.pingcap.net/dashboard/` | OIDC + CSRF, then backend Google ID-token validation | Existing browser/no-Key flow; browser route specs unchanged |
+| `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
+| `prow.pingcap.net/tekton` | OIDC + CSRF | Tekton Dashboard |
+| `prow.pingcap.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
+| `prow.pingcap.net/jenkins` | Public allowlist | Community read-only Jenkins |
 | `cla.pingcap.net/` | Public app auth | CLA signature flow |
 | `prow.tidb.net/*` catch-all | Public allowlist | GKE → Envoy forwarder; host/path routing only |
 | `*/eg-healthz` | Internal | Envoy health check |
@@ -118,7 +118,7 @@ Keys. Its unique required `CI_DASHBOARD_API_CLIENTS_JSON` reference remains exac
 worker, other field, envFrom or ConfigMap/prefix consumer is permitted. This change
 adds no business API, URL prefix, image, credential, OAuth client or app restart.
 
-`ci-dashboard-key-read` and `ci-dashboard-key-pages` use only `prow.tidb.net`,
+`ci-dashboard-key-read` and `ci-dashboard-key-pages` use only `prow.pingcap.net`,
 parent `infra/eg-internal`, and the existing **17 Exact GET URLs** under
 `/dashboard/api/v1/...`. Two HTTPRoute objects (8+9) only fit the 16-rule limit.
 Each requires Header `X-CI-Dashboard-API-Key` with RegularExpression `.*`, then
@@ -260,7 +260,8 @@ service code and is therefore the fallback, not the preferred design.
 
 ## TiRelease hostname cutover
 
-Keep Prod2 TiRelease on `prow.tidb.net` until all gates below pass. The
+Prod2 TiRelease now uses `prow.pingcap.net`. The dual-host checks below applied
+before removal of the old TiBuild route. The
 Gateway accepting the `prow.pingcap.net` JWT audience does not establish that
 authzd authorizes that hostname: registry matching requires the exact host,
 route, method and path. This is a configuration/code finding, not evidence of

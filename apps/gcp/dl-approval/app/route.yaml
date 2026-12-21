@@ -1,6 +1,6 @@
 # Browser route for the approval form. It attaches to Envoy Gateway
 # (eg-internal) so the route-level OIDC SecurityPolicy applies. The GKE gateway
-# forwards prow.tidb.net to eg-internal (see
+# forwards prow.pingcap.net to eg-internal (see
 # infrastructure/gcp/gateways/config/route-gke-to-envoy.yaml), and Envoy picks
 # this more specific /dl/grants route over dl's /dl route.
 #
@@ -22,7 +22,6 @@ spec:
       name: eg-internal
       namespace: infra
   hostnames:
-    - prow.tidb.net
     - prow.pingcap.net
   rules:
     - matches:

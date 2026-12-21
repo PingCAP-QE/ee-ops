@@ -17,8 +17,7 @@ class CookieBoundary(unittest.TestCase):
         ])
 
     def test_native_cookie_boundary(self):
-        # Only these exact rules may forward application cookies. In particular
-        # Deck shares its HTTPRoute with three unrelated backends.
+        # Only these exact rules may forward application cookies.
         trusted = {("prow", "prow", 0): ("prow-deck", "/"),
                    ("dl-approval", "dl-approval-grants", 0): ("dl-approval", "/dl/grants")}
         auth_headers = {"tibuild-v2-oidc": "x-authzd-id-token",
@@ -45,6 +44,11 @@ class CookieBoundary(unittest.TestCase):
                 if not any(fnmatchcase(h, pattern) for h in ("prow.pingcap.net", "prow.tidb.net")
                            for pattern in hosts):
                     continue
+                expected = ["prow.pingcap.net"]
+                if (ns, name) == ("prow", "prow"):
+                    expected.append("prow.tidb.net")
+                    self.assertEqual(len(spec["rules"]), 1)
+                self.assertEqual(sorted(hosts), expected, (ns, name))
                 checked.add((ns, name))
                 for i, rule in enumerate(spec["rules"]):
                     with self.subTest(namespace=ns, route=name, rule=i):
@@ -53,7 +57,6 @@ class CookieBoundary(unittest.TestCase):
                             backend, prefix = trusted.pop((ns, name, i))
                             self.assertEqual(rule["backendRefs"], [{"name": backend, "port": 80}])
                             self.assertEqual(rule["matches"], [{"path": {"type": "PathPrefix", "value": prefix}}])
-                            self.assertEqual(sorted(hosts), ["prow.pingcap.net", "prow.tidb.net"])
                             self.assertTrue(all(f["type"] == "URLRewrite" for f in filters))
                             continue
                         for kind, header in (("RequestHeaderModifier", "cookie"),
@@ -66,7 +69,7 @@ class CookieBoundary(unittest.TestCase):
         self.assertFalse(trusted)
         self.assertFalse(auth_headers)
         self.assertTrue({("apps", "ee-portal"), ("apps", "ci-dashboard"), ("tibuild", "v2"),
-                         ("tekton-pipelines", "tekton"), ("dl", "dl")} <= checked)
+                         ("prow", "prow-integrations"), ("tekton-pipelines", "tekton"), ("dl", "dl")} <= checked)
 
     def test_conflict_routes_never_forward(self):
         config = render("infrastructure/gcp/gateways/config")
@@ -76,7 +79,7 @@ class CookieBoundary(unittest.TestCase):
         self.assertEqual(response["directResponse"]["statusCode"], 400)
         for name, prefix, hosts, methods in [
             (reject, "/web", ["prow.pingcap.net"], ["GET", "HEAD"]),
-            ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net", "prow.tidb.net"],
+            ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net"],
              ["GET", "HEAD", "OPTIONS", "POST"]),
         ]:
             route, = [o for o in config if o["kind"] == "HTTPRoute" and o["metadata"]["name"] == name]
