@@ -1,0 +1,18 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: restrict-flaky-reporters
+policies:
+  - ../../restrict-flaky-reporters.yaml
+resources:
+  - resources.yaml
+userinfo: user.yaml
+results:
+  - policy: restrict-flaky-reporters
+    resources: [tidb, pd, cse, ordinary]
+    kind: Pod
+    result: pass
+  - policy: restrict-flaky-reporters
+    resources: [cross, pull, unknown, unlabeled]
+    kind: Pod
+    result: fail
