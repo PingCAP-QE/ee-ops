@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verify the effective GCP pilot, including routes declared outside this directory.
+# Verify the effective GCP Portal, including routes declared outside this directory.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 kustomize build apps/gcp | yq eval -j -I=0 -N '
@@ -25,8 +25,9 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     $route.rules[0].matches == (["GET","HEAD"] | map({method:.,path:{type:"PathPrefix",value:"/web"}})) and
     $route.rules[0].backendRefs == [{name:"ee-portal", namespace:"ee-portal", port:8080}] and
     $route.rules[0].filters == [{type:"RequestHeaderModifier", requestHeaderModifier:{
-      remove:["Authorization","Cookie","X-EE-Portal-ID-Token","X-Authzd-Id-Token","X-User-Id","X-User-Email","X-User-Name"]}}];
-    "pilot must serve only the static GET/HEAD route") |
+      remove:["Authorization","Cookie","X-EE-Portal-ID-Token","X-Authzd-Id-Token","X-User-Id","X-User-Email","X-User-Name"]}},
+      {type:"ResponseHeaderModifier",responseHeaderModifier:{remove:["Set-Cookie"]}}];
+    "Portal must serve only the static GET/HEAD route") |
   require($grant == {
     from:[{group:"gateway.networking.k8s.io",kind:"HTTPRoute",namespace:"apps"}],
     to:[{group:"",kind:"Service",name:"ee-portal"}]} and
@@ -42,15 +43,15 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
       clientIDRef:{name:"ee-portal-oidc"},clientSecret:{name:"ee-portal-oidc"},
       forwardIDToken:{header:"X-EE-Portal-ID-Token"},
       redirectURL:"https://prow.pingcap.net/web/oauth2/callback", logoutPath:"/web/logout",
-      scopes:["openid","email","profile"]}; "pilot requires Google login and CSRF on the whole route") |
+      scopes:["openid","email","profile"]}; "Portal requires Google login and CSRF on the whole route") |
   require($policy.jwt == {optional:false, providers:[{
     name:"google-portal",issuer:"https://accounts.google.com",
     remoteJWKS:{uri:"https://www.googleapis.com/oauth2/v3/certs"},
     audiences:["890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com"],
     extractFrom:{headers:[{name:"X-EE-Portal-ID-Token"}]}}]} and
     $policy.authorization == {defaultAction:"Deny",rules:[{
-      name:"portal-pilot",action:"Allow",principal:{jwt:{provider:"google-portal",claims:[
-        {name:"hd",values:["pingcap.com"]},{name:"email",values:["wuhui.zuo@pingcap.com"]}]}}}]};
-    "pilot requires a verified ID token and only the approved Google account") | true
+      name:"portal-workspace",action:"Allow",principal:{jwt:{provider:"google-portal",claims:[
+        {name:"hd",values:["pingcap.com"]}]}}}]};
+    "Portal requires the verified pingcap.com Google Workspace claim") | true
 ' >/dev/null
-echo "PASS: EE Portal pilot serves only the reviewed Google account on /web"
+echo "PASS: EE Portal serves only the pingcap.com Workspace on /web"

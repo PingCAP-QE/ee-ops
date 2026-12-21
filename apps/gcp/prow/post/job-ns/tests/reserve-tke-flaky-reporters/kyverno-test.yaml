@@ -1,0 +1,17 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: reserve-tke-flaky-reporters
+policies:
+  - ../../reserve-tke-flaky-reporters.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: reserve-tke-flaky-reporters
+    resources: [default]
+    kind: ServiceAccount
+    result: pass
+  - policy: reserve-tke-flaky-reporters
+    resources: [prow-flaky-tidb, prow-flaky-pd, prow-flaky-cse]
+    kind: ServiceAccount
+    result: fail

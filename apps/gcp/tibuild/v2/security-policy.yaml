@@ -36,6 +36,8 @@ spec:
       name: v2-tibuild-v2
   csrf: {}
   extAuth:
+    # gRPC checks precede route header removal. Keep raw cookies out of authzd.
+    headersToExtAuth: [x-authzd-id-token, x-request-id]
     failOpen: false
     timeout: 2s
     statusOnError: 503
