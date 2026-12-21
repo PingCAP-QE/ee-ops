@@ -103,6 +103,30 @@ class CookieBoundary(unittest.TestCase):
             self.assertEqual(route["spec"], {"parentRefs": [{"name": "eg-internal"}],
                                              "hostnames": hosts, "rules": rules})
 
+    def test_retired_tibuild_web_returns_404_without_forwarding(self):
+        name = "tibuild-retired-web"
+        resources = [o for o in render("apps/gcp/tibuild")
+                     if o and o["metadata"].get("namespace") == "tibuild"
+                     and o["metadata"]["name"] == name]
+        route, = [o["spec"] for o in resources if o["kind"] == "HTTPRoute"]
+        response, = [o["spec"] for o in resources if o["kind"] == "HTTPRouteFilter"]
+        self.assertEqual(response, {"directResponse": {"statusCode": 404}})
+        self.assertEqual(route["hostnames"], ["prow.pingcap.net"])
+        self.assertEqual(route["parentRefs"], [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}])
+        rule, = route["rules"]
+        self.assertEqual(rule["matches"], [
+            {"path": {"type": "PathPrefix", "value": "/tibuild/web"}},
+            {"path": {"type": "PathPrefix", "value": "/tibuild/assets"}},
+        ])
+        self.assertFalse(rule.get("backendRefs"))
+        self.assertEqual(rule["filters"], [
+            {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": ["Cookie"]}},
+            {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
+            {"type": "ExtensionRef", "extensionRef": {
+                "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": name,
+            }},
+        ])
+
     def test_no_other_extension_or_cookie_routing(self):
         # Changing a header after authorization must never select a new backend.
         paths = [p for tree in ("apps/gcp", "infrastructure/gcp")
