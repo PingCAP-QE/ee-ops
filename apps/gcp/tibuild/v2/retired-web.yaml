@@ -30,6 +30,10 @@ spec:
             type: PathPrefix
             value: /tibuild/assets
       filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
         - type: ExtensionRef
           extensionRef:
             group: gateway.envoyproxy.io
