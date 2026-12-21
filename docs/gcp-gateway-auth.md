@@ -69,7 +69,7 @@ source registration is not evidence of production activation.
 | `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
 | `prow.pingcap.net/tekton` | OIDC + CSRF | Tekton Dashboard |
 | `prow.pingcap.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
-| `prow.tidb.net/jenkins` | Public allowlist | Community read-only Jenkins |
+| `prow.pingcap.net/jenkins` | Public allowlist | Community read-only Jenkins |
 | `cla.pingcap.net/` | Public app auth | CLA signature flow |
 | `prow.tidb.net/*` catch-all | Public allowlist | GKE → Envoy forwarder; host/path routing only |
 | `*/eg-healthz` | Internal | Envoy health check |
