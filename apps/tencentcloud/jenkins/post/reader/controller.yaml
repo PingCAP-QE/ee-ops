@@ -70,6 +70,13 @@ spec:
       serviceAccount: github-reader
       websocket: true
       containerCap: 3
+      envVars:
+        - name: GIT_BROKER_URL
+          value: https://github-token-broker-qcloud.pingcap.net
+        - name: GIT_BROKER_ENABLED
+          value: "true"
+      nodeSelector:
+        compute-class: ci-worker
     additionalClouds:
       tiflash-reader:
         agent:

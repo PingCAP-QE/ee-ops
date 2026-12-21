@@ -1,6 +1,6 @@
 # Trusted Jenkins readers
 
-Both Jenkins post overlays install the same isolated Helm release in
+The Tencent Jenkins post overlay installs a dedicated Helm release in
 `jenkins-reader-system`. The chart creates the `jenkins-reader-scheduler`
 ServiceAccount and uses its projected Pod token. Only that controller may
 create `github-reader` agents in `jenkins-{tidb,tiflash,tiflow}-reader`.
@@ -15,11 +15,10 @@ reviewed checkout jobs here. Do not run PR Jenkinsfiles, user-provided
 commands, or builds on these agents. Keep repository selection in reviewed
 job definitions. Pass only the required outputs to untrusted builds.
 
-## Rollout on each cluster
+## Tencent rollout
 
 1. Drain staging agents in the three legacy production namespaces before the
-   Tencent RoleBinding change. Confirm Flux prunes the previous ungranted
-   reader accounts from the legacy namespaces.
+   Tencent RoleBinding change. Keep the three reader accounts in their dedicated namespaces.
 2. Confirm HelmRelease reader is Ready, all three admission policies are
    enforced, and only the scheduler can create Pods in reader namespaces.
    Check both shared controllers lack create, patch, update, exec, attach,
@@ -31,6 +30,6 @@ job definitions. Pass only the required outputs to untrusted builds.
 4. After isolation is verified, use project-specific Broker rules for the
    new namespaces only. Validate a fixed private checkout and a denied
    cross-project read before moving real tasks. Leave legacy default grants
-   in place until both clouds drain. Never redirect PR jobs to this controller.
+   in place until all consumers in both clouds drain. The Broker policy is shared. Never redirect PR jobs to this controller.
 5. To roll back, stop scheduling, revoke any new grants, drain agents and
    wait for token expiry before removing admission or namespace isolation.

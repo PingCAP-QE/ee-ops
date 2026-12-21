@@ -270,8 +270,8 @@ controller:
                   # checkout:
                   #   ERROR: The 'pingcap-inc' organization has enabled or
                   #   enforced SAML SSO.
-                  # Match the production TKE routes for the other private
-                  # dependencies already covered by the broker.
+                  # Only that organization is routed here; every other job keeps
+                  # the SSH/PAT path.
                   - key: "GIT_BROKER_ENABLED"
                     value: "true"
                   # Through the in-cluster gateway, over TLS: the plaintext
@@ -283,8 +283,6 @@ controller:
                     value: "https://github-token-broker-gcp.pingcap.net"
                   - key: "GIT_BROKER_ORGS"
                     value: "pingcap-inc"
-                  - key: "GIT_BROKER_REPOS"
-                    value: "PingCAP-QE/tidb-test,pingcap/ticse,tidbcloud/cloud-storage-engine"
                   - key: "_JENKINS_OCI_ARTIFACT_HOST_HUB"
                     value: "us-docker.pkg.dev/pingcap-testing-account/hub"
                   - key: "_JENKINS_OCI_ARTIFACT_HOST_TIDBX"
