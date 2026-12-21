@@ -7,6 +7,9 @@ rules:
   - apiGroups: [""]
     resources: ["pods"]
     verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log", "events"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -19,4 +22,4 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: jenkins-reader-scheduler
-    namespace: ${CONTROLLER_NAMESPACE}
+    namespace: jenkins-reader-system

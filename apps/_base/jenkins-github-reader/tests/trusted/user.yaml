@@ -3,4 +3,4 @@ kind: UserInfo
 metadata:
   name: trusted
 userInfo:
-  username: system:serviceaccount:jenkins:jenkins-reader-scheduler
+  username: system:serviceaccount:jenkins-reader-system:jenkins-reader-scheduler

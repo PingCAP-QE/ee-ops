@@ -15,4 +15,4 @@ results:
   - policy: restrict-jenkins-github-reader
     resources: [ordinary]
     kind: Pod
-    result: pass
+    result: fail

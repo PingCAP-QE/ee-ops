@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins-reader-system
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  namespace: jenkins-reader-system
+  name: reader
+spec:
+  interval: 1h
+  timeout: 15m
+  releaseName: reader
+  chart:
+    spec:
+      chart: jenkins
+      version: 5.13.3
+      sourceRef:
+        kind: HelmRepository
+        name: jenkins
+        namespace: flux-system
+  values:
+    # No chart-generated agent roles, shared credentials, ingress or SCM discovery.
+    rbac:
+      create: false
+    serviceAccount:
+      create: true
+      name: jenkins-reader-scheduler
+      automountServiceAccountToken: true
+    serviceAccountAgent:
+      create: false
+    persistence:
+      enabled: false
+    controller:
+      cloudName: tidb-reader
+      numExecutors: 0
+      serviceType: ClusterIP
+      agentListenerEnabled: false
+      sidecars:
+        configAutoReload:
+          enabled: false
+      additionalPlugins:
+        - job-dsl:3654.vdf58f53e2d15
+      JCasC:
+        configScripts:
+          reader-checks: |
+            jobs:
+              - script: |
+                  ['tidb', 'tiflash', 'tiflow'].each { project ->
+                    job(project + '-reader-check') {
+                      label(project + '-reader')
+                      steps {
+                        shell("""
+                          set -eu
+                          cd /var/run/secrets/kubernetes.io/serviceaccount
+                          grep -qx jenkins-$project-reader namespace
+                          test -s token
+                          printenv GIT_BROKER_URL | grep -q '^https://'
+                        """.stripIndent())
+                      }
+                    }
+                  }
+    agent:
+      enabled: true
+      namespace: jenkins-tidb-reader
+      podName: tidb-reader
+      customJenkinsLabels: [tidb-reader]
+      nodeUsageMode: EXCLUSIVE
+      serviceAccount: github-reader
+      websocket: true
+      containerCap: 3
+    additionalClouds:
+      tiflash-reader:
+        agent:
+          namespace: jenkins-tiflash-reader
+          podName: tiflash-reader
+          customJenkinsLabels: [tiflash-reader]
+      tiflow-reader:
+        agent:
+          namespace: jenkins-tiflow-reader
+          podName: tiflow-reader
+          customJenkinsLabels: [tiflow-reader]
+---
+# WebSocket agents connect over the controller HTTP port. Operators use
+# authenticated port forwarding. No shared controller needs an inbound route.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reader-controller-ingress
+  namespace: jenkins-reader-system
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [jenkins-tidb-reader, jenkins-tiflash-reader, jenkins-tiflow-reader]
+      ports:
+        - protocol: TCP
+          port: 8080

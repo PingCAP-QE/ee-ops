@@ -1,7 +1,0 @@
-# Only a dedicated trusted scheduler may use this identity. Never issue a
-# static token or expose its credentials to either shared Jenkins controller.
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: jenkins-reader-scheduler
-automountServiceAccountToken: false

@@ -1,27 +1,36 @@
-# Jenkins reader admission
+# Trusted Jenkins readers
 
-Only a dedicated scheduler authenticated as
-`system:serviceaccount:jenkins:jenkins-reader-scheduler` may request a Pod
-with `spec.serviceAccountName: github-reader`. The shared production and
-staging clouds both accept job-supplied Pod templates. Never grant them the
-scheduler identity or authorize a Pod based on its labels.
+Both Jenkins post overlays install the same isolated Helm release in
+`jenkins-reader-system`. The chart creates the `jenkins-reader-scheduler`
+ServiceAccount and uses its projected Pod token. Only that controller may
+create `github-reader` agents in `jenkins-{tidb,tiflash,tiflow}-reader`.
+Each cloud has an exclusive project label. All three projects trust the
+same administrators. Labels select agents and grant no access.
 
-This is the admission stage. The scheduler can create Pods in the three
-project namespaces. No token or controller binding is provisioned here.
-Default agents stay on their current account. Do not grant broker access to the reader at this stage.
+The controller has zero executors, local administrator authentication, no
+shared credentials, no external route, and no SCM or PR discovery. It
+reconstructs its jobs on startup. Its ephemeral home discards build history.
+Use port forwarding to service/reader-jenkins on port 8080. Run only fixed,
+reviewed checkout jobs here. Do not run PR Jenkinsfiles, user-provided
+commands, or builds on these agents. Keep repository selection in reviewed
+job definitions. Pass only the required outputs to untrusted builds.
 
-1. Drain staging jobs targeting the three production namespaces. Route them
-   to the staging agent pool. Confirm staging no longer has Pod create or
-   pods/exec there. Confirm the validating policies are ready on both clusters.
-2. Connect an isolated scheduling path restricted to trusted jobs using a
-   short-lived projected token for the scheduler account. Explicitly select
-   `github-reader` in its trusted Pod template. Keep its
-   credentials out of shared clouds and keep shared jobs from executing in
-   reader Pods. Verify GCP TiDB cache access separately. The reader does not
-   inherit the default account's cloud identity.
-3. Only then grant the scoped reader policy and select the account on the
-   trusted templates. Verify actual Pod identities and broker audit records
-   before removing any default grants.
+## Rollout on each cluster
 
-Revert the routing changes independently if checkout regresses. Remove any
-reader grants and drain reader Pods before lifting admission restrictions.
+1. Drain staging agents in the three legacy production namespaces before the
+   Tencent RoleBinding change. Confirm Flux prunes the previous ungranted
+   reader accounts from the legacy namespaces.
+2. Confirm HelmRelease reader is Ready, all three admission policies are
+   enforced, and only the scheduler can create Pods in reader namespaces.
+   Check both shared controllers lack create, patch, update, exec, attach,
+   ephemeral container, token and impersonation access. Verify WebSocket
+   connectivity and network policy enforcement.
+3. Run each manual PROJECT-reader-check job. Check Pod namespace, SA,
+   controller identity in audit logs, and controller cleanup. These jobs
+   make no token requests. The scheduler requires no GitHub permissions.
+4. After isolation is verified, use project-specific Broker rules for the
+   new namespaces only. Validate a fixed private checkout and a denied
+   cross-project read before moving real tasks. Leave legacy default grants
+   in place until both clouds drain. Never redirect PR jobs to this controller.
+5. To roll back, stop scheduling, revoke any new grants, drain agents and
+   wait for token expiry before removing admission or namespace isolation.

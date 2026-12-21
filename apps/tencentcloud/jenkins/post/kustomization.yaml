@@ -7,8 +7,9 @@ resources:
   - tiflash
   - tiflow
   - tikv
+  - ../../../_base/jenkins-reader-pool
 # Staging keeps its ordinary agent pool. It must not create, patch or exec
-# into agents in the production namespaces that host broker readers.
+# into agents in the legacy production agent namespaces.
 patches:
   - target:
       kind: RoleBinding
@@ -21,3 +22,18 @@ patches:
           - kind: ServiceAccount
             name: jenkins
             namespace: ${CONTROLLER_NAMESPACE}
+  - target:
+      kind: HelmRelease
+      name: reader
+    patch: |-
+      - op: add
+        path: /spec/values/agent/envVars
+        value:
+          - name: GIT_BROKER_URL
+            value: https://github-token-broker-qcloud.pingcap.net
+          - name: GIT_BROKER_ENABLED
+            value: "true"
+      - op: add
+        path: /spec/values/agent/nodeSelector
+        value:
+          compute-class: ci-worker
