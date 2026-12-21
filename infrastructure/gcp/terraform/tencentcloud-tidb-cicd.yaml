@@ -3,10 +3,11 @@ kind: Terraform
 metadata:
   name: tencentcloud-tidb-cicd
 spec:
-  approvePlan: auto
+  # Set approvePlan to the reviewed plan ID when ready to apply.
+  approvePlan: ""
   interval: 1h
   retryInterval: 5m
-  destroyResourcesOnDeletion: true
+  destroyResourcesOnDeletion: false
   sourceRef:
     kind: GitRepository
     name: ee-infra

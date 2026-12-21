@@ -13,7 +13,7 @@ spec:
   approvePlan: "plan-main-8bd947ac1d"
   interval: 1h
   retryInterval: 5m
-  destroyResourcesOnDeletion: true
+  destroyResourcesOnDeletion: false
   sourceRef:
     kind: GitRepository
     name: ee-infra
