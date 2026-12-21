@@ -8,3 +8,4 @@ resources:
   - gcp-backend-policy-eg-internal.yaml
   - backend-tls-policy-eg-internal.yaml
   - route-gke-to-envoy.yaml
+  - prow-browser-cookies.yaml
