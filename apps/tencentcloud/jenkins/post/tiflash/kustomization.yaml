@@ -4,4 +4,5 @@ namespace: jenkins-tiflash
 resources:
   - namespace.yaml
   - ../_base
+  - ../_base/github-reader
   - ../_base/cargo-mirror
