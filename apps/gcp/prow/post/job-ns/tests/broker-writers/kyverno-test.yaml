@@ -9,7 +9,7 @@ resources:
 userinfo: user.yaml
 results:
   - policy: restrict-prow-broker-writers
-    resources: [owners, snapshot, lts, ordinary]
+    resources: [prow-community-pingcap, prow-community-tikv, prow-community-85, prow-ng-main, prow-ng-release, prow-enterprise-submodule, prow-tidb-test-merge, prow-config-labels, prow-community-stale, prow-community-rotten, prow-collect-cse, owners, snapshot, lts, ordinary]
     kind: Pod
     result: pass
   - policy: restrict-prow-broker-writers
