@@ -56,6 +56,16 @@ jobs:
           python3 scripts/check_gcp_envoy_upgrade.py ${PR_BASE:+--base "$PR_BASE"}
           python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py -v
           python3 -m unittest discover -s scripts/tests -p test_gateway_lua_admission.py -v
+      - name: Test the Envoy application cookie boundary
+        if: matrix.path == 'infrastructure'
+        run: |
+          python3 -m unittest discover -s scripts/tests -p test_gcp_cookie_boundary.py -v
+          if ! command -v lua5.4 >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends lua5.4
+          fi
+          yq eval '.spec.lua[0].inline' infrastructure/gcp/gateways/config/prow-browser-cookies.yaml > "$RUNNER_TEMP/filter.lua"
+          lua5.4 -e "dofile('$RUNNER_TEMP/filter.lua')" scripts/tests/gcp_cookie_filter.lua
       - name: Verify GCP pod cleanup scope and selection
         if: matrix.path == 'infrastructure'
         run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v

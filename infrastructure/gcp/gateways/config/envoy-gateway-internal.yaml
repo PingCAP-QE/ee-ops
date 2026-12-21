@@ -23,7 +23,7 @@ spec:
   # or JWT filter can attach a verified identity first: the OAuth2 forwardIDToken
   # header exists only if ext_authz runs after that filter. Verified on an
   # isolated Gateway with the same controller version; the resulting chain is
-  # csrf -> oauth2 -> jwt_authn -> ext_authz -> rbac -> local_ratelimit ->
+  # csrf -> oauth2 -> jwt_authn -> lua -> ext_authz -> rbac -> local_ratelimit ->
   # credential_injector -> router.
   #
   # A request the authentication filters reject does not reach ext_authz, so it
@@ -34,6 +34,10 @@ spec:
   filterOrder:
     - name: envoy.filters.http.ext_authz
       after: envoy.filters.http.jwt_authn
+    # The OAuth filter must see the browser cookies. Strip them before the
+    # external authorization check and the upstream request.
+    - name: envoy.filters.http.lua
+      before: envoy.filters.http.ext_authz
   provider:
     type: Kubernetes
     kubernetes:

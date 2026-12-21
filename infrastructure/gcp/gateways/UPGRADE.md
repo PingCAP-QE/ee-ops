@@ -152,3 +152,26 @@ Revert CRDs separately only after verifying stored versions, old-schema
 compatibility and a tested recovery. Never delete and recreate CRDs or
 force field ownership. Keep the chunking guard until rollback to 1.39 is
 retired. Review the session guard separately before introducing a suffix.
+
+## Prow application cookie boundary
+
+Install the Lua admission policy before enabling Lua. Check the controller
+rollout and the negative admission test before attaching the extension.
+Require an Accepted policy for the current generation, zero new xDS
+rejections or Lua errors on both proxies, healthy HTTPS endpoints and
+unchanged anonymous responses. Exercise OAuth callback, refresh, logout,
+Deck sessions and approval CSRF in an isolated environment. Recheck the
+generated route names and filter order on every gateway upgrade.
+
+Only Deck rule 0 and approval grants rule 0 retain named application
+cookies. The gateway handles its own session cookies. Do not attach a
+more specific extension that overrides the filter or route to an upstream
+based on Cookie. Changing a routing header could trigger route reselection.
+The filter cannot isolate same-origin scripts or direct GKE routes.
+
+If a regression occurs, stop the rollout. If sharing is active, withdraw
+it using fresh independent suffixes first. Revert any dependent conflict
+routes, then revert the extension and filter order together via GitOps.
+Verify removal on both replicas before disabling Lua and rolling the
+controller. Keep admission in place until Lua is disabled. Never remove
+the extension while relying on shared cookies for isolation.
