@@ -1,0 +1,362 @@
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: images
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-build-images
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: legacy-collect
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: multi-arch-image-collect
+  serviceAccountName: image-releaser
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: untouched
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs: []
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: checkout
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: checkout
+      serviceAccountName: github-bot
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: bot-writer
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: publish-binaries
+      serviceAccountName: github-bot
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: clone
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-git-clone
+  serviceAccountName: github-bot
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: old-build
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-build-binaries-linux
+  serviceAccountName: image-releaser
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: old-collect-pod
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: image-releaser
+  containers:
+    - name: step
+      image: busybox
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: standalone
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: pingcap-publish-binaries
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: remote
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: pingcap-publish-binaries
+    resolver: git
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: linux
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: build-binaries
+      serviceAccountName: build-reader
+    - pipelineTaskName: build-images
+      serviceAccountName: oci-writer
+    - pipelineTaskName: publish-binaries
+      serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: swapped
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: build-binaries
+      serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: global
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs: []
+  taskRunTemplate:
+    serviceAccountName: build-reader
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: legacy
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: build-binaries
+      serviceAccountName: image-releaser
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: inline
+  namespace: ee-cd
+spec:
+  pipelineSpec:
+    tasks: []
+  taskRunSpecs:
+    - pipelineTaskName: build-images
+      serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: build
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-build-binaries-linux
+  serviceAccountName: build-reader
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: publish
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-publish-binaries
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: wrong
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-build-binaries-linux
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: inline-task
+  namespace: ee-cd
+spec:
+  serviceAccountName: oci-writer
+  taskSpec:
+    steps: []
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: collect
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: multi-arch-image-collect
+  serviceAccountName: oci-writer
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agent
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: build-reader
+  containers:
+    - name: step
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: release
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: oci-writer
+  containers:
+    - name: step
+      image: busybox
+  volumes:
+    - name: reg
+      secret:
+        secretName: image-release-cred
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader-secret
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: build-reader
+  containers:
+    - name: step
+      image: busybox
+  volumes:
+    - name: reg
+      projected:
+        sources:
+          - secret:
+              name: image-release-cred
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: env-secret
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: default
+  containers:
+    - name: step
+      image: busybox
+  initContainers:
+    - name: init
+      image: busybox
+      envFrom:
+        - secretRef:
+            name: image-release-cred
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ordinary
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: default
+  containers:
+    - name: step
+      image: busybox
