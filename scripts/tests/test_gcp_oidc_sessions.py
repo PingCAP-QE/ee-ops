@@ -1,0 +1,101 @@
+"""Exercise exact policy membership and credential wiring without real credentials."""
+
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_gcp_oidc_sessions as sessions
+
+
+class BrowserSessions(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.objects = sessions.rendered_objects()
+
+    def setUp(self):
+        self.docs = copy.deepcopy(self.objects)
+        self.portal = self.spec("ee-portal-oidc")
+        self.build = self.spec("tibuild-v2-oidc")
+        self.approval = self.spec("dl-approval-oidc")
+
+    def spec(self, name, kind="SecurityPolicy"):
+        return next(d["spec"] for d in self.docs if d["kind"] == kind and d["metadata"]["name"] == name)
+
+    def share(self):
+        for spec in (self.portal, self.build):
+            spec["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
+
+    def test_rollout_and_withdrawal(self):
+        self.portal["oidc"].pop("cookieNames", None)
+        self.build["oidc"]["cookieNames"] = self.approval["oidc"]["cookieNames"]
+        sessions.check(self.docs, "independent")
+        self.portal["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
+        sessions.check(self.docs, "portal")
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "shared")
+        self.share()
+        sessions.check(self.docs, "shared")
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "independent")
+        self.portal["oidc"]["cookieNames"] = {"suffix": "ee-portal-recovery-v1"}
+        self.build["oidc"]["cookieNames"] = {"suffix": "tibuild-recovery-v1"}
+        sessions.check(self.docs, "withdrawn")
+        self.build["oidc"]["cookieNames"] = self.portal["oidc"]["cookieNames"]
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "withdrawn")
+
+    def test_partial_and_mixed_cookies(self):
+        for names in (self.approval["oidc"]["cookieNames"], {"suffix": "other"},
+                      {"suffix": "ee-apps-v1", "idToken": "legacy"}, {}):
+            self.share()
+            self.build["oidc"]["cookieNames"] = names
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                sessions.check(self.docs, "shared")
+
+    def test_oidc_options(self):
+        self.share()
+        for key, value in (("cookieDomain", "pingcap.net"), ("clientIDRef", {"name": "other"}),
+                           ("clientSecret", {"name": "other"}), ("passThroughAuthHeader", True),
+                           ("forwardIDToken", {"header": "X-User-Email"}), ("logoutPath", "/web/logout"),
+                           ("redirectURL", "https://example.org"), ("scopes", ["email"])):
+            old = self.build["oidc"]
+            self.build["oidc"] = {**old, key: value}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                sessions.check(self.docs, "shared")
+            self.build["oidc"] = old
+
+    def test_external_secret_source(self):
+        self.spec("tibuild-v2-oidc", "ExternalSecret")["dataFrom"][0]["extract"]["key"] = "other"
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_nonmember_collisions(self):
+        self.share()
+        for names in ({"suffix": "ee-apps-v1"}, {"oauthHmac": "OauthHMAC-ee-apps-v1"},
+                      {"idToken": "IdToken-ee-portal-recovery-v1"}):
+            self.approval["oidc"]["cookieNames"] = names
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                sessions.check(self.docs, "shared")
+
+    def test_no_machine_login(self):
+        self.spec("tibuild-v2-machine-jwt")["oidc"] = self.build["oidc"]
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_rendered_host_scope(self):
+        self.share()
+        self.spec("ee-portal", "HTTPRoute")["hostnames"].append("prow.tidb.net")
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "shared")
+
+    def test_member_target(self):
+        self.portal["targetRefs"][0]["name"] = "other"
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_no_duplicate_policy(self):
+        self.docs.append(next(d for d in self.docs if d["kind"] == "SecurityPolicy"))
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, sessions.ACTIVE)

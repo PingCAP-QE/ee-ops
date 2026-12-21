@@ -38,6 +38,11 @@ jobs:
       - name: Verify browser route CSRF policies
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_route_csrf.sh
+      - name: Verify GCP browser session membership
+        if: matrix.path == 'apps'
+        run: |
+          python3 scripts/check_gcp_oidc_sessions.py
+          python3 -m unittest discover -s scripts/tests -p test_gcp_oidc_sessions.py -v
       - name: Verify authenticated GKE-to-Envoy backend TLS
         if: matrix.path == 'infrastructure'
         run: |
