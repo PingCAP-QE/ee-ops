@@ -14,8 +14,6 @@ def read_yaml(path):
 
 def check():
     directory = Path("apps/_base/github-token-broker-policy")
-    if not directory.exists():  # Bootstrap precedes the encrypted policy.
-        return True
     policy = directory / "policy.sops.yaml"
     if list(directory.iterdir()) != [policy] or policy.is_symlink():
         return False

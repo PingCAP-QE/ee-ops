@@ -6,6 +6,7 @@ resources:
   - external-secret-credentials.yaml
   - external-secret-policy.yaml
   - external-secret-policy-sops.yaml
+  - policy-sync.yaml
   - tls.yaml
   - release.yaml
   - httproute.yaml

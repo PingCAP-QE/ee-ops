@@ -1,0 +1,20 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: github-token-broker-policy
+spec:
+  interval: 5m
+  retryInterval: 1m
+  timeout: 2m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  path: ./apps/_base/github-token-broker-policy
+  targetNamespace: github-token-broker
+  prune: true
+  wait: true
+  decryption:
+    provider: sops
+    secretRef:
+      name: github-token-broker-policy-sops
