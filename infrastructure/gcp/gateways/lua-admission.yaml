@@ -1,0 +1,40 @@
+# Lua runs inside every Envoy process handling the selected traffic. Permit
+# only Flux to publish one inline script on our internal gateway. In particular,
+# don't allow indirection through a separately writable ConfigMap.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-envoy-lua
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.envoyproxy.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["envoyextensionpolicies"]
+  validations:
+    - expression: >-
+        (!has(object.spec.lua) &&
+          !(request.namespace == 'infra' && object.metadata.name == 'prow-browser-cookies')) ||
+        (request.namespace == 'infra' &&
+          object.metadata.name == 'prow-browser-cookies' &&
+          request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller' &&
+          has(object.spec.lua) && size(object.spec.lua) == 1 &&
+          object.spec.lua[0].type == 'Inline' && has(object.spec.lua[0].inline) &&
+          !has(object.spec.lua[0].valueRef) &&
+          has(object.spec.targetRefs) && size(object.spec.targetRefs) == 1 &&
+          object.spec.targetRefs[0].group == 'gateway.networking.k8s.io' &&
+          object.spec.targetRefs[0].kind == 'Gateway' &&
+          object.spec.targetRefs[0].name == 'eg-internal' &&
+          !has(object.spec.targetRefs[0].sectionName) &&
+          !has(object.spec.targetRef) && !has(object.spec.targetSelectors))
+      message: Only Flux may install the inline Prow cookie filter on infra/eg-internal.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-envoy-lua
+spec:
+  policyName: gcp-envoy-lua
+  validationActions: [Deny]

@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - secret-generator
   - gateways
+  - gateways/lua-admission.yaml
   - kyverno
   - cert-manager
   - external-secrets
