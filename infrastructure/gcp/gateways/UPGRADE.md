@@ -155,32 +155,38 @@ retired. Review the session guard separately before introducing a suffix.
 
 ## Prow application cookie boundary
 
-Install the Lua admission policy before enabling Lua. Check the controller
-rollout and the negative admission test before attaching the extension.
-Require an Accepted policy for the current generation, zero new xDS
-rejections or Lua errors on both proxies, healthy HTTPS endpoints and
-unchanged anonymous responses. Exercise OAuth callback, refresh, logout,
-Deck sessions and approval CSRF in an isolated environment. Recheck the
-generated route names and filter order on every gateway upgrade.
+Portal and TiBuild share OIDC cookies using the same host-only suffix.
+Keep the two hostnames independent. The gateway must consume credentials
+before business traffic loses its Cookie header. On every new Prow rule,
+remove Cookie on the upstream request and Set-Cookie on the upstream
+response with HTTPRoute header modifiers. Merge removals with any existing
+identity header checks. Preserve OAuth callbacks, refresh and logout.
+For gRPC external authorization, explicitly allow only the needed headers
+in headersToExtAuth. The check runs before the router strips cookies.
 
-Only Deck rule 0 and approval grants rule 0 retain named application
-cookies. The gateway handles its own session cookies. Do not attach a
-more specific extension that overrides the filter or route to an upstream
-based on Cookie. Changing a routing header could trigger route reselection.
-The filter cannot isolate same-origin scripts or direct GKE routes.
+Only the Deck rule (prow/prow rule 0) and approval grants rule
+(dl-approval/dl-approval-grants rule 0) are trusted to receive matching
+host cookies and set cookies on the host. Keep these applications in
+the same trust boundary as the gateway. Do not log cookies. Reassess
+the exception on ownership or backend changes. Hook, Owners and TiChi
+must not inherit the Deck exception. Keep Dashboard login independent.
+Direct GKE routes and same-origin scripts are outside this control.
 
-If a regression occurs, stop the rollout. If sharing is active, withdraw
-it using fresh independent suffixes first. Revert any dependent conflict
-routes, then revert the extension and filter order together via GitOps.
-Verify removal on both replicas before disabling Lua and rolling the
-controller. Keep admission in place until Lua is disabled. Never remove
-the extension while relying on shared cookies for isolation.
+The two conflict routes return 400 for duplicate ee-apps-v1 session
+fields before OAuth can choose a value. They have no application backend.
+Keep route methods, paths and suffix synchronized. Only remove the
+duplicate fields on the affected host. Never clear all site cookies.
 
-The two conflict routes reject duplicate ee-apps-v1 session fields on
-browser methods before OAuth chooses a value. They have no backend.
-The Lua filter terminates these requests before changing Cookie. Keep
-route names, methods, application paths and the suffix synchronized with
-the session policy. Affected users should remove only the duplicate
-ee-apps-v1 cookies for that hostname and sign in again. Do not clear all
-site cookies. If rollback is necessary, withdraw sharing before reverting
-the conflict routes.
+For rollout, verify every rendered route and both TiBuild authorization
+policies before removing the extension and its filter ordering. Wait
+for deletion, fresh accepted route status, healthy endpoints and both
+proxies to stop executing Lua before disabling the controller feature.
+Keep the admission guard in place. Test both login directions, logout,
+refresh, Deck login, approval CSRF and machine JWT independently.
+
+If a route fails, keep native filters on unaffected routes. To restore
+the old boundary, first restore the restricted admission exception and
+controller support from the previous revisions, verify the controller,
+then restore the extension and ordering together. Verify both proxies
+before reverting native removals. For an identity mix-up, withdraw
+sharing using fresh distinct suffixes and retain application filtering.

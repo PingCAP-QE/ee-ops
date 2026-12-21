@@ -1,4 +1,4 @@
-"""Check the backend identities relied on by the Gateway cookie filter."""
+"""Guard native Prow cookie filtering and its two trusted exceptions."""
 from fnmatch import fnmatchcase
 import sys
 import unittest
@@ -9,17 +9,11 @@ from check_gcp_gateway_tls import render, yaml_objects, ROOT
 
 
 class CookieBoundary(unittest.TestCase):
-    def test_filter_and_backend_identity(self):
+    def test_filter_order(self):
         objects = render("infrastructure/gcp/gateways/config")
         proxy, = [o["spec"] for o in objects if o["kind"] == "EnvoyProxy" and o["metadata"]["name"] == "internal"]
         self.assertEqual(proxy["filterOrder"], [
             {"name": "envoy.filters.http.ext_authz", "after": "envoy.filters.http.jwt_authn"},
-            {"name": "envoy.filters.http.lua", "before": "envoy.filters.http.ext_authz"},
-        ])
-        ext, = [o for o in objects if o["kind"] == "EnvoyExtensionPolicy"]
-        self.assertEqual(ext["metadata"]["name"], "prow-browser-cookies")
-        self.assertEqual(ext["spec"]["targetRefs"], [
-            {"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": "eg-internal"}
         ])
 
     def test_native_cookie_boundary(self):
@@ -109,8 +103,7 @@ class CookieBoundary(unittest.TestCase):
     def test_no_other_extension_or_cookie_routing(self):
         # Changing a header after authorization must never select a new backend.
         paths = [p for tree in ("apps/gcp", "infrastructure/gcp")
-                 for p in (ROOT / tree).rglob("*.yaml")
-                 if p != ROOT / "infrastructure/gcp/gateways/config/prow-browser-cookies.yaml"]
+                 for p in (ROOT / tree).rglob("*.yaml")]
         for o in yaml_objects(sorted(paths)):
             if not o:
                 continue
