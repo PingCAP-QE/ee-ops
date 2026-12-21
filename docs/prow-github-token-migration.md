@@ -115,8 +115,13 @@ Roll back the job first, then withdraw grants after running Pods exit.
 | prow-collect-cse | periodic-collect-case-runs-cse |
 
 
-These are candidate permission ceilings based on the operations, pending
-installation and runtime checks. Keep the job Secret while consumers remain.
+Both GCP broker replicas loaded the reviewed grants. Check the target list
+against active membership repositories before adding an OWNERS destination.
+The lifecycle jobs use the JSON array of repository names in
+`prow-community-lifecycle-repositories` to avoid publishing private names.
+Keep it in sync with both caller grants. Label sync groups the explicit
+targets by installation. Each reader receives only its own token file.
+Keep the job Secret until the last consumer has drained.
 
 | Jobs | Count | Target and migration constraints |
 | --- | ---: | --- |
@@ -125,7 +130,7 @@ installation and runtime checks. Keep the job Secret while consumers remain.
 | update-submodule-* and push-update-submodule-in-tidb | 3 | Read pingcap/ng-monitoring or pingcap-inc/enterprise-extensions contents. Write contents and pull_requests on pingcap/monitoring or pingcap/tidb respectively. Split source and destination clients. |
 | auto-handle-tidb-test-pr | 1 | Read pingcap/tidb PRs and commits. Comment on PRs and merge in PingCAP-QE/tidb-test with pull_requests and contents write. Check merge policy for the App identity. |
 | post-configs-label-sync | 1 | Issues write for the 12 explicit targets across pingcap, tikv and ti-community-infra. Partition the file-based client by installation and repository. |
-| periodic-ti-community-infra-stale and -rotten | 2 | Replace organization-wide search with reviewed repo lists. Issues write for comments, verify PR coverage and preserve the shared comment limit. |
+| periodic-ti-community-infra-stale and -rotten | 2 | Issues write for the 14 reviewed repositories. Keep a single search and a ten-comment ceiling per job. |
 
 After both clusters have zero rendered consumers, remove the two job
 ExternalSecrets, check other users of the backing credential and rotate or
