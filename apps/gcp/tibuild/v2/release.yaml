@@ -160,6 +160,9 @@ spec:
                   - X-User-Id
                   - X-User-Email
                   - X-User-Name
+                  - Cookie
+            - type: ResponseHeaderModifier
+              responseHeaderModifier: {remove: [Set-Cookie]}
         - matches:
             - path:
                 type: PathPrefix
@@ -177,6 +180,9 @@ spec:
                   - X-User-Id
                   - X-User-Email
                   - X-User-Name
+                  - Cookie
+            - type: ResponseHeaderModifier
+              responseHeaderModifier: {remove: [Set-Cookie]}
         - matches:
             - path:
                 type: PathPrefix
@@ -194,6 +200,9 @@ spec:
                   - X-User-Id
                   - X-User-Email
                   - X-User-Name
+                  - Cookie
+            - type: ResponseHeaderModifier
+              responseHeaderModifier: {remove: [Set-Cookie]}
         - matches:
             - path:
                 type: Exact
@@ -211,3 +220,6 @@ spec:
                   - X-User-Id
                   - X-User-Email
                   - X-User-Name
+                  - Cookie
+            - type: ResponseHeaderModifier
+              responseHeaderModifier: {remove: [Set-Cookie]}

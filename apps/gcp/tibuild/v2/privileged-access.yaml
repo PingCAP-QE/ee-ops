@@ -44,6 +44,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /api/v2/publish
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -57,6 +61,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /api/v2/hotfix
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -70,6 +78,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /api/v2/artifact
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -88,6 +100,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /api/v2/tidbcloud
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -105,6 +121,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -120,6 +140,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -135,6 +159,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
@@ -150,6 +178,10 @@ spec:
             path:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: v2-tibuild-v2
           port: 80

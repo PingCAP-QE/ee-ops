@@ -26,6 +26,8 @@ spec:
               - X-User-Id
               - X-User-Email
               - X-User-Name
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: ee-portal
           namespace: ee-portal

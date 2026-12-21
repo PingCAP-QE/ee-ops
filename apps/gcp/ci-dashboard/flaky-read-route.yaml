@@ -24,6 +24,10 @@ spec:
             path:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/top-cases
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: ci-dashboard
           port: 80
@@ -40,6 +44,10 @@ spec:
             path:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/pages/flaky/period_comparison
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: ci-dashboard
           port: 80
@@ -56,6 +64,10 @@ spec:
             path:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/pages/flaky/issue_case_rates
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
         - name: ci-dashboard
           port: 80
