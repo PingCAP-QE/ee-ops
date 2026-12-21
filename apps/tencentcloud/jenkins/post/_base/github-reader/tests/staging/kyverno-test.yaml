@@ -1,7 +1,7 @@
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
-  name: github-reader-production
+  name: github-reader-staging
 policies:
   - ../../restrict-reader.yaml
 resources:
@@ -14,5 +14,9 @@ results:
     result: fail
   - policy: restrict-jenkins-github-reader
     resources: [ordinary]
+    kind: Pod
+    result: skip
+  - policy: restrict-jenkins-github-reader
+    resources: [override, projection, host, privileged, secret, sidecar, implicit, untrusted-image]
     kind: Pod
     result: fail

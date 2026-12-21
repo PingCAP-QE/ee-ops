@@ -14,7 +14,6 @@ spec:
       name: eg-internal
       namespace: infra
   hostnames:
-    - prow.tidb.net
     - prow.pingcap.net
   rules:
     # The browser route matches GET too. Matching both the method and Bearer

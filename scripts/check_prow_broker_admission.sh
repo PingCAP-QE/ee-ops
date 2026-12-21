@@ -34,7 +34,7 @@ expect_denial() {
 
 check_webhook "$gcp" restrict-prow-broker-writers pods
 check_webhook "$tke" reserve-gcp-broker-writers serviceaccounts
-for fixture in owners unlabeled pull; do
+for fixture in owners unlabeled pull snapshot lts; do
   yq "select(.metadata.name == \"$fixture\") | .metadata.name = \"broker-check-$fixture\"" "$fixtures" |
     expect_denial "$gcp" restrict-prow-broker-writers
 done

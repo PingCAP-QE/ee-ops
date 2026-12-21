@@ -77,7 +77,24 @@ enabling the jobs. On rollback, revert the CI jobs and remove the three
 broker rules before retiring these identities. Keep the shared PAT for
 the remaining jobs, including the separate CSE collector.
 
-## Remaining 17 jobs after both rollouts
+## GCP Monitoring snapshot updates (six periodics)
+
+Grant both accounts below `contents: write` and `pull_requests: write` on
+`pingcap/monitoring` only. Grant both gateway invocation rights. The two
+profiles use the same generator, which accepts one read token per run.
+
+| Account | Snapshot read token | Scheduled targets |
+| --- | --- | --- |
+| prow-monitoring-master | Additional single-repository contents read on the private component listed in master monitoring.yaml | master |
+| prow-monitoring-release | contents read on pingcap/monitoring | 9.0 beta, 8.5, 8.1, 7.5, 7.1 |
+
+Public inputs need no additional grants. Check the private component uses
+an App installation token before enabling master. Verify the release identity
+cannot read it. The jobs request a separate writer only for changed snapshots.
+Test both admission profiles with `scripts/check_prow_broker_admission.sh`.
+On rollback, revert CI and drain active jobs before withdrawing the grants.
+
+## Remaining 11 jobs after the Monitoring rollout
 
 These are candidate permission ceilings based on the operations, pending
 installation and runtime checks. Keep the job Secret while consumers remain.
@@ -85,7 +102,6 @@ installation and runtime checks. Keep the job Secret while consumers remain.
 | Jobs | Count | Target and migration constraints |
 | --- | ---: | --- |
 | periodic-collect-case-runs-cse | 1 | ID 492109999, actions read for runs and artifact downloads. |
-| periodic-update-pingcap-monitoring* | 6 | Separate snapshot input reads (inventory upstream repos first) from contents and pull_requests write on pingcap/monitoring. Replace interactive gh login and refresh before push. |
 | create-updating-owners-pr* | 3 | Read pingcap/community or tikv/community membership. Mint contents and pull_requests write separately for each reviewed destination from membership data, including pingcap/tidb release-8.5. |
 | update-submodule-* and push-update-submodule-in-tidb | 3 | Read pingcap/ng-monitoring or pingcap-inc/enterprise-extensions contents. Write contents and pull_requests on pingcap/monitoring or pingcap/tidb respectively. Split source and destination clients. |
 | auto-handle-tidb-test-pr | 1 | Read pingcap/tidb PRs and commits. Comment on PRs and merge in PingCAP-QE/tidb-test with pull_requests and contents write. Check merge policy for the App identity. |

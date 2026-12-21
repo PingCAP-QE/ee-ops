@@ -47,7 +47,7 @@ spec:
     server:
       # prod2 only keeps the two TiUP publish workers. The API has no consumers:
       # internal2-do.pingcap.net/tibuild has zero upstream requests, and all
-      # CI/ops clients use prow.tidb.net or the in-cluster gcp service.
+      # CI/ops clients use prow.pingcap.net or the in-cluster gcp service.
       enabled: false
       debug: false
       config:

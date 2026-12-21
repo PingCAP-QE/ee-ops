@@ -1,0 +1,6 @@
+# Reserved for private build dependencies. Keep OCI publishing credentials
+# on the separate writer identity when the pipeline switches to this account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: build-reader

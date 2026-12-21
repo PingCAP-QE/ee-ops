@@ -7,9 +7,8 @@ resources:
   - tiflash
   - tiflow
   - tikv
-  - reader
 # Staging keeps its ordinary agent pool. It must not create, patch or exec
-# into agents in the legacy production agent namespaces.
+# into agents in these three production namespaces.
 patches:
   - target:
       kind: RoleBinding

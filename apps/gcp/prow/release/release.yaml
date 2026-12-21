@@ -221,7 +221,8 @@ spec:
             secretKeyJenkinsUser: ${JENKINS_OPERATOR_0_AUTH_SEC_KEY_USER}
             secretKeyJenkinsToken: ${JENKINS_OPERATOR_0_AUTH_SEC_KEY_TOKEN}
         - name: jenkins-1
-          replicaCount: 1
+          # No effective master=1 jobs. Preserve the index and auth for rollback.
+          replicaCount: 0
           autoscaling:
             enabled: false
           skipReport: true

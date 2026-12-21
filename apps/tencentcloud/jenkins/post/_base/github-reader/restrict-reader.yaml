@@ -1,0 +1,47 @@
+# Reserve the identity for production. No token-bearing template is approved.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-jenkins-github-reader
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  matchConditions:
+    - name: reader
+      expression: |
+        has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'github-reader'
+  validations:
+    - expression: |
+        request.operation != 'CREATE' ||
+        request.userInfo.username == 'system:serviceaccount:jenkins:jenkins'
+      message: Only the production Jenkins controller may select github-reader.
+    - expression: |
+        has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken &&
+        (!has(object.spec.volumes) || object.spec.volumes.all(v, has(v.emptyDir)))
+      message: Reader probes must disable token automount and use only emptyDir volumes.
+    - expression: |
+        !object.spec.?hostNetwork.orValue(false) &&
+        !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false) &&
+        !has(object.spec.ephemeralContainers) &&
+        !has(object.spec.initContainers) && size(object.spec.containers) == 1 &&
+        object.spec.containers.all(c,
+          !c.?securityContext.privileged.orValue(false) &&
+          !has(c.envFrom) &&
+          (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))
+      message: Reader probes require one unprivileged container without host namespaces or Secret imports.
+    # Pin the current Tencent inbound agent for tokenless checks only.
+    - expression: |
+        object.spec.containers.all(c, c.image == 'docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93')
+      message: Reader probes require the reviewed Jenkins agent image.
