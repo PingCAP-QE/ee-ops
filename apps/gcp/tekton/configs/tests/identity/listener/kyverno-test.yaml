@@ -1,0 +1,34 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: identity-listener
+policies:
+  - ../../../identity-policies.yaml
+resources:
+  - ../objects.yaml
+userinfo: user.yaml
+results:
+  - policy: bind-tekton-pipeline-identities
+    kind: PipelineRun
+    resources: [untouched, checkout, linux, legacy]
+    result: pass
+  - policy: bind-tekton-pipeline-identities
+    kind: PipelineRun
+    resources: [bot-writer, swapped, global, inline]
+    result: fail
+  - policy: bind-tekton-task-identities
+    kind: TaskRun
+    resources: [legacy-collect, collect]
+    result: pass
+  - policy: bind-tekton-task-identities
+    kind: TaskRun
+    resources: [images, clone, old-build, standalone, remote, build, publish, wrong, inline-task]
+    result: fail
+  - policy: bind-tekton-pod-identities
+    kind: Pod
+    resources: [ordinary]
+    result: pass
+  - policy: bind-tekton-pod-identities
+    kind: Pod
+    resources: [old-collect-pod, agent, release, reader-secret, env-secret]
+    result: fail
