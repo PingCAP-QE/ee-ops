@@ -27,10 +27,9 @@ Port-forwarding does not provide this API. Do not add the Portal namespace
 to the TiBuild ingress policy. No backend authorization, database or
 service-account credentials are required for static content.
 
-Keep the existing `/tibuild/web` available. Expanding the Portal audience
-does not enable the legacy redirect. To restore the pilot audience, revert
-the authorization rule and matching guard together. Keep the shared session
-and TiBuild policy unchanged.
+Publish `https://prow.pingcap.net/web/tibuild` directly to Workspace users.
+Existing `/tibuild/web` links still serve the standalone UI on each host.
+To restore the pilot audience, revert the authorization rule and matching guard.
 
 ## Browser session checks
 
