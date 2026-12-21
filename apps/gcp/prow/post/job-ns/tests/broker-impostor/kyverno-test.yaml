@@ -13,6 +13,6 @@ results:
     kind: Pod
     result: pass
   - policy: restrict-prow-broker-writers
-    resources: [owners, pull, wrong, unlabeled]
+    resources: [owners, snapshot, lts, pull, wrong, unlabeled, wrong-profile, pull-snapshot, unknown]
     kind: Pod
     result: fail
