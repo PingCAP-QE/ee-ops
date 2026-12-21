@@ -61,3 +61,14 @@ spec:
   containers:
     - name: test
       image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlabeled
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: prow-owners-tidb
+  containers:
+    - name: test
+      image: busybox
