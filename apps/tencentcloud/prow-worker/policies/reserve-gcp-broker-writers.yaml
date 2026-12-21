@@ -28,6 +28,7 @@ spec:
     - expression: |
         !(object.metadata.name in [
           'prow-owners-tidb', 'prow-owners-tiflash', 'prow-owners-ticdc',
-          'prow-owners-tiflow', 'prow-gomod-tidb', 'prow-gomod-tiflow'
+          'prow-owners-tiflow', 'prow-gomod-tidb', 'prow-gomod-tiflow',
+          'prow-monitoring-master', 'prow-monitoring-release'
         ])
       message: These GitHub broker ServiceAccounts are reserved for GCP Prow.

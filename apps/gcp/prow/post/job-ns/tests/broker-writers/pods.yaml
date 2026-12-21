@@ -72,3 +72,78 @@ spec:
   containers:
     - name: test
       image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: snapshot
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-update-pingcap-monitoring
+spec:
+  serviceAccountName: prow-monitoring-master
+  containers:
+    - name: check
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lts
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-update-pingcap-monitoring-lts-8.5
+spec:
+  serviceAccountName: prow-monitoring-release
+  containers:
+    - name: check
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-profile
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-update-pingcap-monitoring-lts-8.5
+spec:
+  serviceAccountName: prow-monitoring-master
+  containers:
+    - name: check
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pull-snapshot
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/job: periodic-update-pingcap-monitoring
+spec:
+  serviceAccountName: prow-monitoring-master
+  containers:
+    - name: check
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unknown
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+    prow.k8s.io/job: periodic-update-pingcap-monitoring-lts-6.1
+spec:
+  serviceAccountName: prow-monitoring-release
+  containers:
+    - name: check
+      image: busybox

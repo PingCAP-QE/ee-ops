@@ -15,3 +15,15 @@ kind: ServiceAccount
 metadata:
   name: default
   namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-monitoring-master
+  namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-monitoring-release
+  namespace: prow-test-pods

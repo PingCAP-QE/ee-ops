@@ -8,7 +8,7 @@ resources:
   - accounts.yaml
 results:
   - policy: reserve-gcp-broker-writers
-    resources: [prow-owners-tidb, prow-gomod-tiflow]
+    resources: [prow-owners-tidb, prow-gomod-tiflow, prow-monitoring-master, prow-monitoring-release]
     kind: ServiceAccount
     result: fail
   - policy: reserve-gcp-broker-writers
