@@ -7,6 +7,8 @@ resources:
   - restrict-prow-job-pod-credentials-org-token.yaml
   - restrict-prow-job-pod-credentials-org-ssh.yaml
   - restrict-prow-job-pod-credentials-project.yaml
+  - restrict-prow-broker-writers.yaml
+  - broker-writers.yaml
   - rbac.yaml
   - secrets
 

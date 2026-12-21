@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: owners
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/type: postsubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb
+    prow.k8s.io/job: sync-owners-to-release-branches
+spec:
+  serviceAccountName: prow-owners-tidb
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pull
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb
+    prow.k8s.io/job: sync-owners-to-release-branches
+spec:
+  serviceAccountName: prow-owners-tidb
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/type: postsubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb
+    prow.k8s.io/job: sync-owners-to-release-branches
+spec:
+  serviceAccountName: prow-owners-tiflow
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ordinary
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/type: postsubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb
+    prow.k8s.io/job: sync-owners-to-release-branches
+spec:
+  serviceAccountName: default
+  containers:
+    - name: test
+      image: busybox

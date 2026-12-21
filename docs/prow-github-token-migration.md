@@ -1,0 +1,72 @@
+# Prow job GitHub credentials
+
+Baseline is PingCAP-QE/ci cc1a8145d. Counting jobs after resolving YAML merges
+and aliases gives 37 consumers of the job namespace Secret (23 default, 14
+explicit TKE). Count a job only once even if both decoration and a container
+use it. The unused pingcap-inc/tidb Kubernetes anchor contributes zero.
+This inventory excludes control-plane credentials.
+
+## First rollout (six default-cluster postsubmits)
+
+Each row needs one GitHub App installation covering the target and both
+`contents: write` and `pull_requests: write` in the **same** rule. The latter
+also permits [labeling a PR](https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue).
+Grant no separate issues write permission. The source repository in the
+admission policy is not necessarily the repository the job updates.
+
+| ServiceAccount in prow-test-pods | Write target | Operation |
+| --- | --- | --- |
+| prow-owners-tidb | pingcap/tidb | sync OWNERS to release branches |
+| prow-owners-tiflash | pingcap/tiflash | same |
+| prow-owners-ticdc | pingcap/ticdc | same |
+| prow-owners-tiflow | pingcap/tiflow | same |
+| prow-gomod-tiflow | pingcap/ticdc | update TiFlow dependency |
+| prow-gomod-tidb | pingcap-inc/enterprise-plugin | sync Go modules, including a separate contents read request for private checkout |
+
+1. Sync the GCP job namespace. Check the policy is ready and a forged Pod
+   cannot select a writer. Confirm the default build cluster authenticates
+   Pod creation as `system:serviceaccount:prow:prow-pcm`. The policy assumes
+   trusted ProwJob creation and reviewed postsubmit definitions.
+2. The broker reads the externally managed `github-token-broker-policy`.
+   Append one entry per row under its existing rules, following this example.
+   Check for overlapping broader rules and confirm the gateway permits each
+   caller. Do not grant the default SA write access.
+
+   ```yaml
+   - caller:
+       namespace: prow-test-pods
+       service_account: prow-owners-tidb
+     allow:
+       - owner: pingcap
+         repositories: [tidb]
+         max_permissions:
+           contents: write
+           pull_requests: write
+   ```
+
+3. Verify policy refresh and App coverage before deploying CI. Check issuance
+   for each target and rejection for a different private repo or extra write
+   permission. Check private checkout uses App credentials. Confirm PR creation,
+   labels, bot-triggered checks and branch protection on the first runs.
+   Roll back CI first, drain running jobs, then remove the external grants
+   before retiring the identities and admission guard.
+
+## Remaining 31 jobs after the first rollout
+
+These are candidate permission ceilings based on the operations, pending
+installation and runtime checks. Keep the job Secret while consumers remain.
+
+| Jobs | Count | Target and migration constraints |
+| --- | ---: | --- |
+| periodic-reporter-flaky-tests-* (TKE) | 14 | pingcap/tidb, tikv/pd and CSE (repository ID 492109999). Issue search, creation, comments, labels and reopen need issues write. Pin the current CSE name before minting and verify ID. |
+| periodic-collect-case-runs-cse | 1 | ID 492109999, actions read for runs and artifact downloads. |
+| periodic-update-pingcap-monitoring* | 6 | Separate snapshot input reads (inventory upstream repos first) from contents and pull_requests write on pingcap/monitoring. Replace interactive gh login and refresh before push. |
+| create-updating-owners-pr* | 3 | Read pingcap/community or tikv/community membership. Mint contents and pull_requests write separately for each reviewed destination from membership data, including pingcap/tidb release-8.5. |
+| update-submodule-* and push-update-submodule-in-tidb | 3 | Read pingcap/ng-monitoring or pingcap-inc/enterprise-extensions contents. Write contents and pull_requests on pingcap/monitoring or pingcap/tidb respectively. Split source and destination clients. |
+| auto-handle-tidb-test-pr | 1 | Read pingcap/tidb PRs and commits. Comment on PRs and merge in PingCAP-QE/tidb-test with pull_requests and contents write. Check merge policy for the App identity. |
+| post-configs-label-sync | 1 | Issues write for the 12 explicit targets across pingcap, tikv and ti-community-infra. Partition the file-based client by installation and repository. |
+| periodic-ti-community-infra-stale and -rotten | 2 | Replace organization-wide search with reviewed repo lists. Issues write for comments, verify PR coverage and preserve the shared comment limit. |
+
+After both clusters have zero rendered consumers, remove the two job
+ExternalSecrets, check other users of the backing credential and rotate or
+revoke it. GCS uploads and Workload Identity require separate remediation.
