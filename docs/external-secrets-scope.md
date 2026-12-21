@@ -74,9 +74,9 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `gcp` | 22 | 22 | 0 | 78 | 57 |
-| `tencentcloud` | 17 | 17 | 0 | 41 | 37 |
+| `tencentcloud` | 17 | 17 | 0 | 42 | 38 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **132** | **91** |
+| **Total** | **45** | **45** | **0** | **133** | **92** |
 
 ### Consumers by namespace
 
@@ -125,7 +125,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `jenkins-tiflow` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `jenkins-tikv` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `kafka` | APP | 1 | `tencentcloud_cloudevents_kafka_password` |
-| `prow-test-pods` | CI | 7 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-token` |
+| `prow-test-pods` | CI | 8 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `github-bot-token`, `prow-flaky-cse-repository` |
 | `tibuild` | APP | 3 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `github-bot-token`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbx-ops-client-tibuild-v2-basic-auth` |
 | `zot` | APP | 3 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
 
@@ -159,7 +159,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
 | CORE | `ee-gcp-sm` | `github-token-broker`, `infra` | 4 | 4 |
-| CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 9 | 11 |
+| CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 10 | 12 |
 | JENKINS | `ee-gcp-sm-ci-app` | `jenkins` | 10 | 8 |
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
 | APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 12 | 19 |
@@ -255,6 +255,7 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `prod2_zot_s3` | `prod2` | `zot` |
 | `prod2_zot_sessionKeys_json` | `prod2` | `zot` |
 | `prod2_zot_sync_auth_credentials_json` | `prod2` | `zot` |
+| `prow-flaky-cse-repository` | `tencentcloud` | `prow-test-pods` |
 | `tcms_public_api_json` | `gcp` | `tibuild` |
 | `tencentcloud_ci_dashboard_db_json` | `tencentcloud` | `ee-cd` |
 | `tencentcloud_ci_terraform_creds` | `gcp` | `flux-system`, `prow-test-pods` |
