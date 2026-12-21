@@ -109,6 +109,20 @@ jobs:
         run: |
           bash scripts/check_ci_dashboard_auth_config.sh
           python3 -m unittest discover -s scripts/tests -p test_ci_dashboard_auth_config.py -v
+      - name: Check Tekton build reader isolation
+        if: matrix.path == 'apps'
+        run: |
+          set -o pipefail
+          kustomize build apps/gcp/tekton/configs | yq eval --no-doc -j -I=0 '.' - |
+            jq -se '
+              ([.[] | select(.kind == "ServiceAccount" and .metadata.name == "build-reader")] |
+                length == 1 and all(.[];
+                  (.secrets // [] | length) == 0 and
+                  (.imagePullSecrets // [] | length) == 0 and
+                  .metadata.annotations["iam.gke.io/gcp-service-account"] == null)) and
+              all(.[] | select(.kind == "RoleBinding" or .kind == "ClusterRoleBinding");
+                all(.subjects[]?; .kind != "ServiceAccount" or .name != "build-reader"))
+            '
       - name: Verify RBAC for Group system:authenticated
         if: matrix.path == 'apps'
         run: bash scripts/check_gcp_rbac_system_authenticated.sh
