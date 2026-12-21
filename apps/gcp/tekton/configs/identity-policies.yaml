@@ -44,7 +44,7 @@ spec:
             (t.serviceAccountName == 'github-bot' && t.pipelineTaskName == 'checkout') ||
             (t.serviceAccountName == 'image-releaser' && t.pipelineTaskName in ['build-binaries', 'build-images', 'deliver-images']) ||
             (t.serviceAccountName == 'build-reader' && t.pipelineTaskName == 'build-binaries') ||
-            (t.serviceAccountName == 'oci-writer' && t.pipelineTaskName in ['publish-binaries', 'build-images']))
+            (t.serviceAccountName == 'oci-writer' && t.pipelineTaskName == 'build-images'))
         )
       message: Only the build listener may bind the Linux build reader and OCI publishers to their designated tasks.
 ---
@@ -80,7 +80,7 @@ spec:
             object.spec.taskRef.name in ['pingcap-build-binaries-linux', 'pingcap-build-images', 'pingcap-deliver-images', 'multi-arch-image-collect']) ||
           (object.spec.serviceAccountName == 'build-reader' && object.spec.taskRef.name == 'pingcap-build-binaries-linux') ||
           (object.spec.serviceAccountName == 'oci-writer' &&
-            object.spec.taskRef.name in ['pingcap-publish-binaries', 'pingcap-build-images', 'multi-arch-image-collect'])
+            object.spec.taskRef.name in ['pingcap-build-images', 'multi-arch-image-collect'])
         )
       message: The protected identity requires the matching local Task.
     - expression: |
