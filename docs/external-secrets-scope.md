@@ -73,10 +73,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 78 | 57 |
-| `tencentcloud` | 17 | 17 | 0 | 41 | 37 |
+| `gcp` | 22 | 22 | 0 | 79 | 58 |
+| `tencentcloud` | 17 | 17 | 0 | 42 | 38 |
 | `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **132** | **91** |
+| **Total** | **45** | **45** | **0** | **134** | **93** |
 
 ### Consumers by namespace
 
@@ -92,7 +92,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `ee-authz` | CORE | 2 | `ee-authzd-config`, `ee-openfga-backend` |
 | `ee-cd` | CI | 8 | `ga_offline_pkg_s3_json`, `gcp_dockerconfig_json_ee-releaser`, `gcp_prow_github_app_webhook_hmac`, `gcp_sa_json_ee-releaser`, `gcp_tibuild_cloudevent_hmac`, `github-bot-ssh-rsa-json`, `github-bot-token`, `github-bot-username`, `tidbx-delivery-github-issue` |
 | `flux-system` | CORE | 1 | `tencentcloud_ci_terraform_creds` |
-| `github-token-broker` | CORE | 2 | `gha__system__github_app_private_key`, `github-token-broker-policy` |
+| `github-token-broker` | CORE | 3 | `gha__system__github_app_private_key`, `github-token-broker-policy`, `github-token-broker-policy-sops-gcp` |
 | `infra` | CORE | 2 | `gcp_wildcard_pingcap_net_cert_json`, `gcp_wildcard_tidb_net_cert_json` |
 | `jenkins` | JENKINS | 12 | `gcp_jenkins_cache_s3_json`, `github-bot-ssh-rsa-json`, `github-bot-token`, `github-bot-username`, `google-oauth2-client-jenkins`, `prod2_jenkins_beta_codecov_tokens_json`, `prod2_jenkins_beta_ks3util_config` |
 | `jenkins-pd` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
@@ -115,7 +115,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `cache` | APP | 3 | `ci_registry_auth_dockerconfig_json`, `tencentcloud_common_creds_json`, `tencentcloud_kellnr_admin_json` |
 | `cs` | APP | 2 | `tencentcloud_cloudevents_kafka_password`, `tencentcloud_kafka_cluster_ca`, `tencentcloud_test_case_run_dsn` |
 | `ee-cd` | CI | 1 | `tencentcloud_ci_dashboard_db_json` |
-| `github-token-broker` | CORE | 2 | `gha__system__github_app_private_key`, `github-token-broker-policy` |
+| `github-token-broker` | CORE | 3 | `gha__system__github_app_private_key`, `github-token-broker-policy`, `github-token-broker-policy-sops-tencentcloud` |
 | `infra` | CORE | 2 | `gcp_wildcard_pingcap_net_cert_json`, `gcp_wildcard_tidb_net_cert_json` |
 | `jenkins` | JENKINS | 10 | `github-bot-ssh-rsa-json`, `github-bot-token`, `github-bot-username`, `google-oauth2-client-jenkins`, `tencentcloud_common_creds_json`, `tencentcloud_jenkins_artifact_s3_json`, `tencentcloud_jenkins_cache_s3_json`, `tencentcloud_jenkins_codecov_tokens_json` |
 | `jenkins-pd` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
@@ -146,7 +146,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 14 | 13 |
+| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 15 | 14 |
 | CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 25 | 22 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
@@ -158,7 +158,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `github-token-broker`, `infra` | 4 | 4 |
+| CORE | `ee-gcp-sm` | `github-token-broker`, `infra` | 5 | 5 |
 | CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 9 | 11 |
 | JENKINS | `ee-gcp-sm-ci-app` | `jenkins` | 10 | 8 |
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
@@ -236,6 +236,8 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `github-bot-username` | `tencentcloud` | `jenkins` |
 | `github-token-broker-policy` | `gcp` | `github-token-broker` |
 | `github-token-broker-policy` | `tencentcloud` | `github-token-broker` |
+| `github-token-broker-policy-sops-gcp` | `gcp` | `github-token-broker` |
+| `github-token-broker-policy-sops-tencentcloud` | `tencentcloud` | `github-token-broker` |
 | `github__ti_security_bot__pat` | `gcp` | `tibuild` |
 | `google-oauth2-client-ee-apps` | `gcp` | `apps`, `dl`, `dl-approval`, `tekton-pipelines`, `tibuild` |
 | `google-oauth2-client-jenkins` | `gcp` | `jenkins` |
