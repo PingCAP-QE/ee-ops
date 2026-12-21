@@ -1,0 +1,36 @@
+# No RoleBindings. Enable broker identities only after the admission policy is ready.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-owners-tidb
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-gomod-tidb
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-owners-tiflash
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-owners-ticdc
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-owners-tiflow
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prow-gomod-tiflow
+automountServiceAccountToken: false

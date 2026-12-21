@@ -1,0 +1,18 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: broker-writers
+policies:
+  - ../../restrict-prow-broker-writers.yaml
+resources:
+  - pods.yaml
+userinfo: user.yaml
+results:
+  - policy: restrict-prow-broker-writers
+    resources: [owners, ordinary]
+    kind: Pod
+    result: pass
+  - policy: restrict-prow-broker-writers
+    resources: [pull, wrong]
+    kind: Pod
+    result: fail

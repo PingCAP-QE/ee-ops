@@ -1,0 +1,44 @@
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-prow-broker-writers
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  # ServiceAccount selection is immutable. Check the creator at admission,
+  # including Pods without Prow labels, before trusting any job metadata.
+  variables:
+    - name: writers
+      expression: |
+        {
+          'prow-owners-tidb': 'pingcap/tidb/sync-owners-to-release-branches',
+          'prow-gomod-tidb': 'pingcap/tidb/auto-sync-go-mods',
+          'prow-owners-tiflash': 'pingcap/tiflash/sync-owners-to-release-branches',
+          'prow-owners-ticdc': 'pingcap/ticdc/sync-owners-to-release-branches',
+          'prow-owners-tiflow': 'pingcap/tiflow/sync-owners-to-release-branches',
+          'prow-gomod-tiflow': 'pingcap/tiflow/auto-update-ticdc-gomod'
+        }
+  validations:
+    - expression: |
+        !has(object.spec.serviceAccountName) ||
+        !(object.spec.serviceAccountName in variables.writers) ||
+        (request.userInfo.username == 'system:serviceaccount:prow:prow-pcm' &&
+         has(object.metadata.labels) &&
+         object.metadata.labels[?'prow.k8s.io/type'].orValue('') == 'postsubmit' &&
+         object.metadata.labels[?'prow.k8s.io/refs.org'].orValue('') + '/' +
+         object.metadata.labels[?'prow.k8s.io/refs.repo'].orValue('') + '/' +
+         object.metadata.labels[?'prow.k8s.io/job'].orValue('') ==
+           variables.writers[object.spec.serviceAccountName])
+      message: Only the Prow controller may select the broker writer for its designated postsubmit.
