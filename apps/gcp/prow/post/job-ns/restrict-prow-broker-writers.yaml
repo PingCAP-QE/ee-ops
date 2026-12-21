@@ -12,6 +12,14 @@ spec:
   failurePolicy: Fail
   validationActions: [Audit, Deny]
   matchConstraints:
+    # Kyverno 1.18.2 builds a dedicated webhook for Exact. In the shared
+    # webhook the last policy overwrites both object selectors, intermittently
+    # narrowing this check to presubmit/batch. Never filter on Pod labels.
+    # https://github.com/kyverno/kyverno/blob/v1.18.2/pkg/controllers/webhook/validating.go#L23-L34
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
