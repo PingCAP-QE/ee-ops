@@ -37,6 +37,7 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
   require($policy.targetRefs == [{group:"gateway.networking.k8s.io",kind:"HTTPRoute",name:"ee-portal"}] and
     $policy.csrf == {} and
     $policy.oidc == {
+      cookieNames:{suffix:"ee-apps-v1"},
       provider:{issuer:"https://accounts.google.com"},
       clientIDRef:{name:"ee-portal-oidc"},clientSecret:{name:"ee-portal-oidc"},
       forwardIDToken:{header:"X-EE-Portal-ID-Token"},

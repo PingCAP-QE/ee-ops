@@ -3,9 +3,8 @@
 
 from check_gcp_gateway_tls import render
 
-# Changing this requires a separate rollout PR. The upgrade and Portal guards
-# independently prohibit activating a suffix during the infrastructure rollout.
-ACTIVE = "independent"
+# Change only together with the exact policy for the next rollout stage.
+ACTIVE = "portal"
 LEGACY = {"accessToken": "ee-apps-access-token", "idToken": "ee-apps-id-token"}
 SHARED = {"suffix": "ee-apps-v1"}
 STAGES = {
