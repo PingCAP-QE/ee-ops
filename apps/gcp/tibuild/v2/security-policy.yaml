@@ -56,12 +56,8 @@ spec:
       name: tibuild-v2-oidc
     clientSecret:
       name: tibuild-v2-oidc
-    # Use the same OIDC cookie names as the Portal route so browser API calls
-    # do not start a second redirect-based login flow. Envoy Gateway v1.9
-    # supports explicit names, but not the cookie name suffix form.
-    cookieNames:
-      accessToken: ee-apps-access-token
-      idToken: ee-apps-id-token
+    # Host-only. Share with Portal on prow.pingcap.net, never across hosts.
+    cookieNames: {suffix: ee-apps-v1}
     forwardIDToken:
       header: X-Authzd-Id-Token
     redirectURL: "https://%REQ(:authority)%/tibuild/oauth2/callback"

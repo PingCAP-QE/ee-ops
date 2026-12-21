@@ -4,7 +4,7 @@
 from check_gcp_gateway_tls import render
 
 # Change only together with the exact policy for the next rollout stage.
-ACTIVE = "portal"
+ACTIVE = "shared"
 LEGACY = {"accessToken": "ee-apps-access-token", "idToken": "ee-apps-id-token"}
 SHARED = {"suffix": "ee-apps-v1"}
 STAGES = {
