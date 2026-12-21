@@ -1,12 +1,11 @@
 # EE Portal
 
-The 1.x chart serves a static React bundle under `/web`. The pilot accepts
-GET and HEAD only on `https://prow.pingcap.net/web`. Google login and the
-verified Workspace email allowlist are enforced at the gateway. Adding a
-pilot user requires a policy review and matching regression test changes.
-Envoy Gateway 1.10.1 still scopes HMAC and expiry cookies to each policy by default.
-Use independent sessions and sign-out actions. The Portal opens the existing
-TiBuild browser entry in a separate tab if its session needs renewal.
+The 1.x chart serves a static React bundle under `/web`. The route accepts
+GET and HEAD only on `https://prow.pingcap.net/web`. The gateway verifies
+the Google ID token and requires the exact hosted domain `hd=pingcap.com`.
+All members of this Workspace are eligible, with no individual overrides.
+Portal and TiBuild share a session on this host. The TiBuild API continues
+to authorize requests independently, including the OpenFGA create check.
 
 The route, policy and dedicated OAuth Secret live in `apps`, which already
 has access to the EE Apps OAuth client. The named Service grant permits
@@ -28,19 +27,19 @@ Port-forwarding does not provide this API. Do not add the Portal namespace
 to the TiBuild ingress policy. No backend authorization, database or
 service-account credentials are required for static content.
 
-The experimental `modules/` and `generated/` directories remain only for
-legacy compiler checks. No registry is projected. Do not restore `/ee`
-or its proxy. A rollback withdraws the Portal route first, then reverts the
-image pin. Keep the existing `/tibuild/web` available throughout the pilot.
+Keep the existing `/tibuild/web` available. Expanding the Portal audience
+does not enable the legacy redirect. To restore the pilot audience, revert
+the authorization rule and matching guard together. Keep the shared session
+and TiBuild policy unchanged.
 
 ## Browser session checks
 
 Run `python3 scripts/check_gcp_oidc_sessions.py` from the repository root.
 CI verifies the rendered policy identities, route hosts, OAuth client
 sources, callbacks, logout paths and complete cookie settings. It never
-needs Secret data. The live contract is `independent`.
+needs Secret data. The live contract is `shared`.
 
-The test fixtures also cover a Portal-only suffix, shared login and a
+The test fixtures also cover independent login, a Portal-only suffix and a
 withdrawal with distinct new suffixes. Activating any of them requires
 a reviewed change to the active stage, the corresponding manifests and
 the existing upgrade and Portal guards.

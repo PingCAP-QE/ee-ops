@@ -22,7 +22,7 @@ class PortalRouteTest(unittest.TestCase):
     def check(self):
         return subprocess.run(["bash", self.guard], capture_output=True, text=True)
 
-    def test_pilot(self):
+    def test_workspace(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
         for file, before, after in [
@@ -37,7 +37,10 @@ class PortalRouteTest(unittest.TestCase):
             ("security-policy", "oidc:\n", "oidc:\n    passThroughAuthHeader: true\n"),
             ("security-policy", "oidc:\n", "oidc:\n    cookieNames: {idToken: ee-apps-id-token}\n"),
             ("security-policy", "defaultAction: Deny", "defaultAction: Allow"),
-            ("security-policy", "wuhui.zuo@", "other@"),
+            ("security-policy", "name: hd", "name: email"),
+            ("security-policy", "[pingcap.com]", "[pingcap.com, example.org]"),
+            ("security-policy", "[pingcap.com]", "[pingcap.com]\n              - name: email\n                values: [pilot@pingcap.com]"),
+            ("security-policy", "claims:\n              - name: hd\n                values: [pingcap.com]", "claims: []"),
             ("reference-grant", "kind: Service", "kind: Secret"),
         ]:
             with self.subTest(file=file, mutation=after):
