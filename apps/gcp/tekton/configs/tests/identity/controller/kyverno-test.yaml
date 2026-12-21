@@ -14,15 +14,15 @@ results:
     result: pass
   - policy: bind-tekton-pipeline-identities
     kind: PipelineRun
-    resources: [checkout, bot-writer, linux, swapped, global, legacy, inline]
+    resources: [checkout, bot-writer, retired-publisher, linux, swapped, global, legacy, inline]
     result: fail
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [images, clone, old-build, build, publish]
+    resources: [images, clone, old-build, build]
     result: pass
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [legacy-collect, standalone, remote, wrong, inline-task, collect]
+    resources: [publish, legacy-collect, standalone, remote, wrong, inline-task, collect]
     result: fail
   - policy: bind-tekton-pod-identities
     kind: Pod

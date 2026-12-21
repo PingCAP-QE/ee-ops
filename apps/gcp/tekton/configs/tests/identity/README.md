@@ -9,8 +9,13 @@ and an unrelated identity against the same resources.
 | --- | --- | --- |
 | github-bot | checkout | pingcap-git-clone |
 | build-reader | build-binaries | pingcap-build-binaries-linux |
-| oci-writer | publish-binaries, build-images | pingcap-publish-binaries, pingcap-build-images |
+| oci-writer | build-images | pingcap-build-images |
 | image-releaser (temporary) | build-binaries, build-images, GSA deliver-images | pingcap-build-binaries-linux, pingcap-build-images, pingcap-deliver-images |
+
+With PingCAP-QE/ci#5719, Linux builds publish binaries and images in `build-images`. With
+`push=false` the pipeline skips this task and schedules no writer Pod.
+Admission rejects `oci-writer` for the retired `publish-binaries` pipeline
+task and the corresponding `pingcap-publish-binaries` TaskRun.
 
 The direct multi-arch-image-collect TaskRun comes from the listener with the
 current or replacement writer. Other protected TaskRuns require a controller

@@ -14,7 +14,7 @@ results:
     result: pass
   - policy: bind-tekton-pipeline-identities
     kind: PipelineRun
-    resources: [checkout, bot-writer, linux, swapped, global, legacy, inline]
+    resources: [checkout, bot-writer, retired-publisher, linux, swapped, global, legacy, inline]
     result: fail
   - policy: bind-tekton-task-identities
     kind: TaskRun
