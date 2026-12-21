@@ -29,4 +29,4 @@ spec:
   values:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ee-portal
-      tag: sha-4713f3a55eb75679c0b100c9effca8179e3d4364
+      tag: rollout-50717574947-1-stage
