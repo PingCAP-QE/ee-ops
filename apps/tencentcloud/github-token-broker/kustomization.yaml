@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - external-secret-credentials.yaml
   - external-secret-policy.yaml
+  - external-secret-policy-sops.yaml
   - tls.yaml
   - release.yaml
   - httproute.yaml

@@ -23,6 +23,9 @@ jobs:
           fetch-depth: 2
       - name: Setup tools
         uses: ./.github/actions/flux2/tools
+      - name: Check broker policy encryption envelope
+        if: matrix.path == 'apps'
+        run: python3 scripts/check_broker_policy.py
       - name: Verify plain zot YAML merging
         if: matrix.path == 'apps'
         run: |

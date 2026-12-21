@@ -1,0 +1,7 @@
+creation_rules:
+  - path_regex: '^apps/_base/github-token-broker-policy/policy\.sops\.yaml$'
+    encrypted_regex: '^(data|stringData)$'
+    # GCP and Tencent Cloud, respectively. Each cluster can decrypt independently.
+    age: >-
+      age1xucczjdctqsrh9mcjr6es5eplctgqevvsmyusmwt8mdafuj5q99sxjyzlp,
+      age1em43xzhw08h83vvqnr985y8qpseccnluk3eq0rqmwvqpxwpe958q679g7g
