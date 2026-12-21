@@ -23,8 +23,16 @@ spec:
       # The chart's crds subchart ships experimental-channel CRDs, which are
       # rejected by the gateway-api safe-upgrades ValidatingAdmissionPolicy.
       enabled: false
+    deployment:
+      pod:
+        annotations:
+          # Roll the controller so it reloads the mounted configuration.
+          ee.pingcap.net/extension-config: "lua-v1"
     config:
       envoyGateway:
+        extensionApis:
+          # Restricted by ValidatingAdmissionPolicy/gcp-envoy-lua.
+          enableLua: true
         runtimeFlags:
           # Keep cookies readable by 1.39 proxies during rollout and rollback.
           disabled:
