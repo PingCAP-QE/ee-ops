@@ -43,9 +43,18 @@ needs Secret data. The live contract is `independent`.
 The test fixtures also cover a Portal-only suffix, shared login and a
 withdrawal with distinct new suffixes. Activating any of them requires
 a reviewed change to the active stage, the corresponding manifests and
-the existing upgrade and Portal guards. Validate effective cookie and header
-handling on every same-origin route, including Jenkins, before sharing.
-Keep authorization checks, the machine routes and approval independent.
+the existing upgrade and Portal guards.
+
+Only the Portal and TiBuild browser policies are candidates for shared
+login. Keep CI Dashboard and delivery approval sessions independent. Preserve
+each service's authorization checks and the separate machine routes. Before
+sharing, verify how Envoy handles request cookies and upstream Set-Cookie
+headers on same-origin routes, including routes outside the session group.
+
+GKE routes `/jenkins` directly to Jenkins, which handles OIDC in the
+application. Leave that path unchanged and outside the Envoy rollout and
+its acceptance criteria. Browsers can still send same-host cookies with
+`Path=/` to that path.
 
 For withdrawal, choose a fresh name for each policy. The recovery names
 in the fixtures are examples for one transition only. Never restore the
