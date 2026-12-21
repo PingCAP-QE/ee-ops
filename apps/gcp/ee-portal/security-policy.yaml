@@ -40,7 +40,7 @@ spec:
   authorization:
     defaultAction: Deny
     rules:
-      - name: portal-pilot
+      - name: portal-workspace
         action: Allow
         principal:
           jwt:
@@ -48,5 +48,3 @@ spec:
             claims:
               - name: hd
                 values: [pingcap.com]
-              - name: email
-                values: [wuhui.zuo@pingcap.com]
