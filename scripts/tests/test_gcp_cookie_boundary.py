@@ -30,6 +30,38 @@ class CookieBoundary(unittest.TestCase):
             self.assertEqual(rule["backendRefs"], [{"name": backend, "port": 80}])
             self.assertEqual(rule["matches"], [{"path": {"type": "PathPrefix", "value": path}}])
 
+    def test_conflict_routes_never_forward(self):
+        config = render("infrastructure/gcp/gateways/config")
+        reject = "ee-cookie-conflict"
+        response, = [o["spec"] for o in config if o["kind"] == "HTTPRouteFilter"
+                     and o["metadata"]["name"] == reject]
+        self.assertEqual(response["directResponse"]["statusCode"], 400)
+        for name, prefix, hosts, methods in [
+            (reject, "/web", ["prow.pingcap.net"], ["GET", "HEAD"]),
+            ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net", "prow.tidb.net"],
+             ["GET", "HEAD", "OPTIONS", "POST"]),
+        ]:
+            route, = [o for o in config if o["kind"] == "HTTPRoute" and o["metadata"]["name"] == name]
+            self.assertEqual(route["metadata"]["namespace"], "infra")
+            rules = []
+            for key in ["IdToken", "AccessToken", "RefreshToken", "OauthHMAC", "OauthExpires"]:
+                cookie = key + "-ee-apps-v1="
+                pattern = rf"(^|.*;[ \t]*){cookie}.*;[ \t]*{cookie}.*"
+                matches = []
+                for method in methods:
+                    path = ({"type": "Exact", "value": "/tibuild/api/v2/devbuilds"} if method == "POST"
+                            else {"type": "PathPrefix", "value": prefix})
+                    matches.append({"path": path, "method": method, "headers": [
+                        {"name": "Cookie", "type": "RegularExpression", "value": pattern}
+                    ]})
+                rules.append({"matches": matches, "filters": [
+                    {"type": "ExtensionRef", "extensionRef": {
+                        "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": reject
+                    }}
+                ]})
+            self.assertEqual(route["spec"], {"parentRefs": [{"name": "eg-internal"}],
+                                             "hostnames": hosts, "rules": rules})
+
     def test_no_other_extension_or_cookie_routing(self):
         # Changing a header after authorization must never select a new backend.
         paths = [p for tree in ("apps/gcp", "infrastructure/gcp")
@@ -40,8 +72,16 @@ class CookieBoundary(unittest.TestCase):
                 continue
             self.assertNotEqual(o.get("kind"), "EnvoyExtensionPolicy", "review Gateway policy precedence")
             if o.get("kind") == "HTTPRoute":
+                if (o["metadata"].get("namespace") == "infra"
+                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict")):
+                    # The rendered specs are exhaustively checked above.
+                    continue
                 spec = o["spec"]
             elif o.get("kind") == "HelmRelease":
+                if (o["metadata"].get("namespace") == "infra"
+                        and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict")):
+                    # The rendered specs are exhaustively checked above.
+                    continue
                 spec = o["spec"].get("values", {}).get("httpRoute") or {}
             else:
                 continue

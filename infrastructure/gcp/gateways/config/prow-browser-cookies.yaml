@@ -65,7 +65,7 @@ spec:
           -- before changing that header so Envoy cannot reselect a backend.
           if owner == "infra/ee-cookie-conflict" or owner == "infra/ee-build-cookie-conflict" then
             handle:respond({[":status"] = "400", ["cache-control"] = "no-store"},
-                           "Conflicting sign-in cookies. Sign out and try again.")
+                           "Conflicting sign-in cookies. Remove duplicate ee-apps-v1 cookies and sign in again.")
             return
           end
           -- Only rule 0 maps to Deck. Never pass Deck cookies to hook,
@@ -74,7 +74,7 @@ spec:
           info:dynamicMetadata():set(namespace, "route", route)
           if not select_request(h, owners[route] or {}, members[owner]) then
             handle:respond({[":status"] = "400", ["cache-control"] = "no-store"},
-                           "Conflicting sign-in cookies. Sign out and try again.")
+                           "Conflicting sign-in cookies. Remove duplicate ee-apps-v1 cookies and sign in again.")
           end
         end
 

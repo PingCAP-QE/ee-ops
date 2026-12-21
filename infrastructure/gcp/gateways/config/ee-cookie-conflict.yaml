@@ -1,0 +1,189 @@
+# Reject ambiguous shared sessions before OAuth consolidates duplicate
+# cookie names. These routes must never have an upstream or rewrite Cookie.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: ee-cookie-conflict
+  namespace: infra
+spec:
+  directResponse:
+    statusCode: 400
+    body:
+      type: Inline
+      inline: Conflicting sign-in cookies. Remove duplicate ee-apps-v1 cookies and sign in again.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ee-cookie-conflict
+  namespace: infra
+  annotations:
+    authz.pingcap.net/exempt: "Reject duplicate session cookies with a static 400 response. No upstream."
+spec:
+  parentRefs:
+    - name: eg-internal
+  hostnames: [prow.pingcap.net]
+  rules:
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /web}
+          headers: &IdToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)IdToken-ee-apps-v1=.*;[ \t]*IdToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /web}
+          headers: *IdToken
+      filters: &reject
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: ee-cookie-conflict
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /web}
+          headers: &AccessToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)AccessToken-ee-apps-v1=.*;[ \t]*AccessToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /web}
+          headers: *AccessToken
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /web}
+          headers: &RefreshToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)RefreshToken-ee-apps-v1=.*;[ \t]*RefreshToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /web}
+          headers: *RefreshToken
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /web}
+          headers: &OauthHMAC
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)OauthHMAC-ee-apps-v1=.*;[ \t]*OauthHMAC-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /web}
+          headers: *OauthHMAC
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /web}
+          headers: &OauthExpires
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)OauthExpires-ee-apps-v1=.*;[ \t]*OauthExpires-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /web}
+          headers: *OauthExpires
+      filters: *reject
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ee-build-cookie-conflict
+  namespace: infra
+  annotations:
+    authz.pingcap.net/exempt: "Reject duplicate session cookies with a static 400 response. No upstream."
+spec:
+  parentRefs:
+    - name: eg-internal
+  hostnames: [prow.pingcap.net, prow.tidb.net]
+  rules:
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild}
+          headers: &IdToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)IdToken-ee-apps-v1=.*;[ \t]*IdToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *IdToken
+        - method: OPTIONS
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *IdToken
+        - method: POST
+          path: {type: Exact, value: /tibuild/api/v2/devbuilds}
+          headers: *IdToken
+      filters: &reject
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: ee-cookie-conflict
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild}
+          headers: &AccessToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)AccessToken-ee-apps-v1=.*;[ \t]*AccessToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *AccessToken
+        - method: OPTIONS
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *AccessToken
+        - method: POST
+          path: {type: Exact, value: /tibuild/api/v2/devbuilds}
+          headers: *AccessToken
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild}
+          headers: &RefreshToken
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)RefreshToken-ee-apps-v1=.*;[ \t]*RefreshToken-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *RefreshToken
+        - method: OPTIONS
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *RefreshToken
+        - method: POST
+          path: {type: Exact, value: /tibuild/api/v2/devbuilds}
+          headers: *RefreshToken
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild}
+          headers: &OauthHMAC
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)OauthHMAC-ee-apps-v1=.*;[ \t]*OauthHMAC-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *OauthHMAC
+        - method: OPTIONS
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *OauthHMAC
+        - method: POST
+          path: {type: Exact, value: /tibuild/api/v2/devbuilds}
+          headers: *OauthHMAC
+      filters: *reject
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild}
+          headers: &OauthExpires
+            - name: Cookie
+              type: RegularExpression
+              value: '(^|.*;[ \t]*)OauthExpires-ee-apps-v1=.*;[ \t]*OauthExpires-ee-apps-v1=.*'
+        - method: HEAD
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *OauthExpires
+        - method: OPTIONS
+          path: {type: PathPrefix, value: /tibuild}
+          headers: *OauthExpires
+        - method: POST
+          path: {type: Exact, value: /tibuild/api/v2/devbuilds}
+          headers: *OauthExpires
+      filters: *reject
