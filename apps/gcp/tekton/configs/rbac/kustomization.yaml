@@ -3,5 +3,4 @@ kind: Kustomization
 resources:
   - github-bot.yaml
   - oci-writer.yaml
-  - releaser.yaml
   - tibuild-publisher.yaml
