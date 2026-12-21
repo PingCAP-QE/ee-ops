@@ -1,0 +1,31 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dl-legacy-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: dl
+      app.kubernetes.io/name: dl
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # The legacy /dl HTTPRoute applies OIDC at this gateway.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+        # The GA release task fetches offline packages directly over the Service.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ee-cd
+          podSelector:
+            matchLabels:
+              tekton.dev/task: pingcap-upload-offline-package
+      ports:
+        - port: 80
+          protocol: TCP

@@ -7,3 +7,4 @@ resources:
   - http-route.yaml
   - security-policy.yaml
   - release.yaml
+  - networkpolicy.yaml

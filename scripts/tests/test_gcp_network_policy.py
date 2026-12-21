@@ -112,6 +112,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
+            'apps/gcp/dl/app',
             'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
             'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
             'clusters/gcp/flux-system'
@@ -214,6 +215,28 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             self.assertFalse(allows(self.rules, 'Ingress', endpoint('ee-cd'),
                                     endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
 
+    def test_legacy_dl_ingress_preserves_the_gateway_and_ga_release_task(self):
+        legacy = endpoint('dl', {'app.kubernetes.io/name': 'dl',
+                                 'app.kubernetes.io/instance': 'dl'})
+        gateway = {'app.kubernetes.io/name': 'envoy',
+                   'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'}
+        release_task = {'tekton.dev/task': 'pingcap-upload-offline-package'}
+        for namespace, labels, port, expected in (
+            ('infra', gateway, 80, True),
+            ('infra', gateway, 8001, False),
+            ('infra', {}, 80, False),
+            ('infra', {**gateway, 'gateway.envoyproxy.io/owning-gateway-name': 'other'}, 80, False),
+            ('ee-cd', release_task, 80, True),
+            ('ee-cd', release_task, 8001, False),
+            ('ee-cd', {'tekton.dev/task': 'pingcap-build-binaries-linux'}, 80, False),
+            ('prow-test-pods', release_task, 80, False),
+            ('prow-test-pods', gateway, 80, False),
+            ('dl', {}, 80, False),
+        ):
+            with self.subTest(namespace=namespace, labels=labels, port=port):
+                self.assertEqual(allows(self.rules, 'Ingress', legacy,
+                                        endpoint(namespace, labels), port), expected)
+
     def test_native_lb_reaches_only_public_data_and_health_ports(self):
         rules = self.rules
         labels = {'app.kubernetes.io/name': 'dl', 'app.kubernetes.io/instance': 'dl-public'}
@@ -242,8 +265,9 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertFalse(allows(rules, 'Ingress', management, endpoint('ee-cd'), 80))
         self.assertFalse(allows(rules, 'Ingress', public, approval, 80))
         # GA uploads call the distinct legacy Service, not management/public.
-        legacy = endpoint('dl', {**labels, 'app.kubernetes.io/instance': 'dl'})
-        self.assertTrue(allows(rules, 'Ingress', legacy, endpoint('ee-cd'), 80))
+        upload = endpoint('ee-cd', {'tekton.dev/task': 'pingcap-upload-offline-package'})
+        self.assertFalse(allows(rules, 'Ingress', management, upload, 80))
+        self.assertFalse(allows(rules, 'Ingress', public, upload, 80))
 
     def test_lb_variables_are_applied_by_the_actual_flux_owner(self):
         values = {'GKE_GLOBAL_LB_HEALTH_CHECK_IPV4_CIDR': '198.51.100.0/24',
