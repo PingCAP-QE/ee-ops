@@ -16,3 +16,11 @@ kind: ServiceAccount
 metadata:
   name: prow-flaky-cse
 automountServiceAccountToken: false
+---
+# Keep the regional gateway endpoint in the cluster, outside shared job code.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flaky-reporter-broker
+data:
+  url: https://github-token-broker-qcloud.pingcap.net/v1/token
