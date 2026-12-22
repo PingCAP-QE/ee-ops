@@ -175,12 +175,30 @@ and verify all three browser routes after reconciliation.
 New and updated approval cards open
 `https://prow.pingcap.net/web/delivery/requests/<id>`. The authenticated
 service still checks each viewer and action. Opening a card performs no
-decision. Keep `public_url` on `/dl/grants` and `portal_redirect` disabled
-so existing card URLs still serve the original details.
+decision. Keep `public_url` on `/dl/grants` for authentication and old links.
 
-To roll back card generation, remove `portal_cards` or set it to false.
-Keep `portal_api` and Portal detail routes available for cards already sent.
-Verify both the original and Portal detail links against the same request.
+### Historical card and form links
+
+With `portal_redirect: true` the service authenticates each legacy page
+GET or HEAD before issuing a same-origin 302. A card at
+`/dl/grants/requests/<id>` opens `/web/delivery/requests/<id>`, dropping
+the query string. The Portal reads the current state through the API.
+No card edits or notifications are needed. The requests and pending lists
+also move to their Portal counterparts. The old root opens the new form
+with only draft fields (`repository`, `tag`, `file`, `files`, `note`).
+Keep existing POST handlers, API, callback and logout routes in place.
+
+After rollout, open an old card while signed out and verify the same
+request after login. Check the signed-in path, both lists and a prefilled
+draft without submitting it. For at least 14 days and one normal release
+cycle, check for loops, 401/403, 404, 5xx, legacy POSTs and issuance errors.
+Record only route templates and counts. Keep old form handling until
+active use has migrated and rollback has been tested.
+
+To restore the original pages, disable `portal_redirect`. If card targets
+also need to revert, disable `portal_cards`. Keep `portal_api` and Portal
+routes live for links already sent. Verify the original and Portal URLs
+against the same request after reconciliation.
 
 Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
 bot app. It needs outbound permissions only:
