@@ -129,7 +129,7 @@ Secret, review the references and roll the single writer. Do not place
 these values in Git. Only the public client ID is needed from the OIDC
 Secret. The controller independently verifies the forwarded Google token.
 
-Check the management certificate, CA bundle and NetworkPolicy first.
+Check the management certificate, its ca.crt and NetworkPolicy first.
 Verify 9443 from the gateway and deny direct connections from untrusted
 pods. Port 8443 retains its TokenReview boundary. A management snapshot
 is historical and cannot mint credentials or change discovery.
