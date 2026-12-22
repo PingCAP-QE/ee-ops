@@ -16,6 +16,27 @@ SCRIPT = PARTS / "merge-config.sh"
 CONFIG_PARTS = ("base.yaml", "bearer-oidc.yaml", "access-control.yaml", "sync.yaml")
 
 
+class Prod2MirrorTests(unittest.TestCase):
+    def test_anonymous_reads_only_under_mirrors(self):
+        # Mixed policies can trigger a Basic challenge on Docker's /v2/ ping.
+        path = ROOT / "apps/prod2/zot/pre/external-secrets.yaml"
+        template = subprocess.check_output(
+            [os.environ.get("YQ_BINARY", "yq"),
+             'select(.metadata.name == "zot-mirror-config") | .spec.target.template.data."config.json"',
+             str(path)],
+            text=True,
+        )
+        config = json.loads(template)
+        self.assertNotIn("auth", config["http"])
+        self.assertEqual(config["http"]["accessControl"], {
+            "repositories": {"mirrors/**": {"anonymousPolicy": ["read"]}},
+        })
+        sync = config["extensions"]["sync"]
+        self.assertTrue(sync["enable"])
+        self.assertEqual(sync["credentialsFile"], "/secret/sync_auth.json")
+        self.assertTrue(any(r["onDemand"] for r in sync["registries"]))
+
+
 class YamlMergeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

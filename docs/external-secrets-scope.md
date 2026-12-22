@@ -75,8 +75,8 @@ up as a reviewable diff instead of silently widening the blast radius.
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `gcp` | 22 | 22 | 0 | 80 | 59 |
 | `tencentcloud` | 17 | 17 | 0 | 42 | 38 |
-| `prod2` | 6 | 6 | 0 | 13 | 25 |
-| **Total** | **45** | **45** | **0** | **135** | **93** |
+| `prod2` | 6 | 6 | 0 | 12 | 22 |
+| **Total** | **45** | **45** | **0** | **134** | **91** |
 
 ### Consumers by namespace
 
@@ -138,7 +138,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `infra` | single store | 1 | `gcp_wildcard_pingcap_net_cert_json` |
 | `tibuild` | single store | 4 | `gcp_sa_json_ee-releaser`, `github-bot-token`, `prod2_ee-releasor_dockerconfig_json`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tibuild_v2_lark_channels`, `tiup-prod-mirror-url`, `tiup-prod-private-key-json`, `tiup-staging-mirror-url`, `tiup-staging-private-key-json` |
 | `tirelease` | single store | 1 | `tirelease-tibuild-sa-key_json`, `tirelease_secret_json` |
-| `zot` | single store | 4 | `google-oauth2-client-zot`, `prod2_zot_htpasswd`, `prod2_zot_redis_password`, `prod2_zot_s3`, `prod2_zot_sessionKeys_json`, `prod2_zot_sync_auth_credentials_json` |
+| `zot` | single store | 3 | `prod2_zot_redis_password`, `prod2_zot_s3`, `prod2_zot_sync_auth_credentials_json` |
 
 ### Planned trust domains
 
@@ -164,7 +164,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
 | APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 12 | 19 |
 
-`prod2` keeps a single store; 6 namespaces, 25 distinct secret names.
+`prod2` keeps a single store; 6 namespaces, 22 distinct secret names.
 
 The same store keeps the organisation-wide GitHub App private key (`gha__system__github_app_private_key`) readable from `arc-runners`, so narrowing this store's GCP IAM does not reduce that key's reach: it needs a separate store or an explicit accepted risk.
 
@@ -241,7 +241,6 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `google-oauth2-client-jenkins` | `gcp` | `jenkins` |
 | `google-oauth2-client-jenkins` | `tencentcloud` | `jenkins` |
 | `google-oauth2-client-zot` | `tencentcloud` | `zot` |
-| `google-oauth2-client-zot` | `prod2` | `zot` |
 | `gsa__onboarding__config` | `gcp` | `tibuild` |
 | `gsa__onboarding__invitation_pat` | `gcp` | `tibuild` |
 | `gsa__onboarding__management_pat` | `gcp` | `tibuild` |
@@ -250,10 +249,8 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `prod2_jenkins_beta_codecov_tokens_json` | `gcp` | `jenkins` |
 | `prod2_jenkins_beta_ks3util_config` | `gcp` | `jenkins` |
 | `prod2_publisher_worker_dockerconfig_json` | `prod2` | `dl` |
-| `prod2_zot_htpasswd` | `prod2` | `zot` |
 | `prod2_zot_redis_password` | `prod2` | `zot` |
 | `prod2_zot_s3` | `prod2` | `zot` |
-| `prod2_zot_sessionKeys_json` | `prod2` | `zot` |
 | `prod2_zot_sync_auth_credentials_json` | `prod2` | `zot` |
 | `prow-community-lifecycle-repositories` | `gcp` | `prow-test-pods` |
 | `prow-flaky-cse-repository` | `gcp` | `prow-test-pods` |
