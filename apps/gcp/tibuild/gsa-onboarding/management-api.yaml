@@ -50,4 +50,6 @@ spec:
   validation:
     hostname: gsa-management.tibuild.svc
     caCertificateRefs:
-      - {group: "", kind: ConfigMap, name: gsa-management-ca}
+      # Envoy Gateway reads ca.crt from this cert-manager Secret. Keep
+      # trust-manager outside the namespace holding the GSA credentials.
+      - {group: "", kind: Secret, name: gsa-management-tls}

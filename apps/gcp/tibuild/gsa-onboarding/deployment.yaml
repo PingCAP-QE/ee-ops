@@ -32,9 +32,19 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          # v2026.12.13-23-gda0998b2; ee-apps#1118, amd64 + arm64 index.
-          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664
+          # v2026.12.20-22-gfe2c8a1c; ee-apps#1180, amd64 + arm64 index.
+          image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:64d7c007a7e22c2e83a69137cc94a79517fee50df2e98ff44afd0a76fc6367ae
           imagePullPolicy: IfNotPresent
+          env:
+            - name: GSA_READER
+              valueFrom:
+                secretKeyRef: {name: gsa-read-pilot, key: reader}
+            - name: GSA_UPSTREAM
+              valueFrom:
+                secretKeyRef: {name: gsa-read-pilot, key: upstream}
+            - name: GSA_AUDIENCE
+              valueFrom:
+                secretKeyRef: {name: tibuild-v2-oidc, key: client-id}
           args:
             - -config=/var/run/secrets/gsa-config/config.json
             - -ledger=/var/lib/gsa-broker/ledger
@@ -43,7 +53,15 @@ spec:
             - -credential-policy=/etc/gsa-credentials/policy.json
             - -credential-tls-cert=/etc/gsa-tls/tls.crt
             - -credential-tls-key=/etc/gsa-tls/tls.key
+            - -management-listen=:9443
+            - -management-reader=$(GSA_READER)
+            - -management-upstream=$(GSA_UPSTREAM)
+            - -management-audience=$(GSA_AUDIENCE)
+            - -management-tls-cert=/etc/gsa-read-tls/tls.crt
+            - -management-tls-key=/etc/gsa-read-tls/tls.key
           ports:
+            - name: management
+              containerPort: 9443
             - name: credentials
               containerPort: 8443
           # Listener availability only; credential eligibility is checked per request.
@@ -66,6 +84,9 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: management-tls
+              mountPath: /etc/gsa-read-tls
+              readOnly: true
             - name: api-identity
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
@@ -90,6 +111,10 @@ spec:
               mountPath: /var/run/secrets/gsa-source
               readOnly: true
       volumes:
+        - name: management-tls
+          secret:
+            secretName: gsa-management-tls
+            defaultMode: 0440
         - name: api-identity
           projected:
             defaultMode: 0440
