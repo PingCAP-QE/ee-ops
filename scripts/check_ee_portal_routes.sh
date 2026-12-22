@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 kustomize build apps/gcp | yq eval -j -I=0 -N '
   select(.kind == "HTTPRoute" or .kind == "GRPCRoute" or
          .kind == "SecurityPolicy" or .kind == "ReferenceGrant" or .kind == "ExternalSecret")
-' - | jq -se '
+' - | jq -se --slurpfile registry apps/gcp/authzd/registry/registry-v1.json '
   def require($ok; $message): if $ok then . else error($message) end;
   def one($kind; $ns; $name):
     map(select(.kind == $kind and .metadata.namespace == $ns and .metadata.name == $name))
@@ -17,12 +17,15 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
   one("ReferenceGrant"; "ee-portal"; "ee-portal") as $grant |
   one("ExternalSecret"; "apps"; "ee-portal-oidc") as $secret |
   require([.[] | select(.kind=="HTTPRoute" or .kind=="GRPCRoute") |
-    select((.metadata.namespace=="apps" and .metadata.name=="gsa-advisory-forks")|not) |
     select(.metadata.namespace=="ee-portal" or
       any(.spec.rules[].backendRefs[]?; .name=="ee-portal") or
-      any(.spec.rules[].backendRefs[]?; .name=="gsa-catalog") or
       any(.spec.rules[].matches[]?; (.path.value // "") | test("^/(ee|web)(/|$)")))]
     | length==1; "unexpected Portal route, alias or direct backend") |
+  require([.[] | select(.kind=="HTTPRoute" or .kind=="GRPCRoute") |
+    select(any(.spec.rules[].backendRefs[]?; .name=="gsa-catalog")) |
+    {kind, namespace:.metadata.namespace, name:.metadata.name}] ==
+    [{kind:"HTTPRoute", namespace:"apps", name:"gsa-advisory-forks"}];
+    "GSA catalog must have exactly one Gateway route") |
   require($route.hostnames == ["prow.pingcap.net"] and
     $route.parentRefs == [{kind:"Gateway", name:"eg-internal", namespace:"infra"}] and
     ($route.rules|length)==1 and
@@ -59,7 +62,7 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     "Portal requires the verified pingcap.com Google Workspace claim") |
   require($gsaRoute.hostnames == $route.hostnames and $gsaRoute.parentRefs == $route.parentRefs and
     ($gsaRoute.rules|length)==1 and
-    $gsaRoute.rules[0].matches == [{method:"GET",path:{type:"PathPrefix",value:"/web/api/gsa/upstreams"}}] and
+    $gsaRoute.rules[0].matches == [{method:"GET",path:{type:"PathPrefix",value:"/gsa/api/v1/upstreams"}}] and
     $gsaRoute.rules[0].backendRefs == [{name:"gsa-catalog",namespace:"tibuild",port:8444}] and
     $gsaRoute.rules[0].filters == [
       {type:"URLRewrite",urlRewrite:{path:{type:"ReplacePrefixMatch",replacePrefixMatch:"/v1/upstreams"}}},
@@ -73,6 +76,11 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
       headersToExtAuth:["x-authzd-id-token","x-request-id"],failOpen:false,timeout:"2s",statusOnError:503,
       contextExtensions:[{name:"identity_mode",value:"browser"},{name:"route_id",value:"gsa-advisory-forks"}],
       grpc:{backendRefs:[{name:"authzd",namespace:"ee-authz",port:9002}]}};
-    "GSA catalog requires Portal OIDC and fail-closed authzd") | true
+    "GSA catalog requires Portal OIDC and fail-closed authzd") |
+  require([$registry[0].routes[] | select(.route=="gsa-advisory-forks")] == [{
+      id:"gsa-advisory-forks-read",host:"prow.pingcap.net",route:"gsa-advisory-forks",method:"GET",
+      path:"/gsa/api/v1/upstreams/{upstream}/advisory-forks",priority:100,mode:"enforce",
+      checks:[{object_from:"capability",id_from:"path.upstream",relation:"read"}]}];
+    "GSA registry must authorize only the advisory fork GET for the requested upstream") | true
 ' >/dev/null
 echo "PASS: EE Portal restricts static pages and protects the GSA catalog route with authzd"

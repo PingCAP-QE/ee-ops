@@ -16,6 +16,7 @@ STAGES = {
     "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}, LEGACY),
 }
 PORTAL = ("apps", "ee-portal-oidc")
+GSA = ("apps", "gsa-advisory-forks")
 BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
 MEMBERS = (PORTAL, BUILD, APPROVAL)
@@ -70,6 +71,7 @@ def check(objects, stage):
     policies, secrets, routes = {}, {}, {}
     # The Portal route is rendered directly, TiBuild via chart values.
     route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD,
+                  ("HTTPRoute", "apps", "gsa-advisory-forks"): GSA,
                   ("HTTPRoute", "dl-approval", "dl-approval-grants"): APPROVAL}
     for obj in objects:
         meta = obj["metadata"]
@@ -89,7 +91,7 @@ def check(objects, stage):
                 secrets[target] = obj["spec"]
 
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
-    require(browsers == INDEPENDENT | {PORTAL, BUILD, APPROVAL}, "unexpected browser policy inventory")
+    require(browsers == INDEPENDENT | {PORTAL, GSA, BUILD, APPROVAL}, "unexpected browser policy inventory")
     for key, names in zip(MEMBERS, STAGES[stage], strict=True):
         check_member(policies[key], secrets.get(key), key, names)
         route = routes.get(key, {})
@@ -109,6 +111,18 @@ def check(objects, stage):
         oidc = policies[key]["oidc"]
         require(isinstance(oidc, dict) and "cookieDomain" not in oidc, f"{key}: unexpected cookie domain")
         require("cookieNames" not in oidc, f"{key}: expected policy-scoped cookie names")
+
+    # The GSA API uses the Portal OAuth client and callback on the same host.
+    gsa = policies[GSA]
+    require(gsa["oidc"] == {**policies[PORTAL]["oidc"], "forwardIDToken": {"header": "X-Authzd-Id-Token"}},
+            "GSA must reuse the Portal OAuth session")
+    require(gsa.get("targetRefs") == [
+        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": GSA[1]}
+    ] and not ({"targetRef", "targetSelectors"} & gsa.keys()), "unexpected GSA security policy target")
+    route = routes.get(GSA, {})
+    portal = routes[PORTAL]
+    require(route.get("hostnames") == portal["hostnames"] and route.get("parentRefs") == portal["parentRefs"],
+            "unexpected GSA session host or gateway")
 
 
 if __name__ == "__main__":

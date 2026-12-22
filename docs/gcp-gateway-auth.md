@@ -248,10 +248,10 @@ service code and is therefore the fallback, not the preferred design.
 5. **Done for the TiBuild write path:** the machine and privileged routes call
    the unified authorization service (`extAuth` → `authzd`, `ee-authz`
    namespace) with `AUTHZD_DECISION_MODE=enforce`, `failOpen: false` and a
-   per-path capability check from the registry. The vendored copy under
-   `apps/gcp/authzd/registry/` is pinned to a `PingCAP-QE/ee-apps` revision
-   (`registry/SOURCE`, checked by `scripts/check_authz_registry_pin.sh`), so a
-   route that is not registered is denied rather than silently allowed. Other
+   per-path capability check from the registry. The production registry at
+   `apps/gcp/authzd/registry/registry-v1.json` is maintained with the Gateway
+   settings and checked by `scripts/check_authz_registry.sh`. Authzd denies
+   unregistered requests in enforce mode. Other
    services and the surfaces deliberately left to their own model are recorded
    in `PingCAP-QE/ee-apps` `docs/authz/deferred-scope.md`.
 6. **Separately:** fix service-side authorization for `chatops-lark`, the token
@@ -267,14 +267,11 @@ authzd authorizes that hostname: registry matching requires the exact host,
 route, method and path. This is a configuration/code finding, not evidence of
 an observed production failure.
 
-1. Add aliases for all 22 TiBuild machine rules in
-   `PingCAP-QE/ee-apps/authzd/policies/registry-v1.json`, preserving the old
-   rules. Only the alias ID and host change; checks, mode, route, method, path
-   and priority stay identical. Merge that source change first, then copy the
-   reviewed registry here and update `apps/gcp/authzd/registry/SOURCE` to the
-   exact source commit. `scripts/check_authz_registry_pin.sh` must pass before
-   merging the GitOps change. The resulting registry has 45 rules: 22 per
-   TiBuild hostname and the unchanged GitHub token broker rule.
+1. The cutover added aliases for all 22 TiBuild machine rules, preserving
+   checks, mode, route, method, path and priority. At that point the registry
+   contained 22 rules per TiBuild hostname and one GitHub token broker rule.
+   Update any current hostname aliases directly in
+   `apps/gcp/authzd/registry/registry-v1.json`.
 2. Deploy an authzd image that supports JWT audience lists together with
    `apps/gcp/authzd/credential-modes.json`. Its machine mode must accept both
    `prow.tidb.net` and `prow.pingcap.net`; the browser audience remains separate.

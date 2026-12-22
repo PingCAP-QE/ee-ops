@@ -101,7 +101,7 @@ class CookieBoundary(unittest.TestCase):
                 if name == reject:
                     matches.append({
                         "method": "GET",
-                        "path": {"type": "PathPrefix", "value": "/web/api/gsa/upstreams"},
+                        "path": {"type": "PathPrefix", "value": "/gsa/api/v1/upstreams"},
                         "headers": matches[0]["headers"],
                     })
                 rules.append({"matches": matches, "filters": [

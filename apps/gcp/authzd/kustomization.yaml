@@ -8,10 +8,8 @@ resources:
   - reference-grant.yaml
   - rbac.yaml
 configMapGenerator:
-  # The registry is configuration, not a secret, so it is reviewed and applied by
-  # Flux like the rest of the manifest. The copy under registry/ is pinned to an
-  # ee-apps revision by registry/SOURCE; scripts/check_authz_registry_pin.sh proves
-  # the copy still matches that revision.
+  # GitOps owns the production registry and its resource mappings alongside
+  # the Gateway routes. The generated hash rolls authzd when either changes.
   - name: authzd-registry
     files:
       - registry/registry-v1.json

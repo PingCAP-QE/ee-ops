@@ -6,7 +6,7 @@
       "host": "prow.pingcap.net",
       "route": "gsa-advisory-forks",
       "method": "GET",
-      "path": "/web/api/gsa/upstreams/{upstream}/advisory-forks",
+      "path": "/gsa/api/v1/upstreams/{upstream}/advisory-forks",
       "priority": 100,
       "mode": "enforce",
       "checks": [

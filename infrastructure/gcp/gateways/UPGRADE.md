@@ -59,7 +59,7 @@ bash scripts/check_ee_portal_routes.sh
 python3 -m unittest discover -s scripts/tests -p test_ee_portal_routes.py
 bash scripts/check_gcp_route_csrf.sh
 bash scripts/check_authz_security.sh
-bash scripts/check_authz_registry_pin.sh
+bash scripts/check_authz_registry.sh
 ```
 
 The guard compares the PR base and candidate on pull requests. A standalone

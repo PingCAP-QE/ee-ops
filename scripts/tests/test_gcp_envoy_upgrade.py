@@ -33,14 +33,14 @@ class EnvoyUpgradeTest(unittest.TestCase):
             for pair in guard.STAGES[:-1]:
                 with self.assertRaisesRegex(ValueError, "downgrade"):
                     guard.check_policies(self.apps, pair)
-        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "ci-dashboard-oidc", "dl-approval-oidc"):
+        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "ci-dashboard-oidc", "dl-approval-oidc", guard.sessions.GSA[1]):
             apps = copy.deepcopy(self.apps)
             apps[name]["oidc"]["cookieNames"] = {"suffix": "unreviewed"}
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "suffix"):
                 guard.check_policies(apps)
 
     def test_missing_rendered_policies(self):
-        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "dl-approval-oidc", "tekton-dashboard-oidc"):
+        for name in ("ee-portal-oidc", "tibuild-v2-oidc", "dl-approval-oidc", "tekton-dashboard-oidc", guard.sessions.GSA[1]):
             apps = self.apps.copy()
             del apps[name]
             with self.subTest(name=name), self.assertRaises(ValueError):

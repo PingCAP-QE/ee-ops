@@ -35,7 +35,7 @@ spec:
           path: {type: PathPrefix, value: /web}
           headers: *IdToken
         - method: GET
-          path: {type: PathPrefix, value: /web/api/gsa/upstreams}
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
           headers: *IdToken
       filters: &reject
         - type: ExtensionRef
@@ -54,7 +54,7 @@ spec:
           path: {type: PathPrefix, value: /web}
           headers: *AccessToken
         - method: GET
-          path: {type: PathPrefix, value: /web/api/gsa/upstreams}
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
           headers: *AccessToken
       filters: *reject
     - matches:
@@ -68,7 +68,7 @@ spec:
           path: {type: PathPrefix, value: /web}
           headers: *RefreshToken
         - method: GET
-          path: {type: PathPrefix, value: /web/api/gsa/upstreams}
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
           headers: *RefreshToken
       filters: *reject
     - matches:
@@ -82,7 +82,7 @@ spec:
           path: {type: PathPrefix, value: /web}
           headers: *OauthHMAC
         - method: GET
-          path: {type: PathPrefix, value: /web/api/gsa/upstreams}
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
           headers: *OauthHMAC
       filters: *reject
     - matches:
@@ -96,7 +96,7 @@ spec:
           path: {type: PathPrefix, value: /web}
           headers: *OauthExpires
         - method: GET
-          path: {type: PathPrefix, value: /web/api/gsa/upstreams}
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
           headers: *OauthExpires
       filters: *reject
 ---

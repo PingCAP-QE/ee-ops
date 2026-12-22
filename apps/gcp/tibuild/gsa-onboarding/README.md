@@ -120,16 +120,18 @@ ledger before activation rather than treating Pod Ready as authorization.
 
 ## Advisory fork catalog
 
-Envoy rewrites `GET /web/api/gsa/upstreams/{upstream}/advisory-forks` to the broker API
+Envoy rewrites `GET /gsa/api/v1/upstreams/{upstream}/advisory-forks` to the broker API
 `/v1/upstreams/{upstream}/advisory-forks` on the dedicated TLS port. Envoy handles
-Workspace login. Authzd resolves the `owner~repository` path key against
+Workspace login using the shared Portal session. The Portal route owns its
+OAuth callback and serves the frontend. Authzd resolves the
+`owner~repository` path key against
 `apps/gcp/authzd/gsa-advisory-fork-resources.json` and checks `read` on its
 OpenFGA capability. The network policy admits only Gateway pods to the
 directory port.
 
-1. Merge the ee-apps API and authzd registry change, wait for the Broker
-   image to publish, and pin the vendored registry to the merged ee-apps
-   revision.
+1. Merge the ee-apps API change and wait for the Broker image to publish.
+   Review the Gateway route and its production authzd rule together in
+   ee-ops.
 2. Reconcile the authzd workload, Gateway routes, TLS and network policy.
    After the cookie guard and network policy are in place, pin the new Broker
    digest and verify both listeners. Keep the current Portal image during

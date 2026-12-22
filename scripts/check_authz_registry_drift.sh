@@ -2,9 +2,8 @@
 # Compare the registry the deployment is serving with the reviewed file.
 #
 # The registry reaches authzd as a ConfigMap applied by Flux, generated from the
-# copy under apps/gcp/authzd/registry/ (see check_authz_registry_pin.sh for the
-# link back to ee-apps). This check answers the remaining question: what the cluster
-# is actually serving, and whether it is the file someone just edited.
+# production registry under apps/gcp/authzd/registry/. This check confirms
+# that the cluster is serving the reviewed deployment configuration.
 #
 # A differing rule mode matters more than it looks. authzd resolves the effective
 # mode to the weaker of the rule mode and AUTHZD_DECISION_MODE, so a file full of
@@ -21,7 +20,7 @@ configmap_key="registry-v1.json"
 registry=""
 
 usage() {
-  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,/^set -/ { /^set -/d; p; }' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do

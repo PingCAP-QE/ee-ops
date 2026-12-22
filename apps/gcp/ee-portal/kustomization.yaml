@@ -7,5 +7,4 @@ resources:
   - oidc-secret.yaml
   - security-policy.yaml
   - route.yaml
-  - gsa-advisory-forks.yaml
   - reference-grant.yaml
