@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-GOTOOLCHAIN=auto go run github.com/PingCAP-QE/ee-apps/authzd/cmd/registry-check@68ee1c7c328bba39958dfda480243abedfa6a9f5 \
+GOTOOLCHAIN=auto go run github.com/PingCAP-QE/ee-apps/authzd/cmd/registry-check@d38a1916da688b8e44abd7d5dddbb9e52d9d76b2 \
   apps/gcp/authzd/registry/registry-v1.json
