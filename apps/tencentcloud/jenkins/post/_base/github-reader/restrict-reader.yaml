@@ -17,21 +17,26 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["pods", "pods/ephemeralcontainers"]
   matchConditions:
-    - name: reader
+    - name: reader-or-declaration
       expression: |
-        has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'github-reader'
+        object.spec.?serviceAccountName.orValue('') == 'github-reader' ||
+        'ci.pingcap.net/sa-token-containers' in object.metadata.?annotations.orValue({})
   variables:
-    - name: probe
-      expression: size(object.spec.containers) == 1
-    - name: run
-      expression: object.metadata.?annotations[?'runUrl'].orValue('')
-    - name: worker
-      expression: "object.metadata.namespace == 'jenkins-tiflash' ? 'runner' : 'golang'"
+    - name: reader
+      expression: object.spec.serviceAccountName == 'github-reader'
+    - name: targets
+      expression: object.metadata.?annotations[?'ci.pingcap.net/sa-token-containers'].orValue('').split(',')
   validations:
     - expression: |
-        request.operation != 'CREATE' ||
-        request.userInfo.username == 'system:serviceaccount:jenkins:jenkins'
-      message: Only the production Jenkins controller may select github-reader.
+        request.operation != 'CREATE' || (variables.reader ?
+          request.userInfo.username == 'system:serviceaccount:jenkins:jenkins' :
+          request.userInfo.username == 'system:serviceaccount:jenkins:jenkins-staging' &&
+          object.spec.serviceAccountName == 'default')
+      message: Only production may create a reader. Staging must use default.
+    - expression: |
+        variables.targets.all(t, object.spec.containers.exists(c, c.name == t)) &&
+        size(variables.targets) == size(object.spec.containers.filter(c, c.name in variables.targets))
+      message: Declare unique existing container names without spaces.
     - expression: |
         has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken &&
         !object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
@@ -43,59 +48,23 @@ spec:
           (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))
       message: Disable automount, host access, shared processes, extra containers and Secret imports.
     - expression: |
-        !variables.probe || (
-          object.spec.containers[0].image == 'docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93' &&
-          (!has(object.spec.volumes) || object.spec.volumes.all(v, has(v.emptyDir))))
-      message: Single-container probes must use the pinned agent and only emptyDir volumes.
-    # Jenkins Kubernetes plugin adds runUrl from Run.getUrl(). Never route by JOB_SPEC or ci_refs.
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'broker-token') == variables.reader &&
+        object.spec.?volumes.orValue([]).all(v, v.name == 'broker-token' ?
+          (has(v.projected) && size(v.projected.sources) == 1 &&
+           v.projected.sources.all(s, has(s.serviceAccountToken) &&
+             s.serviceAccountToken.path == 'token' && s.serviceAccountToken.expirationSeconds == 600 &&
+             !has(s.serviceAccountToken.audience))) :
+          (has(v.emptyDir) || has(v.downwardAPI) || has(v.configMap) ||
+           (has(v.secret) && v.name == 'ci-registry-auth' && v.secret.secretName == v.name) ||
+           (has(v.ephemeral) && !has(v.ephemeral.volumeClaimTemplate.spec.dataSource) &&
+            !has(v.ephemeral.volumeClaimTemplate.spec.dataSourceRef))))
+      message: Only production readers may have the single short-lived token projection.
     - expression: |
-        variables.probe || (
-          (object.metadata.namespace == 'jenkins-tidb' &&
-            (variables.run.matches('^job/pingcap-inc/job/tidb/job/release-8[.]5/job/pull_(build|unit_test)/[0-9]+/$') ||
-             variables.run.matches('^job/pingcap/job/tidb/job/(ghpr_unit_test|pull_integration_(common|ddl|mysql)_test)/[0-9]+/$'))) ||
-          (object.metadata.namespace == 'jenkins-tiflow' &&
-            (variables.run.matches('^job/pingcap-inc/job/ticdc/job/pull_cdc_((kafka|mysql|storage)_integration_(heavy|light)|pulsar_integration_light)/[0-9]+/$') ||
-             variables.run.matches('^job/pingcap-inc/job/tiflow/job/release-8[.]5/job/pull_cdc_integration_(kafka|mysql|pulsar|storage)_test/[0-9]+/$'))) ||
-          (object.metadata.namespace == 'jenkins-tiflash' &&
-            variables.run.matches('^job/pingcap/job/tiflash/job/pull_integration_next_gen_columnar/[0-9]+/$')))
-      message: The Jenkins run must belong to a reviewed job in this project.
-    - expression: |
-        variables.probe || (
-          object.spec.containers.exists(c, c.name == 'jnlp') &&
-          object.spec.containers.exists(c, c.name == variables.worker) &&
-          object.spec.containers.all(c,
-            (c.name == 'jnlp' && c.image == 'jenkins/inbound-agent:3391.va_37fa_a_305d6d-1-jdk25') ||
-            (c.name == 'utils' && object.metadata.namespace != 'jenkins-tiflash' &&
-              c.image == 'cr-qcloud.pingcap.net/mirrors/ghcr/pingcap-qe/cd/utils/release:v2025.10.12-7-gfdd779c') ||
-            (c.name == variables.worker && (
-              (object.metadata.namespace == 'jenkins-tidb' && c.image in [
-                'cr-qcloud.pingcap.net/mirrors/internal/test/wangweizhen/tidb_image:go12320241009',
-                'cr-qcloud.pingcap.net/mirrors/internal/test/wangweizhen/tidb_image:go12520260122',
-                'cr-qcloud.pingcap.net/mirrors/ghcr/pingcap-qe/ci/jenkins:v2026.3.29-14-g90ae7ef-go1.25']) ||
-              (object.metadata.namespace == 'jenkins-tiflow' && c.image in [
-                'cr-qcloud.pingcap.net/mirrors/ghcr/pingcap-qe/ci/jenkins:v2026.6.28-8-g92327eaa-go1.25',
-                'cr-qcloud.pingcap.net/mirrors/ghcr/pingcap-qe/ci/jenkins:v2026.1.18-8-gbb5ada9-go1.25']) ||
-              (object.metadata.namespace == 'jenkins-tiflash' &&
-                c.image == 'cr-qcloud.pingcap.net/mirrors/ghcr/pingcap-qe/cd/builders/tiflash:v2025.4.15-rocky8-llvm-17.0.6-v2')))))
-      message: Use reviewed Jenkins agent, worker and utility images after registry rewriting.
-    - expression: |
-        variables.probe || (
-          object.spec.volumes.exists(v, v.name == 'broker-token') &&
-          object.spec.volumes.all(v, v.name == 'broker-token' ?
-            (has(v.projected) && size(v.projected.sources) == 1 &&
-             v.projected.sources.all(s, has(s.serviceAccountToken) &&
-               s.serviceAccountToken.path == 'token' && s.serviceAccountToken.expirationSeconds == 600 &&
-               !has(s.serviceAccountToken.audience))) :
-            (has(v.emptyDir) || has(v.downwardAPI) ||
-             (has(v.configMap) && v.configMap.name == 'bazel') ||
-             (has(v.secret) && v.name == 'ci-registry-auth' && v.secret.secretName == v.name) ||
-             (has(v.ephemeral) && v.ephemeral.volumeClaimTemplate.spec.storageClassName == 'ci-rwo' &&
-              !has(v.ephemeral.volumeClaimTemplate.spec.dataSource) &&
-              !has(v.ephemeral.volumeClaimTemplate.spec.dataSourceRef)))) &&
-          object.spec.containers.all(c,
-            c.?volumeMounts.orValue([]).filter(m, m.name == 'broker-token').size() == (c.name == variables.worker ? 1 : 0) &&
-            c.?volumeMounts.orValue([]).all(m,
-              (m.name != 'broker-token' || (m.readOnly && m.mountPath == '/var/run/secrets/kubernetes.io/serviceaccount' &&
-                !has(m.subPath) && !has(m.subPathExpr))) &&
-              (m.name != 'ci-registry-auth' || (c.name == 'utils' && m.readOnly && m.mountPath == '/var/run/ci/registry')))))
-      message: Only the worker may mount the short-lived reader projection. Registry credentials stay in utils.
+        object.spec.containers.all(c,
+          c.?volumeMounts.orValue([]).filter(m, m.name == 'broker-token').size() ==
+            (variables.reader && c.name in variables.targets ? 1 : 0) &&
+          c.?volumeMounts.orValue([]).all(m,
+            (m.name != 'broker-token' || (m.readOnly && m.mountPath == '/var/run/secrets/kubernetes.io/serviceaccount' &&
+              !has(m.subPath) && !has(m.subPathExpr))) &&
+            (m.name != 'ci-registry-auth' || (c.name == 'utils' && m.readOnly && m.mountPath == '/var/run/ci/registry'))))
+      message: Mount the token read-only in exactly the declared containers. Registry credentials stay in utils.

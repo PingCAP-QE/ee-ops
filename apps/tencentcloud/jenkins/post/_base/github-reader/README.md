@@ -1,52 +1,46 @@
-# Tencent Jenkins reader rollout
+# Tencent Jenkins reader admission
 
-Production and staging share the ordinary agent roles in tidb, tiflow and
-tiflash. Staging keeps these namespaces in agent garbage collection so an
-upgrade can exercise scheduling, exec and cleanup before production.
+A reviewed CI build template selects the identity and its token consumers.
 
-Only production can create a github-reader Pod. Staging cannot update,
-delete or connect to one. The guard checks the stored Pod for writes and
-looks up the target Pod in the policy namespace for CONNECT. A failed
-lookup blocks the connection. Pod inspection and logs remain readable
-through the shared role. Ordinary agents still use the default SA and its
-existing Broker grants.
+```yaml
+metadata:
+  annotations:
+    ci.pingcap.net/sa-token-containers: golang
+spec:
+  serviceAccountName: github-reader
+```
 
-Run `kyverno test tests` for creation cases. After both Jenkins Flux
-reconciliations, check the policies are Ready in all three projects.
-With disposable agents, verify staging can create, exec into and garbage
-collect an ordinary agent. Verify staging cannot create a reader or patch,
-delete or exec into a production reader probe. RBAC checks alone do not
-exercise admission.
+Use distinct regular container names separated by commas without spaces.
+The SA disables automount. Supply neither a token volume nor a token mount.
+The controller identity comes from the API request. The annotation alone
+does not authorize a reader. No Job or build image list is maintained here.
 
-## Production build rollout
+| Creating controller | Final SA | Projected token |
+| --- | --- | --- |
+| Production | github-reader | 600 seconds, read-only in declared containers |
+| Staging | default | None, automount stays disabled |
+| Other | Denied | None |
 
-Keep the implicit tisys library on main. Its pod_label helper must match the
-production Run and the exact readTrusted build template. The admission check
-independently requires the production controller and checks the Kubernetes
-plugin runUrl, namespace, post-mutation images and volumes. The annotation is
-a consistency check, not proof of job identity. Production administrators,
-controller code, the shared library and the job definitions on main are trusted.
-Restrict Replay, Configure and access to that controller accordingly.
+Ordinary templates are unchanged. Staging continues to schedule, exec and
+garbage-collect ordinary agents. Private checkouts are unavailable on downgraded
+agents. The separate guard still blocks staging writes and connections to
+production readers. Pod inspection and logs remain readable through shared RBAC.
 
-The initial set covers TiDB release-8.5 build and unit tests, four TiDB
-trunk jobs, eleven TiCDC/TiFlow build templates and TiFlash next-gen columnar.
-Keep the agent tag aligned with the production Jenkins plugin on upgrades.
-Stage the new tag in admission before rolling the production controller.
+The Broker uses the API server audience for TokenReview. Keep the SA free of
+Kubernetes RBAC grants. Code running in a selected container can use all
+project reader grants. Trust the production controller, its main library,
+reviewed templates and administrators. Restrict Configure and Replay. Do not
+use this profile for checkout-only isolation from untrusted build scripts.
 
-Only golang or runner mounts a rotating 600-second token at the existing
-AskPass path. The broker uses TokenReview with the API server audience.
-All code running in that worker can use the project reader grant, including
-PR build scripts. Confirm this trust boundary before granting access.
-Do not use this profile for jobs requiring checkout-only isolation.
-The single-container probe remains tokenless.
+## Rollout
 
-1. Reconcile production JCasC and admission first. Confirm staging still
-   schedules ordinary agents and cannot create or connect to readers.
-2. Separately authorize only the reviewed project repositories for each
-   reader and verify both Broker replicas. This change grants no access.
-3. Roll out the library after grants are live. Run cold builds in each
-   project and check the actual caller in the Broker logs. Verify that
-   test Pods remain ordinary and that jnlp and utils lack the projection.
-4. Keep default grants until remaining jobs and infrequent builds have
-   migrated. Revert the library first on failure. Let reader builds drain
-   before removing grants or restoring the probe-only policy.
+1. Run `kyverno test tests` here. Render Jenkins post and release with Kustomize.
+   Deploy both policies before changing CI templates. The old tokenless probe
+   is retired. Verify the SA still disables automount.
+2. With disposable agents verify production mounts, staging downgrade, ordinary
+   scheduling, exec and GC, and staging refusal on production reader exec,
+   patch and delete. Check the final Pod after all admission webhooks.
+3. Separately verify project read grants and both Broker replicas before
+   enabling templates. Test cold builds and verify actual caller logs.
+   Existing default grants still apply to ordinary agents until retired.
+4. Roll back templates first and drain readers before reverting admission.

@@ -1,0 +1,62 @@
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedMutatingPolicy
+metadata:
+  name: inject-jenkins-reader
+spec:
+  failurePolicy: Fail
+  evaluation:
+    admission:
+      enabled: true
+    mutateExisting:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: explicit-reader
+      expression: |
+        object.spec.?serviceAccountName.orValue('') == 'github-reader' &&
+        !object.spec.?automountServiceAccountToken.orValue(false) &&
+        object.metadata.?annotations[?'ci.pingcap.net/sa-token-containers'].orValue('') != ''
+    - name: controller
+      expression: |
+        request.userInfo.username in ['system:serviceaccount:jenkins:jenkins',
+                                      'system:serviceaccount:jenkins:jenkins-staging']
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: |
+          request.userInfo.username == 'system:serviceaccount:jenkins:jenkins-staging' ?
+          Object{spec: Object.spec{
+            serviceAccountName: 'default', serviceAccount: 'default',
+            automountServiceAccountToken: false
+          }} :
+          Object{spec: Object.spec{
+            automountServiceAccountToken: false,
+            containers: object.spec.containers.filter(c,
+              c.name in object.metadata.annotations['ci.pingcap.net/sa-token-containers'].split(',')
+            ).map(c, Object.spec.containers{
+              name: c.name,
+              volumeMounts: [Object.spec.containers.volumeMounts{
+                name: 'broker-token', readOnly: true,
+                mountPath: '/var/run/secrets/kubernetes.io/serviceaccount'
+              }]
+            })
+          }}
+
+    # Projected sources are atomic and cannot be patched with ApplyConfiguration.
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          request.userInfo.username != 'system:serviceaccount:jenkins:jenkins' ||
+          object.spec.?volumes.orValue([]).exists(v, v.name == 'broker-token') ? [] :
+          [JSONPatch{op: 'add', path: '/spec/volumes',
+            value: object.spec.?volumes.orValue([]) + [
+              {'name': dyn('broker-token'), 'projected': dyn({'sources': [
+                {'serviceAccountToken': {'path': dyn('token'), 'expirationSeconds': dyn(600)}}
+              ]})}
+            ]
+          }]

@@ -356,7 +356,7 @@ controller:
                     libraryPath: "libraries/tisys"
                 defaultVersion: "main"
                 implicit: true
-                # The implicit library selects reader agents from reviewed main.
+                # Keep readTrusted template handling on reviewed main.
                 allowVersionOverride: false
                 includeInChangesets: false
                 cachingConfiguration:
