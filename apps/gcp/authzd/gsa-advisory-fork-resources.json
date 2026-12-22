@@ -1,0 +1,8 @@
+{
+  "version": "gsa-advisory-forks-v1",
+  "resources": {
+    "capability/pingcap~tidb": "capability:gsa.advisory-forks.read/pingcap/tidb",
+    "capability/tikv~pd": "capability:gsa.advisory-forks.read/tikv/pd",
+    "capability/tikv~tikv": "capability:gsa.advisory-forks.read/tikv/tikv"
+  }
+}

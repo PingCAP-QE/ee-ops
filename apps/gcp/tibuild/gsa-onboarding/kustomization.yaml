@@ -9,3 +9,4 @@ resources:
   - credential-api.yaml
   - management-api.yaml
   - management-route.yaml
+  - catalog-api.yaml

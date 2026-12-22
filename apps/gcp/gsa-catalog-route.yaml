@@ -1,0 +1,70 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gsa-advisory-forks
+  namespace: apps
+spec:
+  parentRefs:
+    - kind: Gateway
+      name: eg-internal
+      namespace: infra
+  hostnames: [prow.pingcap.net]
+  rules:
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /gsa/api/v1/upstreams}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /v1/upstreams
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Authorization, Cookie, X-Authzd-Id-Token, X-EE-Portal-ID-Token, X-User-Id, X-User-Email, X-User-Name]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: gsa-catalog
+          namespace: tibuild
+          port: 8444
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: gsa-advisory-forks
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: gsa-advisory-forks
+  oidc:
+    cookieNames: {suffix: ee-apps-v1}
+    provider:
+      issuer: https://accounts.google.com
+    clientIDRef:
+      name: ee-portal-oidc
+    clientSecret:
+      name: ee-portal-oidc
+    forwardIDToken:
+      header: X-Authzd-Id-Token
+    redirectURL: https://prow.pingcap.net/web/oauth2/callback
+    logoutPath: /web/logout
+    scopes: [openid, email, profile]
+  extAuth:
+    headersToExtAuth: [x-authzd-id-token, x-request-id]
+    failOpen: false
+    timeout: 2s
+    statusOnError: 503
+    contextExtensions:
+      - name: identity_mode
+        value: browser
+      - name: route_id
+        value: gsa-advisory-forks
+    grpc:
+      backendRefs:
+        - name: authzd
+          namespace: ee-authz
+          port: 9002

@@ -17,7 +17,9 @@ class PortalRouteTest(unittest.TestCase):
         shutil.copy(source / "scripts" / self.guard.name, self.guard)
         self.portal = root / "apps/gcp/ee-portal"
         shutil.copytree(source / "apps/gcp/ee-portal", self.portal)
-        (self.portal.parent / "kustomization.yaml").write_text("resources: [ee-portal]\n")
+        shutil.copy(source / "apps/gcp/gsa-catalog-route.yaml", self.portal.parent)
+        shutil.copytree(source / "apps/gcp/authzd/registry", self.portal.parent / "authzd/registry")
+        (self.portal.parent / "kustomization.yaml").write_text("resources: [ee-portal, gsa-catalog-route.yaml]\n")
 
     def check(self):
         return subprocess.run(["bash", self.guard], capture_output=True, text=True)
@@ -54,3 +56,10 @@ class PortalRouteTest(unittest.TestCase):
                     self.assertIn("jq: error", result.stderr)
                 finally:
                     path.write_text(original)
+
+    def test_catalog_cannot_use_portal_prefix(self):
+        path = self.portal.parent / "gsa-catalog-route.yaml"
+        path.write_text(path.read_text().replace("/gsa/api/v1/upstreams", "/web/api/gsa/upstreams"))
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unexpected Portal route", result.stderr)

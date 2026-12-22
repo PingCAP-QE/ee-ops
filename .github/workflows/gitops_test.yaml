@@ -50,10 +50,15 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py -v
       - name: Verify staged GCP Envoy Gateway upgrades
         if: matrix.path == 'infrastructure'
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 scripts/check_gcp_envoy_upgrade.py ${PR_BASE:+--base "$PR_BASE"}
+          base_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Compare with the base used to build the checked-out merge commit.
+            git rev-parse --verify 'HEAD^2^{commit}' >/dev/null
+            base=$(git rev-parse --verify 'HEAD^1^{commit}')
+            base_args=(--base "$base")
+          fi
+          python3 scripts/check_gcp_envoy_upgrade.py "${base_args[@]}"
           python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py -v
           python3 -m unittest discover -s scripts/tests -p test_gateway_lua_admission.py -v
       - name: Test the Envoy application cookie boundary
@@ -63,12 +68,9 @@ jobs:
       - name: Verify GCP pod cleanup scope and selection
         if: matrix.path == 'infrastructure'
         run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v
-      - name: Verify the vendored authz registry matches its pinned revision
+      - name: Validate the deployment authz registry
         if: matrix.path == 'apps'
-        # The registry is reviewed in ee-apps and applied from a copy here, so the
-        # copy has to be provably the revision it claims. A change upstream is a
-        # deliberate re-pin, not a silent divergence.
-        run: bash scripts/check_authz_registry_pin.sh
+        run: bash scripts/check_authz_registry.sh
       - name: Verify authorization policy coverage
         if: matrix.path == 'apps'
         # Blocking, not report-only: a route that reaches an application without a

@@ -17,6 +17,7 @@ STAGES = {
     "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}, LEGACY),
 }
 PORTAL = ("apps", "ee-portal-oidc")
+GSA_CATALOG = ("apps", "gsa-advisory-forks")
 BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
 GSA = ("tibuild", "gsa-management-oidc")
@@ -108,11 +109,26 @@ def check_gsa(policies, routes):
     }, "unexpected GSA route or backend")
 
 
+def check_gsa_catalog(policies, routes):
+    # The GSA API uses the Portal OAuth client and callback on the same host.
+    gsa = policies[GSA_CATALOG]
+    require(gsa["oidc"] == {**policies[PORTAL]["oidc"], "forwardIDToken": {"header": "X-Authzd-Id-Token"}},
+            "GSA must reuse the Portal OAuth session")
+    require(gsa.get("targetRefs") == [
+        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": GSA_CATALOG[1]}
+    ] and not ({"targetRef", "targetSelectors"} & gsa.keys()), "unexpected GSA security policy target")
+    route = routes.get(GSA_CATALOG, {})
+    portal = routes[PORTAL]
+    require(route.get("hostnames") == portal["hostnames"] and route.get("parentRefs") == portal["parentRefs"],
+            "unexpected GSA session host or gateway")
+
+
 def check(objects, stage):
     require(stage in STAGES, "unknown session stage")
     policies, secrets, routes = {}, {}, {}
     # The Portal route is rendered directly, TiBuild via chart values.
     route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD,
+                  ("HTTPRoute", "apps", "gsa-advisory-forks"): GSA_CATALOG,
                   ("HTTPRoute", "dl-approval", "dl-approval-grants"): APPROVAL}
     route_keys[("HTTPRoute", "tibuild", "gsa-management")] = GSA
     for obj in objects:
@@ -135,9 +151,10 @@ def check(objects, stage):
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
     expected = INDEPENDENT | set(MEMBERS)
     if stage == "gsa":
-        expected.add(GSA)
+        expected.update((GSA, GSA_CATALOG))
     else:
-        require(GSA not in routes and GSA not in policies, "withdraw the GSA route before unsharing")
+        require(not ({GSA, GSA_CATALOG} & (routes.keys() | policies.keys())),
+                "withdraw the GSA routes before unsharing")
     require(browsers == expected, "unexpected browser policy inventory")
     for key, names in zip(MEMBERS, STAGES[stage], strict=True):
         check_member(policies[key], secrets.get(key), key, names)
@@ -155,6 +172,7 @@ def check(objects, stage):
 
     if stage == "gsa":
         check_gsa(policies, routes)
+        check_gsa_catalog(policies, routes)
 
     # Nonmembers may neither join by suffix nor claim a reserved name explicitly.
     for key in INDEPENDENT:

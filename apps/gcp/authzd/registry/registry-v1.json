@@ -2,6 +2,22 @@
   "version": "1",
   "routes": [
     {
+      "id": "gsa-advisory-forks-read",
+      "host": "prow.pingcap.net",
+      "route": "gsa-advisory-forks",
+      "method": "GET",
+      "path": "/gsa/api/v1/upstreams/{upstream}/advisory-forks",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object_from": "capability",
+          "id_from": "path.upstream",
+          "relation": "read"
+        }
+      ]
+    },
+    {
       "id": "tibuild-devbuild-rerun",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",

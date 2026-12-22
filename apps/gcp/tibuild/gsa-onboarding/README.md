@@ -143,3 +143,39 @@ pods. Port 8443 retains its TokenReview boundary. A management snapshot
 is historical and cannot mint credentials or change discovery.
 Withdraw the browser route first, then remove management options and the
 dedicated mount. Keep the same RWO ledger and v2-compatible image.
+
+## Advisory fork catalog
+
+Envoy rewrites `GET /gsa/api/v1/upstreams/{upstream}/advisory-forks` to the broker API
+`/v1/upstreams/{upstream}/advisory-forks` on the dedicated TLS port. Envoy handles
+Workspace login using the shared Portal session. The Portal route owns its
+OAuth callback and serves the frontend. Authzd resolves the
+`owner~repository` path key against
+`apps/gcp/authzd/gsa-advisory-fork-resources.json` and checks `read` on its
+OpenFGA capability. The network policy admits only Gateway pods to the
+directory port. Envoy verifies the directory listener using the CA in the
+existing `gsa-credential-tls` certificate Secret.
+
+1. Merge the ee-apps API change and wait for the Broker image to publish.
+   Review the Gateway route and its production authzd rule together in
+   ee-ops.
+2. Reconcile the authzd workload, Gateway routes, TLS and network policy.
+   After the cookie guard and network policy are in place, pin the new Broker
+   digest, set `GSA_CATALOG_LISTEN=:8444`, expose the named `catalog` pod port,
+   and verify all three listeners. Keep the current Portal image during
+   this step.
+3. Grant `caller` on the mapped capability, such as
+   `capability:gsa.advisory-forks.read/pingcap/tidb`, to the approved principal
+   or team through the existing OpenFGA grant process. Use one grant per
+   upstream. Verify a granted user sees only the intended canary fork and
+   open PRs, and that a user without that upstream grant gets 403. Check that
+   the separate Broker credential endpoint remains reachable via the
+   GitHub token broker and that a pod outside Envoy cannot connect to port
+   8444.
+4. Dispatch the ee-apps EE Portal workflow with the currently deployed
+   digest and `delivery_shared=true`. Promote its stage image first, wait
+   for all replicas and the Helm test, then promote the switch image.
+5. After Portal promotion, submit an ordinary DevBuild from an approved
+   branch or PR and check the ordinary list, detail and pipeline. Submit a
+   GSA DevBuild using an authorized canary fork and PR and check the GSA list,
+   detail and pipeline.

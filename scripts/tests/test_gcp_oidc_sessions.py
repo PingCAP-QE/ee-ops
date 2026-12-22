@@ -17,6 +17,7 @@ class BrowserSessions(unittest.TestCase):
     def setUp(self):
         self.docs = copy.deepcopy(self.objects)
         self.portal = self.spec("ee-portal-oidc")
+        self.gsa = self.spec("gsa-advisory-forks")
         self.build = self.spec("tibuild-v2-oidc")
         self.approval = self.spec("dl-approval-oidc")
 
@@ -24,7 +25,7 @@ class BrowserSessions(unittest.TestCase):
         return next(d["spec"] for d in self.docs if d["kind"] == kind and d["metadata"]["name"] == name)
 
     def share(self):
-        for spec in (self.portal, self.build):
+        for spec in (self.portal, self.gsa, self.build):
             spec["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
 
     def test_gsa_gateway_boundary(self):
@@ -49,15 +50,17 @@ class BrowserSessions(unittest.TestCase):
 
     def withdraw_gsa(self):
         self.docs = [o for o in self.docs if o["metadata"]["name"] not in
-                     ("gsa-management", "gsa-management-oidc")]
+                     ("gsa-management", "gsa-management-oidc", "gsa-advisory-forks")]
 
     def test_rollout_and_withdrawal(self):
         self.withdraw_gsa()
         self.portal["oidc"].pop("cookieNames", None)
+        self.gsa["oidc"].pop("cookieNames", None)
         self.approval["oidc"]["cookieNames"] = sessions.LEGACY.copy()
         self.build["oidc"]["cookieNames"] = sessions.LEGACY.copy()
         sessions.check(self.docs, "independent")
         self.portal["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
+        self.gsa["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
         sessions.check(self.docs, "portal")
         with self.assertRaises(ValueError):
             sessions.check(self.docs, "shared")
@@ -66,6 +69,7 @@ class BrowserSessions(unittest.TestCase):
         with self.assertRaises(ValueError):
             sessions.check(self.docs, "independent")
         self.portal["oidc"]["cookieNames"] = {"suffix": "ee-portal-recovery-v1"}
+        self.gsa["oidc"]["cookieNames"] = {"suffix": "ee-portal-recovery-v1"}
         self.build["oidc"]["cookieNames"] = {"suffix": "tibuild-recovery-v1"}
         sessions.check(self.docs, "withdrawn")
         self.build["oidc"]["cookieNames"] = self.portal["oidc"]["cookieNames"]
@@ -161,4 +165,9 @@ class BrowserSessions(unittest.TestCase):
     def test_no_duplicate_policy(self):
         self.docs.append(next(d for d in self.docs if d["kind"] == "SecurityPolicy"))
         with self.assertRaises(ValueError):
+            sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_gsa_matches_the_portal_oauth_session(self):
+        self.gsa["oidc"]["cookieNames"] = {"suffix": "gsa-other-session"}
+        with self.assertRaisesRegex(ValueError, "GSA must reuse"):
             sessions.check(self.docs, sessions.ACTIVE)
