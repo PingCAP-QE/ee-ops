@@ -172,6 +172,16 @@ and verify all three browser routes after reconciliation.
 
 ## 5. Lark app
 
+New and updated approval cards open
+`https://prow.pingcap.net/web/delivery/requests/<id>`. The authenticated
+service still checks each viewer and action. Opening a card performs no
+decision. Keep `public_url` on `/dl/grants` and `portal_redirect` disabled
+so existing card URLs still serve the original details.
+
+To roll back card generation, remove `portal_cards` or set it to false.
+Keep `portal_api` and Portal detail routes available for cards already sent.
+Verify both the original and Portal detail links against the same request.
+
 Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
 bot app. It needs outbound permissions only:
 

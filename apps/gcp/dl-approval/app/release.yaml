@@ -74,6 +74,8 @@ spec:
         health_address: ":8081"
         public_url: https://prow.pingcap.net/dl/grants
         portal_api: true
+        portal_url: https://prow.pingcap.net/web/delivery
+        portal_cards: true
         dl_base_url: http://dl-management.dl.svc.cluster.local
         allowed_email_domains:
           - pingcap.com
