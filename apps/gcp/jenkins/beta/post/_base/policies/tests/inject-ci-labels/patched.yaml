@@ -5,15 +5,15 @@ metadata:
   namespace: default
   labels:
     kubernetes.jenkins.io/controller: ""
-    prow.k8s.io/refs.org: tidbcloud
-    prow.k8s.io/refs.repo: cloud-storage-engine
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: ticse
     prow.k8s.io/refs.base_ref: release-nextgen-202609
     author: ti-chi-bot_bot
-    org: tidbcloud
-    repo: cloud-storage-engine
+    org: pingcap
+    repo: ticse
     env: cicd
   annotations:
-    ci_refs: '{"org":"tidbcloud","repo":"cloud-storage-engine","base_ref":"release-nextgen-202609","pulls":[{"author":"ti-chi-bot[bot]"}]}'
+    ci_refs: '{"org":"pingcap","repo":"ticse","base_ref":"release-nextgen-202609","pulls":[{"author":"ti-chi-bot[bot]"}]}'
 spec:
   containers:
     - name: agent
