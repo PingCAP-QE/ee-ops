@@ -152,6 +152,18 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Ingress', operator,
                                         endpoint(namespace, labels), port), expected)
 
+    def test_policy_diagnostic_isolation(self):
+        edge = endpoint('github-token-broker', {'app': 'github-policy'})
+        envoy = endpoint('infra', {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                                   'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'})
+        for peer in (edge, envoy, self.broker, endpoint('apps'), endpoint('ee-portal'),
+                     endpoint('infra'), endpoint('default', edge['labels']), endpoint('arc-runners')):
+            with self.subTest(peer=peer):
+                self.assertEqual(allows(self.rules, 'Ingress', self.broker, peer, 9443), peer is edge)
+                self.assertEqual(allows(self.rules, 'Ingress', edge, peer, 9443), peer is envoy)
+        self.assertTrue(allows(self.rules, 'Egress', edge, self.broker, 9443))
+        self.assertFalse(allows(self.rules, 'Egress', edge, self.broker, 8443))
+
     def test_gsa_management_is_gateway_only(self):
         worker = endpoint('tibuild', {'app.kubernetes.io/name': 'gsa-onboarding'})
         proxy = {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
@@ -465,28 +477,6 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertTrue(allows(rules, 'Ingress', notification, external, 9292))
         self.assertFalse(allows(rules, 'Ingress', source, external, 9292))
         self.assertTrue(allows(rules, 'Egress', source, endpoint(None, ip='10.116.0.1'), 443))
-
-
-class PolicyDiagnostics(unittest.TestCase):
-    def test_gateway_and_reader_separation(self):
-        import json
-        import subprocess
-        import pathlib
-        root = pathlib.Path(__file__).resolve().parents[2]
-        docs = subprocess.check_output(["kustomize", "build", "apps/gcp/github-token-broker"], cwd=root)
-        objects = json.loads(subprocess.check_output(["yq", "ea", "-o=json", "[.]", "-"], input=docs))
-        policies = {o["metadata"]["name"]: o["spec"] for o in objects if o["kind"] == "NetworkPolicy"}
-        edge = policies["github-policy"]
-        reader = policies["github-policy-readers"]
-        self.assertEqual(reader["ingress"], [{"from": [{"podSelector": edge["podSelector"]}],
-                                              "ports": [{"protocol": "TCP", "port": 9443}]}])
-        self.assertEqual(edge["ingress"], [{"from": [{
-            "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "infra"}},
-            "podSelector": {"matchLabels": {"gateway.envoyproxy.io/owning-gateway-name": "eg-internal",
-                                           "gateway.envoyproxy.io/owning-gateway-namespace": "infra"}}}],
-            "ports": [{"protocol": "TCP", "port": 9443}]}])
-        self.assertEqual(edge["egress"][0]["to"], [{"podSelector": reader["podSelector"]}])
-        self.assertEqual(edge["egress"][0]["ports"], [{"protocol": "TCP", "port": 9443}])
 
 
 if __name__ == '__main__':
