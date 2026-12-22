@@ -1,4 +1,4 @@
-# Google OIDC for the approval pages. The Gateway owns interactive login and
+# Google OIDC for the approval API. The Gateway owns interactive login and
 # forwards the ID token; the service verifies the token and enforces all
 # authorization (domain, approver, ownership, state) in code.
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -12,13 +12,12 @@ spec:
       name: dl-approval-grants
   # No Envoy CSRF filter. It compares the request Origin with the destination
   # origin derived from this plain-HTTP listener (port 80), while the browser
-  # posts from prow.pingcap.net (443), so every form submit is rejected
+  # posts from prow.pingcap.net (443), so every write is rejected
   # with `Invalid origin` / `csrf_origin_mismatch`. `additionalOrigins` does not
   # help: the policy renders them as a host-only matcher, which never matches
   # the full origin string Envoy compares.
-  # The service enforces its own `approval_csrf` double-submit token instead
-  # (cookie + account-bound form field, constant-time compare), so mutating requests
-  # are still protected against cross-site submission.
+  # The service checks the HTTPS Origin and account on writes. It compares
+  # the approval_csrf cookie with X-CSRF-Token in constant time.
   oidc:
     provider:
       issuer: https://accounts.google.com

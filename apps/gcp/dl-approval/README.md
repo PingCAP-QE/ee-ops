@@ -177,7 +177,18 @@ New and updated approval cards open
 service still checks each viewer and action. Opening a card performs no
 decision. Keep `public_url` on `/dl/grants` for the gateway and API.
 
-### API-only release
+Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
+bot app. It needs outbound permissions only:
+
+- send messages / interactive cards as the bot;
+- app-level urgent (`urgent_app`);
+- contact lookup by email (`batch_get_id`).
+
+It must **not** subscribe to message/event callbacks, and the approval service
+must not start a WebSocket client. Put `app_id`/`app_secret` into
+`gcp_dl_approval_config_json`; the app itself is not in this repo.
+
+## API-only release and rollback
 
 EE Portal owns all pages under `/web/delivery`. The approval service handles
 `/dl/grants/api/v1` and the authenticated `/dl/grants/login` landing route.
@@ -196,17 +207,6 @@ Roll back the release by restoring the previous image and all three true
 settings together. Keep `portal_url` and Portal routes live and verify
 authorization and delivery metrics. No data migration is needed.
 
-Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
-bot app. It needs outbound permissions only:
-
-- send messages / interactive cards as the bot;
-- app-level urgent (`urgent_app`);
-- contact lookup by email (`batch_get_id`).
-
-It must **not** subscribe to message/event callbacks, and the approval service
-must not start a WebSocket client. Put `app_id`/`app_secret` into
-`gcp_dl_approval_config_json`; the app itself is not in this repo.
-
 ## Verify Phase 0
 
 ```bash
@@ -224,7 +224,9 @@ kubectl -n dl get networkpolicy dl-management-delivery -o yaml
 Do not print Secret values. If an ExternalSecret is `SecretSynced=False`, check
 the GSM key name and the `ee-gcp-sm` namespace allowlist first.
 
-## Rollback
+## Decommissioning
+
+For a [release rollback](#api-only-release-and-rollback), keep the service and Secrets in place. The steps below remove the deployment.
 
 - Suspend/remove `dl-approval-prereq`, `dl-approval-migrate` and `dl-approval`
   (or remove `dl-approval` from `apps/gcp/kustomization.yaml`) to stop
