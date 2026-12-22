@@ -12,6 +12,23 @@ spec:
   rules:
     - matches:
         - method: GET
+          path: {type: Exact, value: /web/api/gsa/build-sources}
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            # Preserve the signed Portal ID token for independent verification.
+            remove: [Authorization, Cookie, X-Authzd-Id-Token, X-User-Id, X-User-Email, X-User-Name]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+            set:
+              - {name: Cache-Control, value: no-store}
+      backendRefs:
+        - name: gsa-onboarding
+          namespace: tibuild
+          port: 8443
+    - matches:
+        - method: GET
           path: {type: PathPrefix, value: /web}
         - method: HEAD
           path: {type: PathPrefix, value: /web}

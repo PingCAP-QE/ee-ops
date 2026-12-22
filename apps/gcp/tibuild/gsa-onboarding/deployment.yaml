@@ -35,6 +35,10 @@ spec:
           # v2026.12.13-23-gda0998b2; ee-apps#1118, amd64 + arm64 index.
           image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664
           imagePullPolicy: IfNotPresent
+          env:
+            # Match the EE Portal SecurityPolicy audience.
+            - name: GSA_CATALOG_AUDIENCE
+              value: 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
           args:
             - -config=/var/run/secrets/gsa-config/config.json
             - -ledger=/var/lib/gsa-broker/ledger

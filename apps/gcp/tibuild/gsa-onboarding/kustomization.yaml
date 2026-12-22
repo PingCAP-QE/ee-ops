@@ -7,3 +7,4 @@ resources:
   - external-secrets.yaml
   - deployment.yaml
   - credential-api.yaml
+  - catalog-api.yaml

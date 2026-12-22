@@ -52,3 +52,5 @@ spec:
             # The broker's own BackendTLSPolicy verifies the pod certificate
             # with it, so the public /gh-broker route can be re-encrypted.
             - github-token-broker
+            # EE Portal's GSA directory route verifies gsa-onboarding TLS.
+            - tibuild

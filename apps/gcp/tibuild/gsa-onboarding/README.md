@@ -117,3 +117,32 @@ credential endpoint itself checks fresh access-ready state, current token
 fingerprint and live GitHub access on every request; it releases no credential
 when any check fails. Validate those protected requests and the restricted
 ledger before activation rather than treating Pod Ready as authorization.
+
+## EE Portal build-source directory
+
+The exact `GET /web/api/gsa/build-sources` route uses the existing Portal
+Google session. Envoy sends the signed Portal ID token over verified backend
+TLS. The broker independently validates it and authorizes the Google
+subject for each explicitly granted upstream.
+
+1. Publish the GSA broker image from ee-apps, then pin its digest in this
+   deployment and wait for Flux to reconcile the broker, Gateway route and
+   backend TLS policy. Leave the directory closed while the image changes.
+2. Once the new broker is running, set `catalog_readers` in the existing
+   private `gsa__onboarding__config` JSON. Map each approved Google subject
+   to its exact upstream repository names and keep the existing
+   registration and discovery settings. The previous broker rejects
+   configuration containing the new field.
+3. After the secret refresh, verify the directory returns a ready fork
+   and open PR for an approved Portal user and returns 403 for a
+   signed-in user without a reader grant.
+4. Dispatch the ee-apps EE Portal workflow with the currently deployed
+   digest and `delivery_shared=true`. Promote its stage image first, wait
+   for all replicas and the Helm test, then promote the switch image.
+5. After Portal promotion, submit a normal DevBuild from an approved
+   branch or PR and confirm it opens in the ordinary list and detail.
+   Submit a GSA DevBuild from an authorized canary fork and PR, then confirm
+   its detail and pipeline status are reachable from the GSA list.
+
+Remove `catalog_readers` and wait for the secret refresh before rolling
+the broker back to an image that predates the directory.

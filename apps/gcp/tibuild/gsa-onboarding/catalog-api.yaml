@@ -1,0 +1,30 @@
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: gsa-catalog-portal
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: apps
+  to:
+    - group: ""
+      kind: Service
+      name: gsa-onboarding
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: gsa-catalog-portal
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: gsa-onboarding
+      sectionName: credentials
+  validation:
+    hostname: gsa-onboarding.tibuild.svc
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: github-token-broker-ca
