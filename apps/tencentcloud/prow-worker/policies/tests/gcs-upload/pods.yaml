@@ -1,0 +1,138 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: upload
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+    - name: sidecar
+      image: gcr.io/k8s-prow/sidecar:v20230601-43eb1068e4
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
+  initContainers:
+    - name: initupload
+      image: gcr.io/k8s-prow/initupload:v20230601-43eb1068e4
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
+  volumes:
+    - name: gcs-credentials
+      secret:
+        secretName: gcs-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ordinary
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: job-mount
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
+  volumes:
+    - name: gcs-credentials
+      secret:
+        secretName: gcs-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-image
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+    - name: sidecar
+      image: busybox:v20230601-43eb1068e4
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
+  initContainers:
+    - name: initupload
+      image: gcr.io/k8s-prow/initupload:v20230601-43eb1068e4
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
+  volumes:
+    - name: gcs-credentials
+      secret:
+        secretName: gcs-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: projected
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+  volumes:
+    - name: other
+      projected:
+        sources:
+          - secret:
+              name: gcs-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-env
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+  initContainers:
+    - name: init
+      image: busybox
+      env:
+        - name: DATA
+          valueFrom:
+            secretKeyRef:
+              name: gcs-credentials
+              key: service-account.json
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: env-from
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+spec:
+  containers:
+    - name: test
+      image: busybox
+      envFrom:
+        - secretRef:
+            name: gcs-credentials
