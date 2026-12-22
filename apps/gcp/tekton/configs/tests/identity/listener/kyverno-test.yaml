@@ -10,19 +10,19 @@ userinfo: user.yaml
 results:
   - policy: bind-tekton-pipeline-identities
     kind: PipelineRun
-    resources: [untouched, checkout, linux, legacy]
+    resources: [untouched, checkout, linux]
     result: pass
   - policy: bind-tekton-pipeline-identities
     kind: PipelineRun
-    resources: [bot-writer, retired-publisher, swapped, global, inline]
+    resources: [legacy, bot-writer, retired-publisher, swapped, global, inline]
     result: fail
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [legacy-collect, collect]
+    resources: [collect]
     result: pass
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [images, clone, old-build, standalone, remote, build, publish, wrong, inline-task]
+    resources: [legacy-collect, images, clone, old-build, standalone, remote, build, publish, wrong, inline-task]
     result: fail
   - policy: bind-tekton-pod-identities
     kind: Pod
