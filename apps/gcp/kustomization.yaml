@@ -21,6 +21,7 @@ resources:
   - mac-builder-operator
   - ee-portal
   - gsa-catalog-route.yaml
+  - github-policy-route.yaml
   # workloads
   - acr-runners
   - jenkins/beta

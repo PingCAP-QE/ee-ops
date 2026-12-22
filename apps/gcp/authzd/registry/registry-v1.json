@@ -2,6 +2,70 @@
   "version": "1",
   "routes": [
     {
+      "id": "github-policy-me",
+      "host": "prow.pingcap.net",
+      "route": "github-policy",
+      "method": "GET",
+      "path": "/github-broker/api/v1/me",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:github.policy.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "github-policy-policies",
+      "host": "prow.pingcap.net",
+      "route": "github-policy",
+      "method": "GET",
+      "path": "/github-broker/api/v1/policies",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:github.policy.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "github-policy-status",
+      "host": "prow.pingcap.net",
+      "route": "github-policy",
+      "method": "GET",
+      "path": "/github-broker/api/v1/status",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:github.policy.read",
+          "relation": "read"
+        }
+      ]
+    },
+    {
+      "id": "github-policy-simulations",
+      "host": "prow.pingcap.net",
+      "route": "github-policy",
+      "method": "POST",
+      "path": "/github-broker/api/v1/simulations",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:github.policy.read",
+          "relation": "read"
+        },
+        {
+          "object": "capability:github.policy.simulate",
+          "relation": "invoke"
+        }
+      ]
+    },
+    {
       "id": "gsa-advisory-forks-read",
       "host": "prow.pingcap.net",
       "route": "gsa-advisory-forks",

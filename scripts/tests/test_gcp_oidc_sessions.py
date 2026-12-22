@@ -28,6 +28,33 @@ class BrowserSessions(unittest.TestCase):
         for spec in (self.portal, self.gsa, self.build):
             spec["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
 
+    def test_github_route_requires_backend_authzd(self):
+        route = self.spec("github-policy", "HTTPRoute")
+        policy = self.spec("github-policy")
+        rule = route["rules"][0]
+        for target, key, bad in [
+            (policy, "csrf", None),
+            (policy["extAuth"], "failOpen", True),
+            (policy["extAuth"], "contextExtensions", []),
+            (policy["oidc"], "forwardIDToken", {"header": "X-User-Email"}),
+            (rule, "filters", []),
+            (rule, "matches", [{"method": "POST"}]),
+            (rule, "backendRefs", [{"name": "github-token-broker", "port": 443}]),
+        ]:
+            old = target[key]
+            target[key] = bad
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                sessions.check(self.docs, sessions.ACTIVE)
+            target[key] = old
+
+    def test_github_simulation_needs_read_and_invoke(self):
+        rules = sessions.github_rules()
+        sessions.check_github_rules(rules)
+        simulation = next(r for r in rules if r["method"] == "POST")
+        for checks in [[], simulation["checks"][:1], simulation["checks"][1:]]:
+            with self.subTest(checks=checks), self.assertRaises(ValueError):
+                sessions.check_github_rules([{**r, "checks": checks} if r is simulation else r for r in rules])
+
     def test_gsa_gateway_boundary(self):
         route = self.spec("gsa-management", "HTTPRoute")
         policy = self.spec("gsa-management-oidc")
@@ -50,7 +77,7 @@ class BrowserSessions(unittest.TestCase):
 
     def withdraw_gsa(self):
         self.docs = [o for o in self.docs if o["metadata"]["name"] not in
-                     ("gsa-management", "gsa-management-oidc", "gsa-advisory-forks")]
+                     ("gsa-management", "gsa-management-oidc", "gsa-advisory-forks", "github-policy")]
 
     def test_rollout_and_withdrawal(self):
         self.withdraw_gsa()

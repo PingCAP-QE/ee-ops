@@ -14,3 +14,4 @@ resources:
   - release.yaml
   - management-boundary.yaml
   - management-api.yaml
+  - management-grant.yaml

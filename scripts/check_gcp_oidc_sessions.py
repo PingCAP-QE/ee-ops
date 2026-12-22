@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check rendered GCP browser sessions without reading any Kubernetes Secret."""
 
-from check_gcp_gateway_tls import render
+import json
+
+from check_gcp_gateway_tls import ROOT, render
 
 # Change only together with the exact policy for the next rollout stage.
 ACTIVE = "gsa"
@@ -17,6 +19,7 @@ STAGES = {
     "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}, LEGACY),
 }
 PORTAL = ("apps", "ee-portal-oidc")
+GITHUB = ("apps", "github-policy")
 GSA_CATALOG = ("apps", "gsa-advisory-forks")
 BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
@@ -123,6 +126,56 @@ def check_gsa_catalog(policies, routes):
             "unexpected GSA session host or gateway")
 
 
+def github_rules():
+    registry = ROOT / "apps/gcp/authzd/registry/registry-v1.json"
+    return [r for r in json.loads(registry.read_text())["routes"] if r["route"] == GITHUB[1]]
+
+
+def check_github_rules(rules):
+    read = {"object": "capability:github.policy.read", "relation": "read"}
+    invoke = {"object": "capability:github.policy.simulate", "relation": "invoke"}
+    expected = []
+    for suffix in ("me", "policies", "status", "simulations"):
+        post = suffix == "simulations"
+        expected.append({
+            "id": "github-policy-" + suffix, "host": "prow.pingcap.net", "route": GITHUB[1],
+            "method": "POST" if post else "GET", "path": "/github-broker/api/v1/" + suffix,
+            "priority": 100, "mode": "enforce", "checks": [read, invoke] if post else [read],
+        })
+    require(sorted(rules, key=lambda r: r["id"]) == sorted(expected, key=lambda r: r["id"]),
+            "unexpected GitHub policy grants")
+
+
+def check_github(policies, routes):
+    check_github_rules(github_rules())
+    require(policies[GITHUB] == {
+        "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": GITHUB[1]}],
+        "oidc": {**policies[PORTAL]["oidc"], "forwardIDToken": {"header": "X-Authzd-Id-Token"}},
+        "csrf": {},
+        "extAuth": {
+            "headersToExtAuth": ["x-authzd-id-token", "x-request-id"],
+            "failOpen": False, "timeout": "2s", "statusOnError": 503,
+            "contextExtensions": [{"name": "identity_mode", "value": "browser"},
+                                  {"name": "route_id", "value": GITHUB[1]}],
+            "grpc": {"backendRefs": [{"name": "authzd", "namespace": "ee-authz", "port": 9002}]},
+        },
+    }, "GitHub must authenticate via the Portal session and require authzd")
+    require(routes.get(GITHUB) == {
+        "parentRefs": routes[PORTAL]["parentRefs"], "hostnames": ["prow.pingcap.net"],
+        "rules": [{
+            "matches": [{"method": m, "path": {"type": "PathPrefix", "value": "/github-broker/api/v1"}}
+                        for m in ("GET", "POST")],
+            "filters": [
+                {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": [
+                    "Authorization", "Cookie", "X-User-Id", "X-User-Email", "X-User-Name",
+                    "X-Gsa-Id-Token", "X-EE-Portal-ID-Token", "X-Approval-Id-Token"]}},
+                {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
+            ],
+            "backendRefs": [{"name": "github-policy", "namespace": "github-token-broker", "port": 9443}],
+        }],
+    }, "unexpected GitHub management route")
+
+
 def check(objects, stage):
     require(stage in STAGES, "unknown session stage")
     policies, secrets, routes = {}, {}, {}
@@ -130,6 +183,7 @@ def check(objects, stage):
     route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD,
                   ("HTTPRoute", "apps", "gsa-advisory-forks"): GSA_CATALOG,
                   ("HTTPRoute", "dl-approval", "dl-approval-grants"): APPROVAL}
+    route_keys[("HTTPRoute", *GITHUB)] = GITHUB
     route_keys[("HTTPRoute", "tibuild", "gsa-management")] = GSA
     for obj in objects:
         meta = obj["metadata"]
@@ -151,9 +205,9 @@ def check(objects, stage):
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
     expected = INDEPENDENT | set(MEMBERS)
     if stage == "gsa":
-        expected.update((GSA, GSA_CATALOG))
+        expected.update((GSA, GSA_CATALOG, GITHUB))
     else:
-        require(not ({GSA, GSA_CATALOG} & (routes.keys() | policies.keys())),
+        require(not ({GSA, GSA_CATALOG, GITHUB} & (routes.keys() | policies.keys())),
                 "withdraw the GSA routes before unsharing")
     require(browsers == expected, "unexpected browser policy inventory")
     for key, names in zip(MEMBERS, STAGES[stage], strict=True):
@@ -173,6 +227,7 @@ def check(objects, stage):
     if stage == "gsa":
         check_gsa(policies, routes)
         check_gsa_catalog(policies, routes)
+        check_github(policies, routes)
 
     # Nonmembers may neither join by suffix nor claim a reserved name explicitly.
     for key in INDEPENDENT:

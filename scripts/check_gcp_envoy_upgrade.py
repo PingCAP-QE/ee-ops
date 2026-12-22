@@ -120,6 +120,8 @@ def check_policies(apps, versions_pair=(NEW, NEW)):
     members = {member[1]: names for member, names in zip(
         sessions.MEMBERS, sessions.STAGES[sessions.ACTIVE], strict=True)}
     if sessions.ACTIVE == "gsa":
+        members[sessions.GITHUB[1]] = sessions.SHARED
+        require(sessions.GITHUB[1] in apps, "missing GitHub policy browser policy")
         members[sessions.GSA[1]] = sessions.SHARED
         members[sessions.GSA_CATALOG[1]] = sessions.SHARED
         require({sessions.GSA[1], sessions.GSA_CATALOG[1]} <= apps.keys(),

@@ -1,0 +1,66 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: github-policy
+  namespace: apps
+spec:
+  parentRefs:
+    - {kind: Gateway, name: eg-internal, namespace: infra}
+  hostnames: [prow.pingcap.net]
+  rules:
+    # Preserve the conflict guard's match specificity. authzd enforces
+    # exact method/path grants, the listener rechecks identity and allowed endpoints.
+    - matches:
+        - method: GET
+          path: {type: PathPrefix, value: /github-broker/api/v1}
+        - method: POST
+          path: {type: PathPrefix, value: /github-broker/api/v1}
+      filters:
+        # The verified Google ID token is revalidated by the diagnostic service.
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [Authorization, Cookie, X-User-Id, X-User-Email, X-User-Name, X-Gsa-Id-Token, X-EE-Portal-ID-Token, X-Approval-Id-Token]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+      backendRefs:
+        - {name: github-policy, namespace: github-token-broker, port: 9443}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: github-policy
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: github-policy
+  csrf: {}
+  oidc:
+    cookieNames: {suffix: ee-apps-v1}
+    provider:
+      issuer: https://accounts.google.com
+    clientIDRef:
+      name: ee-portal-oidc
+    clientSecret:
+      name: ee-portal-oidc
+    forwardIDToken:
+      header: X-Authzd-Id-Token
+    redirectURL: https://prow.pingcap.net/web/oauth2/callback
+    logoutPath: /web/logout
+    scopes: [openid, email, profile]
+  extAuth:
+    headersToExtAuth: [x-authzd-id-token, x-request-id]
+    failOpen: false
+    timeout: 2s
+    statusOnError: 503
+    contextExtensions:
+      - name: identity_mode
+        value: browser
+      - name: route_id
+        value: github-policy
+    grpc:
+      backendRefs:
+        - name: authzd
+          namespace: ee-authz
+          port: 9002
