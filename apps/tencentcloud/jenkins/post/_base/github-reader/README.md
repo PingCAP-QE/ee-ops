@@ -32,6 +32,11 @@ project reader grants. Trust the production controller, its main library,
 reviewed templates and administrators. Restrict Configure and Replay. Do not
 use this profile for checkout-only isolation from untrusted build scripts.
 
+Background scans lack the admission username. The controller match skips
+mutation in that case. Reproduce with `kyverno test tests/scan` and check
+for new kyverno-scan events after rollout. Existing events may outlive
+the policy update.
+
 ## Rollout
 
 1. Run `kyverno test tests` here. Render Jenkins post and release with Kustomize.

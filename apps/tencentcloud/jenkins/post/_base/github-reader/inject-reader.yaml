@@ -23,8 +23,10 @@ spec:
         object.metadata.?annotations[?'ci.pingcap.net/sa-token-containers'].orValue('') != ''
     - name: controller
       expression: |
-        request.userInfo.username in ['system:serviceaccount:jenkins:jenkins',
-                                      'system:serviceaccount:jenkins:jenkins-staging']
+        request.?userInfo.?username.orValue('') in [
+          'system:serviceaccount:jenkins:jenkins',
+          'system:serviceaccount:jenkins:jenkins-staging'
+        ]
   mutations:
     - patchType: ApplyConfiguration
       applyConfiguration:
