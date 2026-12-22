@@ -50,10 +50,15 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_gcp_gateway_tls.py -v
       - name: Verify staged GCP Envoy Gateway upgrades
         if: matrix.path == 'infrastructure'
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 scripts/check_gcp_envoy_upgrade.py ${PR_BASE:+--base "$PR_BASE"}
+          base_args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Compare with the base used to build the checked-out merge commit.
+            git rev-parse --verify 'HEAD^2^{commit}' >/dev/null
+            base=$(git rev-parse --verify 'HEAD^1^{commit}')
+            base_args=(--base "$base")
+          fi
+          python3 scripts/check_gcp_envoy_upgrade.py "${base_args[@]}"
           python3 -m unittest discover -s scripts/tests -p test_gcp_envoy_upgrade.py -v
           python3 -m unittest discover -s scripts/tests -p test_gateway_lua_admission.py -v
       - name: Test the Envoy application cookie boundary
