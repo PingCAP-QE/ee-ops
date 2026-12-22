@@ -316,7 +316,7 @@ spec:
               value: '(^|.*;[ \t]*)OauthExpires-ee-apps-v1=.*;[ \t]*OauthExpires-ee-apps-v1=.*'
       filters: *reject
 ---
-# Match every method, including legacy forms and API writes.
+# Match GET and simulation POST at the same prefix as the management route.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

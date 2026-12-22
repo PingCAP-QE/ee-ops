@@ -42,7 +42,7 @@ spec:
           podSelector:
             matchLabels: {k8s-app: kube-dns}
       ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
-    # Public Google JWKS only in the diagnostic process. Do not change issuer egress.
+    # Public HTTPS for JWKS. Application code fixes the Google URL. Issuer egress is unchanged.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
