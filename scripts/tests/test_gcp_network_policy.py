@@ -467,5 +467,27 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertTrue(allows(rules, 'Egress', source, endpoint(None, ip='10.116.0.1'), 443))
 
 
+class PolicyDiagnostics(unittest.TestCase):
+    def test_gateway_and_reader_separation(self):
+        import json
+        import subprocess
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[2]
+        docs = subprocess.check_output(["kustomize", "build", "apps/gcp/github-token-broker"], cwd=root)
+        objects = json.loads(subprocess.check_output(["yq", "ea", "-o=json", "[.]", "-"], input=docs))
+        policies = {o["metadata"]["name"]: o["spec"] for o in objects if o["kind"] == "NetworkPolicy"}
+        edge = policies["github-policy"]
+        reader = policies["github-policy-readers"]
+        self.assertEqual(reader["ingress"], [{"from": [{"podSelector": edge["podSelector"]}],
+                                              "ports": [{"protocol": "TCP", "port": 9443}]}])
+        self.assertEqual(edge["ingress"], [{"from": [{
+            "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "infra"}},
+            "podSelector": {"matchLabels": {"gateway.envoyproxy.io/owning-gateway-name": "eg-internal",
+                                           "gateway.envoyproxy.io/owning-gateway-namespace": "infra"}}}],
+            "ports": [{"protocol": "TCP", "port": 9443}]}])
+        self.assertEqual(edge["egress"][0]["to"], [{"podSelector": reader["podSelector"]}])
+        self.assertEqual(edge["egress"][0]["ports"], [{"protocol": "TCP", "port": 9443}])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
