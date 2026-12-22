@@ -1,0 +1,33 @@
+# Reader creation is handled by restrict-jenkins-github-reader. Guard existing
+# Pods separately so staging can still exec into and garbage-collect its agents.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: protect-jenkins-reader-from-staging
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE", "DELETE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CONNECT"]
+        resources: ["pods/exec", "pods/attach", "pods/portforward"]
+  matchConditions:
+    - name: staging-controller
+      expression: request.userInfo.username == 'system:serviceaccount:jenkins:jenkins-staging'
+  validations:
+    # CONNECT carries options, not a Pod. Resolve the target by API request
+    # name within this namespace. For writes, check the stored Pod.
+    - expression: |
+        (request.operation == 'CONNECT'
+          ? resource.Get('v1', 'pods', request.name)
+          : oldObject).spec.serviceAccountName != 'github-reader'
+      message: Staging cannot modify, delete or connect to a production github-reader Pod.
