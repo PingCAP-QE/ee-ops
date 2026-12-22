@@ -139,10 +139,10 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         self.assertIn('tls.yaml', resources)
 
     def test_both_clusters_keep_native_https_across_independent_rollouts(self):
-        """GCP upgrades for delegation while Tencent retains its current pins."""
+        """GCP enables diagnostics while Tencent retains its current pins."""
         gcp = load('apps/gcp/github-token-broker/release.yaml')['spec']
         tke = load('apps/tencentcloud/github-token-broker/release.yaml')['spec']
-        self.assertEqual(gcp['chart']['spec']['version'], '0.2.6')
+        self.assertEqual(gcp['chart']['spec']['version'], '0.2.7')
         self.assertEqual(tke['chart']['spec']['version'], '0.2.6')
         self.assertEqual(tke['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
@@ -291,12 +291,46 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         self.assertIn(variable, result.stderr)
                         self.assertNotIn('unexpected-kubectl', result.stderr)
 
-    def test_gcp_release_pins_published_delegation_artifacts(self):
+    def test_readers_and_diagnostics_are_isolated_in_gcp(self):
+        root = 'apps/gcp/github-token-broker/'
+        release = load(root + 'release.yaml')['spec']['values']
+        self.assertEqual(release['management'], {'enabled': True, 'proofSecret': 'github-policy-proof'})
+        self.assertNotIn('management', load('apps/tencentcloud/github-token-broker/release.yaml')['spec']['values'])
+        self.assertIn('management-api.yaml', load(root + 'kustomization.yaml')['resources'])
+        docs = load_all(root + 'management-api.yaml')
+        deployment = by_kind(docs, 'Deployment')['spec']
+        labels = {'app': 'github-policy'}
+        self.assertEqual(deployment['template']['metadata']['labels'], labels)
+        pod = deployment['template']['spec']
+        self.assertFalse(pod['automountServiceAccountToken'])
+        self.assertEqual(len(pod['containers']), 1)
+        container, = pod['containers']
+        self.assertEqual(container['args'], ['-diagnostics'])
+        self.assertRegex(container['image'], '^' + release['image']['repository'] + '@sha256:[a-f0-9]{64}$')
+        env = {e['name']: e for e in container['env']}
+        self.assertEqual(set(env), {'EXPECTED_REPLICAS', 'GOOGLE_AUDIENCE', 'BROKER_READ_PROOF'})
+        self.assertEqual(env['GOOGLE_AUDIENCE']['value'], load('apps/gcp/authzd/credential-modes.json')['browser']['audience'])
+        self.assertEqual(env['EXPECTED_REPLICAS']['value'], str(release['replicaCount']))
+        self.assertEqual(env['BROKER_READ_PROOF']['valueFrom']['secretKeyRef'],
+                         {'name': 'github-policy-proof', 'key': 'proof'})
+        self.assertNotIn('envFrom', container)
+        self.assertEqual(pod['volumes'], [
+            {'name': 'ca', 'configMap': {'name': 'github-token-broker-ca'}},
+            {'name': 'tls', 'secret': {'secretName': 'github-policy-tls'}},
+        ])
+        service = by_kind(docs, 'Service')['spec']
+        self.assertEqual(service['selector'], labels)
+        self.assertEqual(service['ports'], [{'name': 'https', 'port': 9443, 'targetPort': 'https'}])
+        tls = by_kind(docs, 'BackendTLSPolicy')['spec']
+        self.assertEqual(tls['targetRefs'][0]['name'], 'github-policy')
+        self.assertEqual(tls['validation']['hostname'], 'github-policy.github-token-broker.svc')
+
+    def test_gcp_release_pins_published_diagnostic_artifacts(self):
         release = load('apps/gcp/github-token-broker/release.yaml')['spec']
-        self.assertEqual(release['chart']['spec']['version'], '0.2.6')
+        self.assertEqual(release['chart']['spec']['version'], '0.2.7')
         self.assertEqual(release['values']['image'], {
             'repository': 'ghcr.io/pingcap-qe/ee-apps/github-token-broker',
-            'tag': 'v2026.12.13-22-g87b2623f',
+            'tag': 'v2026.12.20-25-g06417186',
         })
 
     def test_native_https_is_activated_with_the_internal_ca_leaf(self):
