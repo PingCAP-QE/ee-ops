@@ -1,0 +1,85 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: reader, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  volumes: [{name: workspace, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: ordinary, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: default
+  containers: [{name: agent, image: busybox}, {name: build, image: busybox}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: override, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: true
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: projection, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  volumes:
+    - name: token
+      projected:
+        sources:
+          - serviceAccountToken: {path: token}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: host, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  hostNetwork: true
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: privileged, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93, securityContext: {privileged: true}}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: secret, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93, envFrom: [{secretRef: {name: private}}]}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: sidecar, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}, {name: build, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: implicit, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: untrusted-image, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  automountServiceAccountToken: false
+  containers: [{name: agent, image: busybox}]
+  volumes: [{name: workspace, emptyDir: {}}]
