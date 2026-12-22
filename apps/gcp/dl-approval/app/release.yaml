@@ -34,7 +34,7 @@ spec:
     replicaCount: 1
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/delivery-approval
-      tag: v2026.12.20-18-gcf2ad9dd
+      tag: v2026.12.20-21-gf572b04e
     serviceAccount:
       create: true
     server:
@@ -73,10 +73,7 @@ spec:
         listen: ":8080"
         health_address: ":8081"
         public_url: https://prow.pingcap.net/dl/grants
-        portal_api: true
         portal_url: https://prow.pingcap.net/web/delivery
-        portal_cards: true
-        portal_redirect: true
         dl_base_url: http://dl-management.dl.svc.cluster.local
         allowed_email_domains:
           - pingcap.com

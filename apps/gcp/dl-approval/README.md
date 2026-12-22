@@ -122,7 +122,7 @@ gcloud secrets versions access latest --secret=gcp_dl_delivery_policy_json \
   --project=pingcap-testing-account | yq -r '.["policy.yaml"]'
 ```
 
-Add (adjust `max_ttl_seconds` if the approval form should be shorter than 7d):
+Add (adjust `max_ttl_seconds` if the maximum lifetime should be shorter than 7d):
 
 ```yaml
   - id: delivery-approval
@@ -162,7 +162,7 @@ authorized domain for the consent screen.
 The `/dl/grants` policy shares the `ee-apps-v1` session with EE Portal and
 TiBuild only on `prow.pingcap.net`. Signing out through any member ends the
 session for all three. The parent download route stays independent. Keep
-ID token validation, role checks, account-bound form tokens and API CSRF
+ID token validation, role checks, account matching and API CSRF
 checks in the service. Retain the duplicate cookie rejection route.
 
 To withdraw, first restore the independent Portal build and then set a fresh
@@ -175,30 +175,26 @@ and verify all three browser routes after reconciliation.
 New and updated approval cards open
 `https://prow.pingcap.net/web/delivery/requests/<id>`. The authenticated
 service still checks each viewer and action. Opening a card performs no
-decision. Keep `public_url` on `/dl/grants` for authentication and old links.
+decision. Keep `public_url` on `/dl/grants` for the gateway and API.
 
-### Historical card and form links
+### API-only release
 
-With `portal_redirect: true` the service authenticates each legacy page
-GET or HEAD before issuing a same-origin 302. A card at
-`/dl/grants/requests/<id>` opens `/web/delivery/requests/<id>`, dropping
-the query string. The Portal reads the current state through the API.
-No card edits or notifications are needed. The requests and pending lists
-also move to their Portal counterparts. The old root opens the new form
-with only draft fields (`repository`, `tag`, `file`, `files`, `note`).
-Keep existing POST handlers, API, callback and logout routes in place.
+EE Portal owns all pages under `/web/delivery`. The approval service handles
+`/dl/grants/api/v1` and the authenticated `/dl/grants/login` landing route.
+Keep the OIDC callback and logout in the Gateway. Historical card URLs and
+old form pages return 404 after authentication. Previously opened forms
+receive 410 without a write. Use My requests or Pending in Portal.
 
-After rollout, open an old card while signed out and verify the same
-request after login. Check the signed-in path, both lists and a prefilled
-draft without submitting it. For at least 14 days and one normal release
-cycle, check for loops, 401/403, 404, 5xx, legacy POSTs and issuance errors.
-Record only route templates and counts. Keep old form handling until
-active use has migrated and rollback has been tested.
+Deploy the API-only image and remove `portal_api`, `portal_cards` and
+`portal_redirect` in one Helm release. The new binary rejects those keys.
+The single-replica deployment uses Recreate. Check for in-flight issuance
+and outstanding revocations before switching. Verify readiness, account,
+authorized details, a TiBuild draft, the retired routes and error counts.
+Avoid sending test cards or submitting requests in production.
 
-To restore the original pages, disable `portal_redirect`. If card targets
-also need to revert, disable `portal_cards`. Keep `portal_api` and Portal
-routes live for links already sent. Verify the original and Portal URLs
-against the same request after reconciliation.
+Roll back the release by restoring the previous image and all three true
+settings together. Keep `portal_url` and Portal routes live and verify
+authorization and delivery metrics. No data migration is needed.
 
 Create a **dedicated** Lark app for this service; do not reuse the `chatops-lark`
 bot app. It needs outbound permissions only:

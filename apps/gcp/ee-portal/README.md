@@ -40,13 +40,13 @@ the OCI artifact when serving the build report, including older builds.
 Review the prefilled file before submitting. The link grants no access.
 
 Approval cards use `/web/delivery/requests/<id>`. The service under
-`/dl/grants/api/v1` authorizes every action. Historical `/dl/grants`
-links remain available. Keep both sets of URLs working during rollback.
+`/dl/grants/api/v1` authorizes every action. Old approval pages under `/dl/grants`
+are retired. Open My requests or Pending in Portal for historical details.
 
 After changing `delivery_approval_url` in `tibuild/v2/external-secret-config.yaml`,
 verify the `v2-config` ExternalSecret, configuration reload on both API
-replicas and a successful build's single-file link. Restore the previous
-`/dl/grants` base URL to roll back the TiBuild link independently.
+replicas and a successful build's single-file link. Keep the Portal URL
+when rolling back TiBuild. The former `/dl/grants` form is unavailable.
 
 ## Browser session checks
 
