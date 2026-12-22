@@ -17,4 +17,7 @@ agent:
     timeout: 300
     namespaces: |-
       jenkins-pd
+      jenkins-tiflow
+      jenkins-tidb
+      jenkins-tiflash
       jenkins-tikv
