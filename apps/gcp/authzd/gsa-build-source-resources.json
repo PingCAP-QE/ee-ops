@@ -1,8 +1,0 @@
-{
-  "version": "gsa-build-sources-v1",
-  "resources": {
-    "capability/pingcap~tidb": "capability:gsa.build-sources.read/pingcap/tidb",
-    "capability/tikv~pd": "capability:gsa.build-sources.read/tikv/pd",
-    "capability/tikv~tikv": "capability:gsa.build-sources.read/tikv/tikv"
-  }
-}

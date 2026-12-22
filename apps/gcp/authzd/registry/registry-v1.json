@@ -2,11 +2,11 @@
   "version": "1",
   "routes": [
     {
-      "id": "gsa-build-sources-read",
+      "id": "gsa-advisory-forks-read",
       "host": "prow.pingcap.net",
-      "route": "gsa-build-sources",
+      "route": "gsa-advisory-forks",
       "method": "GET",
-      "path": "/web/api/gsa/build-sources/{upstream}",
+      "path": "/web/api/gsa/upstreams/{upstream}/advisory-forks",
       "priority": 100,
       "mode": "enforce",
       "checks": [

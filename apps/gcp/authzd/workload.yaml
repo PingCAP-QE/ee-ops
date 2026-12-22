@@ -44,7 +44,7 @@ spec:
             - name: AUTHZD_REGISTRY_PATH
               value: /etc/authzd/registry.json
             - name: AUTHZD_RESOURCE_CATALOG
-              value: /etc/authzd/gsa-build-source-resources.json
+              value: /etc/authzd/gsa-advisory-fork-resources.json
             - name: AUTHZD_OPENFGA_URL
               value: http://openfga-check:8080
             - name: AUTHZD_PRIVATE_ADDR
@@ -103,8 +103,8 @@ spec:
             items:
               - key: registry-v1.json
                 path: registry.json
-              - key: gsa-build-source-resources.json
-                path: gsa-build-source-resources.json
+              - key: gsa-advisory-fork-resources.json
+                path: gsa-advisory-fork-resources.json
 ---
 apiVersion: v1
 kind: Service

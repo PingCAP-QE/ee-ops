@@ -118,12 +118,12 @@ fingerprint and live GitHub access on every request; it releases no credential
 when any check fails. Validate those protected requests and the restricted
 ledger before activation rather than treating Pod Ready as authorization.
 
-## EE Portal build-source directory
+## Advisory fork catalog
 
-Envoy rewrites `GET /web/api/gsa/build-sources/{upstream}` to the broker API
-`/v1/build-sources/{upstream}` on the dedicated TLS port. Envoy handles
+Envoy rewrites `GET /web/api/gsa/upstreams/{upstream}/advisory-forks` to the broker API
+`/v1/upstreams/{upstream}/advisory-forks` on the dedicated TLS port. Envoy handles
 Workspace login. Authzd resolves the `owner~repository` path key against
-`apps/gcp/authzd/gsa-build-source-resources.json` and checks `read` on its
+`apps/gcp/authzd/gsa-advisory-fork-resources.json` and checks `read` on its
 OpenFGA capability. The network policy admits only Gateway pods to the
 directory port.
 
@@ -135,7 +135,7 @@ directory port.
    digest and verify both listeners. Keep the current Portal image during
    this step.
 3. Grant `caller` on the mapped capability, such as
-   `capability:gsa.build-sources.read/pingcap/tidb`, to the approved principal
+   `capability:gsa.advisory-forks.read/pingcap/tidb`, to the approved principal
    or team through the existing OpenFGA grant process. Use one grant per
    upstream. Verify a granted user sees only the intended canary fork and
    open PRs, and that a user without that upstream grant gets 403. Check that
