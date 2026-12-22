@@ -4,7 +4,8 @@ The 1.x chart serves a static React bundle under `/web`. The route accepts
 GET and HEAD only on `https://prow.pingcap.net/web`. The gateway verifies
 the Google ID token and requires the exact hosted domain `hd=pingcap.com`.
 All members of this Workspace are eligible, with no individual overrides.
-Portal and TiBuild share a session on this host. The TiBuild API continues
+Portal, TiBuild and Delivery Approval share a session on this host.
+The TiBuild API continues
 to authorize requests independently, including the OpenFGA create check.
 
 The route, policy and dedicated OAuth Secret live in `apps`, which already
@@ -31,20 +32,36 @@ Publish `https://prow.pingcap.net/web/tibuild` directly to Workspace users.
 The retired `/tibuild/web` entry returns HTTP 404.
 To restore the pilot audience, revert the authorization rule and matching guard.
 
+## Delivery links
+
+Opening **Request customer download** for a TiBuild binary goes to
+`/web/delivery/new`. TiBuild adds `repository`, `tag` and `file` from
+the OCI artifact when serving the build report, including older builds.
+Review the prefilled file before submitting. The link grants no access.
+
+Approval cards use `/web/delivery/requests/<id>`. The service under
+`/dl/grants/api/v1` authorizes every action. Old approval pages under `/dl/grants`
+are retired. Open My requests or Pending in Portal for historical details.
+
+After changing `delivery_approval_url` in `tibuild/v2/external-secret-config.yaml`,
+verify the `v2-config` ExternalSecret, configuration reload on both API
+replicas and a successful build's single-file link. Keep the Portal URL
+when rolling back TiBuild. The former `/dl/grants` form is unavailable.
+
 ## Browser session checks
 
 Run `python3 scripts/check_gcp_oidc_sessions.py` from the repository root.
 CI verifies the rendered policy identities, route hosts, OAuth client
 sources, callbacks, logout paths and complete cookie settings. It never
-needs Secret data. The live contract is `shared`.
+needs Secret data. The live contract is `delivery`.
 
 The test fixtures also cover independent login, a Portal-only suffix and a
 withdrawal with distinct new suffixes. Activating any of them requires
 a reviewed change to the active stage, the corresponding manifests and
 the existing upgrade and Portal guards.
 
-Only the Portal and TiBuild browser policies are candidates for shared
-login. Keep CI Dashboard and delivery approval sessions independent. Preserve
+Portal, TiBuild and Delivery Approval share one host-only session on
+`prow.pingcap.net`. Keep CI Dashboard and `/dl` independent. Preserve
 each service's authorization checks and the separate machine routes. Before
 sharing, verify how Envoy handles request cookies and upstream Set-Cookie
 headers on same-origin routes, including routes outside the session group.

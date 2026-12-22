@@ -29,7 +29,8 @@ class BrowserSessions(unittest.TestCase):
 
     def test_rollout_and_withdrawal(self):
         self.portal["oidc"].pop("cookieNames", None)
-        self.build["oidc"]["cookieNames"] = self.approval["oidc"]["cookieNames"]
+        self.approval["oidc"]["cookieNames"] = sessions.LEGACY.copy()
+        self.build["oidc"]["cookieNames"] = sessions.LEGACY.copy()
         sessions.check(self.docs, "independent")
         self.portal["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
         sessions.check(self.docs, "portal")
@@ -46,13 +47,46 @@ class BrowserSessions(unittest.TestCase):
         with self.assertRaises(ValueError):
             sessions.check(self.docs, "withdrawn")
 
+    def test_approval_join_and_withdrawal(self):
+        sessions.check(self.docs, "delivery")
+        for names in (sessions.LEGACY, {"suffix": "approval-recovery-v1"}):
+            self.approval["oidc"]["cookieNames"] = names
+            with self.assertRaises(ValueError):
+                sessions.check(self.docs, "delivery")
+        sessions.check(self.docs, "delivery-withdrawn")
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "shared")
+
+    def test_approval_policy_and_route(self):
+        approval = self.approval["oidc"]
+        route = self.spec("dl-approval-grants", "HTTPRoute")
+        secret = self.spec("dl-approval-oidc", "ExternalSecret")
+        for obj, key, value in (
+            (approval, "provider", {"issuer": "https://example.org"}),
+            (approval, "forwardIDToken", {"header": "X-Authzd-Id-Token"}),
+            (approval, "scopes", ["email"]),
+            (approval, "logoutPath", "/web/logout"),
+            (approval, "redirectURL", "https://example.org"),
+            (approval, "cookieDomain", "pingcap.net"),
+            (secret, "dataFrom", []),
+            (route, "hostnames", ["prow.tidb.net"]),
+            (route["rules"][0], "matches", []),
+            (self.approval, "targetRefs", []),
+        ):
+            old = obj.copy()
+            obj[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                sessions.check(self.docs, "delivery")
+            obj.clear()
+            obj.update(old)
+
     def test_partial_and_mixed_cookies(self):
-        for names in (self.approval["oidc"]["cookieNames"], {"suffix": "other"},
+        for names in (sessions.LEGACY, {"suffix": "other"},
                       {"suffix": "ee-apps-v1", "idToken": "legacy"}, {}):
             self.share()
             self.build["oidc"]["cookieNames"] = names
             with self.subTest(names=names), self.assertRaises(ValueError):
-                sessions.check(self.docs, "shared")
+                sessions.check(self.docs, sessions.ACTIVE)
 
     def test_oidc_options(self):
         self.share()
@@ -63,7 +97,7 @@ class BrowserSessions(unittest.TestCase):
             old = self.build["oidc"]
             self.build["oidc"] = {**old, key: value}
             with self.subTest(key=key), self.assertRaises(ValueError):
-                sessions.check(self.docs, "shared")
+                sessions.check(self.docs, sessions.ACTIVE)
             self.build["oidc"] = old
 
     def test_external_secret_source(self):
@@ -75,9 +109,9 @@ class BrowserSessions(unittest.TestCase):
         self.share()
         for names in ({"suffix": "ee-apps-v1"}, {"oauthHmac": "OauthHMAC-ee-apps-v1"},
                       {"idToken": "IdToken-ee-portal-recovery-v1"}):
-            self.approval["oidc"]["cookieNames"] = names
+            self.spec("ci-dashboard-oidc")["oidc"]["cookieNames"] = names
             with self.subTest(names=names), self.assertRaises(ValueError):
-                sessions.check(self.docs, "shared")
+                sessions.check(self.docs, sessions.ACTIVE)
 
     def test_no_machine_login(self):
         self.spec("tibuild-v2-machine-jwt")["oidc"] = self.build["oidc"]
@@ -88,7 +122,7 @@ class BrowserSessions(unittest.TestCase):
         self.share()
         self.spec("ee-portal", "HTTPRoute")["hostnames"].append("prow.tidb.net")
         with self.assertRaises(ValueError):
-            sessions.check(self.docs, "shared")
+            sessions.check(self.docs, sessions.ACTIVE)
 
     def test_member_target(self):
         self.portal["targetRefs"][0]["name"] = "other"

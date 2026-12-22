@@ -55,7 +55,7 @@ spec:
   pipelineRef:
     name: pingcap-build-package-linux
   taskRunSpecs:
-    - pipelineTaskName: publish-binaries
+    - pipelineTaskName: build-images
       serviceAccountName: github-bot
 ---
 apiVersion: tekton.dev/v1
@@ -114,7 +114,7 @@ metadata:
   namespace: ee-cd
 spec:
   taskRef:
-    name: pingcap-publish-binaries
+    name: pingcap-build-images
   serviceAccountName: oci-writer
 ---
 apiVersion: tekton.dev/v1
@@ -124,7 +124,7 @@ metadata:
   namespace: ee-cd
 spec:
   taskRef:
-    name: pingcap-publish-binaries
+    name: pingcap-build-images
     resolver: git
   serviceAccountName: oci-writer
 ---
@@ -141,6 +141,16 @@ spec:
       serviceAccountName: build-reader
     - pipelineTaskName: build-images
       serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: retired-publisher
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
     - pipelineTaskName: publish-binaries
       serviceAccountName: oci-writer
 ---

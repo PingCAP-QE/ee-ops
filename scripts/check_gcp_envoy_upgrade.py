@@ -118,7 +118,7 @@ def policies():
 
 def check_policies(apps, versions_pair=(NEW, NEW)):
     members = {member[1]: names for member, names in zip(
-        (sessions.PORTAL, sessions.BUILD), sessions.STAGES[sessions.ACTIVE])}
+        sessions.MEMBERS, sessions.STAGES[sessions.ACTIVE], strict=True)}
     require(sessions.ACTIVE == "independent" or versions_pair == (NEW, NEW),
             "withdraw session suffixes before gateway downgrade")
     require({"ee-portal-oidc", "tibuild-v2-machine-jwt", "tibuild-v2-oidc", "dl-approval-oidc",

@@ -4,24 +4,28 @@
 from check_gcp_gateway_tls import render
 
 # Change only together with the exact policy for the next rollout stage.
-ACTIVE = "shared"
+ACTIVE = "delivery"
 LEGACY = {"accessToken": "ee-apps-access-token", "idToken": "ee-apps-id-token"}
 SHARED = {"suffix": "ee-apps-v1"}
 STAGES = {
-    "independent": (None, LEGACY),
-    "portal": (SHARED, LEGACY),
-    "shared": (SHARED, SHARED),
-    "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}),
+    "independent": (None, LEGACY, LEGACY),
+    "portal": (SHARED, LEGACY, LEGACY),
+    "shared": (SHARED, SHARED, LEGACY),
+    "delivery": (SHARED, SHARED, SHARED),
+    "delivery-withdrawn": (SHARED, SHARED, {"suffix": "approval-recovery-v1"}),
+    "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}, LEGACY),
 }
 PORTAL = ("apps", "ee-portal-oidc")
 BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
+MEMBERS = (PORTAL, BUILD, APPROVAL)
 INDEPENDENT = {("dl", "dl-oidc"), ("apps", "ci-dashboard-oidc"),
                ("tekton-pipelines", "tekton-dashboard-oidc")}
 
 
 def rendered_objects():
-    paths = ("apps/gcp", "apps/gcp/dl/app", "apps/gcp/dl-approval/app", "apps/gcp/tekton/setup")
+    paths = ("apps/gcp", "apps/gcp/dl/app", "apps/gcp/dl-approval/app",
+             "apps/gcp/dl-approval/prereq", "apps/gcp/tekton/setup")
     return [d for path in paths for d in render(path)
             if d and d["kind"] in ("ExternalSecret", "SecurityPolicy", "HTTPRoute", "HelmRelease")]
 
@@ -32,12 +36,13 @@ def require(condition, message):
 
 
 def check_member(policy, secret, member, names):
-    portal = member == PORTAL
+    target, path, header = {
+        PORTAL: ("ee-portal", "/web", "X-EE-Portal-ID-Token"),
+        BUILD: ("v2-tibuild-v2", "/tibuild", "X-Authzd-Id-Token"),
+        APPROVAL: ("dl-approval-grants", "/dl/grants", "X-Approval-Id-Token"),
+    }[member]
     ref = member[1]
-    target = "ee-portal" if portal else "v2-tibuild-v2"
-    path = "/web" if portal else "/tibuild"
-    host = "prow.pingcap.net" if portal else "%REQ(:authority)%"
-    header = "X-EE-Portal-ID-Token" if portal else "X-Authzd-Id-Token"
+    host = "prow.pingcap.net" if member == PORTAL else "%REQ(:authority)%"
     expected = {
         "provider": {"issuer": "https://accounts.google.com"},
         "clientIDRef": {"name": ref}, "clientSecret": {"name": ref},
@@ -48,7 +53,8 @@ def check_member(policy, secret, member, names):
     if names is not None:
         expected["cookieNames"] = names
     require(policy.get("oidc") == expected, f"{ref}: unexpected OIDC or cookie configuration")
-    require(policy.get("csrf") == {} and policy.get("targetRefs") == [
+    csrf_ok = "csrf" not in policy if member == APPROVAL else policy.get("csrf") == {}
+    require(csrf_ok and policy.get("targetRefs") == [
         {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": target}
     ] and not ({"targetRef", "targetSelectors"} & policy.keys()), f"{ref}: unexpected target or CSRF")
     require(secret == {
@@ -63,7 +69,8 @@ def check(objects, stage):
     require(stage in STAGES, "unknown session stage")
     policies, secrets, routes = {}, {}, {}
     # The Portal route is rendered directly, TiBuild via chart values.
-    route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD}
+    route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD,
+                  ("HTTPRoute", "dl-approval", "dl-approval-grants"): APPROVAL}
     for obj in objects:
         meta = obj["metadata"]
         key = (meta.get("namespace"), meta["name"])
@@ -71,19 +78,19 @@ def check(objects, stage):
         if route:
             require(route not in routes, f"ambiguous browser route {route}")
             spec = obj["spec"]
-            routes[route] = spec if route == PORTAL else spec["values"]["httpRoute"]
+            routes[route] = spec if route != BUILD else spec["values"]["httpRoute"]
         elif obj["kind"] == "SecurityPolicy":
             require(key not in policies, f"duplicate policy {key}")
             policies[key] = obj["spec"]
         elif obj["kind"] == "ExternalSecret":
             target = (key[0], obj["spec"].get("target", {}).get("name", key[1]))
-            if target in (PORTAL, BUILD):
+            if target in MEMBERS:
                 require(target == key and target not in secrets, f"ambiguous client source {target}")
                 secrets[target] = obj["spec"]
 
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
     require(browsers == INDEPENDENT | {PORTAL, BUILD, APPROVAL}, "unexpected browser policy inventory")
-    for key, names in zip((PORTAL, BUILD), STAGES[stage]):
+    for key, names in zip(MEMBERS, STAGES[stage], strict=True):
         check_member(policies[key], secrets.get(key), key, names)
         route = routes.get(key, {})
         hosts = ["prow.pingcap.net"]
@@ -91,14 +98,17 @@ def check(objects, stage):
             {"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}
         ] and (key != BUILD or route.get("enabled") is True), f"{key}: unreviewed host or gateway")
 
+        if key == APPROVAL:
+            rules = route.get("rules", [])
+            require(len(rules) == 1 and rules[0].get("matches") == [
+                {"path": {"type": "PathPrefix", "value": "/dl/grants"}}
+            ], "unexpected approval path")
+
     # Nonmembers may neither join by suffix nor claim a reserved name explicitly.
-    for key in INDEPENDENT | {APPROVAL}:
+    for key in INDEPENDENT:
         oidc = policies[key]["oidc"]
         require(isinstance(oidc, dict) and "cookieDomain" not in oidc, f"{key}: unexpected cookie domain")
-        if key == APPROVAL:
-            require(oidc.get("cookieNames") == LEGACY, "approval cookie names changed")
-        else:
-            require("cookieNames" not in oidc, f"{key}: expected policy-scoped cookie names")
+        require("cookieNames" not in oidc, f"{key}: expected policy-scoped cookie names")
 
 
 if __name__ == "__main__":

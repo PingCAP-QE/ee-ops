@@ -74,8 +74,7 @@ After Flux sync, check both dedicated webhooks, the TKE ServiceAccounts,
 the GCP name reservation and denial of mismatched jobs. Verify single-repo
 issuance and denial of extra permissions through the TKE gateway before
 enabling the jobs. On rollback, revert the CI jobs and remove the three
-broker rules before retiring these identities. Keep the shared PAT for
-the remaining jobs, including the separate CSE collector.
+broker rules before retiring these identities. The CSE collector now has a separate GCP reader.
 
 ## GCP Monitoring snapshot updates (six periodics)
 
@@ -94,10 +93,34 @@ cannot read it. The jobs request a separate writer only for changed snapshots.
 Test both admission profiles with `scripts/check_prow_broker_admission.sh`.
 On rollback, revert CI and drain active jobs before withdrawing the grants.
 
-## Remaining 11 jobs after the Monitoring rollout
+## Final 11 jobs after the Monitoring rollout
 
-These are candidate permission ceilings based on the operations, pending
-installation and runtime checks. Keep the job Secret while consumers remain.
+Each row below binds one GCP account to one job. Reserve all names on TKE.
+Verify single-repository issuance and denied requests before enabling each job.
+Roll back the job first, then withdraw grants after running Pods exit.
+
+| Account | Job |
+| --- | --- |
+| prow-community-pingcap | pingcap/community/create-updating-owners-pr |
+| prow-community-tikv | tikv/community/create-updating-owners-pr |
+| prow-community-85 | pingcap/community/create-updating-owners-pr-tidb-85 |
+| prow-ng-main | pingcap/ng-monitoring/update-submodule-main-branch |
+| prow-ng-release | pingcap/ng-monitoring/update-submodule-release-branches |
+| prow-enterprise-submodule | pingcap-inc/enterprise-extensions/push-update-submodule-in-tidb |
+| prow-tidb-test-merge | pingcap/tidb/auto-handle-tidb-test-pr |
+| prow-config-labels | ti-community-infra/configs/post-configs-label-sync |
+| prow-community-stale | periodic-ti-community-infra-stale |
+| prow-community-rotten | periodic-ti-community-infra-rotten |
+| prow-collect-cse | periodic-collect-case-runs-cse |
+
+
+Both GCP broker replicas loaded the reviewed grants. Check the target list
+against active membership repositories before adding an OWNERS destination.
+The lifecycle jobs use the JSON array of repository names in
+`prow-community-lifecycle-repositories` to avoid publishing private names.
+Keep it in sync with both caller grants. Label sync groups the explicit
+targets by installation. Each reader receives only its own token file.
+The job namespace no longer receives a copy of the shared PAT.
 
 | Jobs | Count | Target and migration constraints |
 | --- | ---: | --- |
@@ -106,8 +129,17 @@ installation and runtime checks. Keep the job Secret while consumers remain.
 | update-submodule-* and push-update-submodule-in-tidb | 3 | Read pingcap/ng-monitoring or pingcap-inc/enterprise-extensions contents. Write contents and pull_requests on pingcap/monitoring or pingcap/tidb respectively. Split source and destination clients. |
 | auto-handle-tidb-test-pr | 1 | Read pingcap/tidb PRs and commits. Comment on PRs and merge in PingCAP-QE/tidb-test with pull_requests and contents write. Check merge policy for the App identity. |
 | post-configs-label-sync | 1 | Issues write for the 12 explicit targets across pingcap, tikv and ti-community-infra. Partition the file-based client by installation and repository. |
-| periodic-ti-community-infra-stale and -rotten | 2 | Replace organization-wide search with reviewed repo lists. Issues write for comments, verify PR coverage and preserve the shared comment limit. |
+| periodic-ti-community-infra-stale and -rotten | 2 | Issues write for the 14 reviewed repositories. Keep a single search and a ten-comment ceiling per job. |
 
-After both clusters have zero rendered consumers, remove the two job
-ExternalSecrets, check other users of the backing credential and rotate or
-revoke it. GCS uploads and Workload Identity require separate remediation.
+## Retirement
+
+All 37 jobs migrated by PingCAP-QE/ci#5731. The two job namespaces no
+longer sync `github-token`. Keep the admission rules as regression guards.
+The source PAT still serves Jenkins, Tekton, TiBuild and the Prow control
+plane. Follow [the coordinated rotation procedure](credential-rotation/github-bot.md)
+before revoking it. Do not restore it in a job namespace.
+
+Both clusters reserve GCS mounts for the Prow uploader images. When
+upgrading those images, allow both versions before rolling the controller
+and retire the old versions after the last Pod drains. The GCP reader
+exception is restricted to the controller and the CI image verification job.

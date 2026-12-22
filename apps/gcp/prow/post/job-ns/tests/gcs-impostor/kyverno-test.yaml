@@ -1,0 +1,14 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: gcs-impostor
+policies:
+  - ../../restrict-prow-gcs.yaml
+userinfo: user.yaml
+resources:
+  - ../gcs-upload/pods.yaml
+results:
+  - policy: restrict-prow-gcs
+    resources: [upload]
+    kind: Pod
+    result: fail

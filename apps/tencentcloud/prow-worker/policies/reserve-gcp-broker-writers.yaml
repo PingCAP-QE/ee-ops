@@ -29,6 +29,17 @@ spec:
         !(object.metadata.name in [
           'prow-owners-tidb', 'prow-owners-tiflash', 'prow-owners-ticdc',
           'prow-owners-tiflow', 'prow-gomod-tidb', 'prow-gomod-tiflow',
-          'prow-monitoring-master', 'prow-monitoring-release'
+          'prow-monitoring-master', 'prow-monitoring-release',
+          'prow-community-pingcap',
+          'prow-community-tikv',
+          'prow-community-85',
+          'prow-ng-main',
+          'prow-ng-release',
+          'prow-enterprise-submodule',
+          'prow-tidb-test-merge',
+          'prow-config-labels',
+          'prow-community-stale',
+          'prow-community-rotten',
+          'prow-collect-cse'
         ])
       message: These GitHub broker ServiceAccounts are reserved for GCP Prow.

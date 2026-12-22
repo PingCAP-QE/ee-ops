@@ -11,19 +11,19 @@ metadata:
     created-by-prow: "true"
     prow.k8s.io/type: periodic
     prow.k8s.io/job: periodic-cleanup
-  spec:
-    serviceAccountName: tidbx-puller
-    containers:
-      - name: test
-        image: ghcr.io/pingcap-qe/ci/test:latest
-        volumeMounts:
-          - name: github-token
-            mountPath: /etc/github
-            readOnly: true
-    volumes:
-      - name: github-token
-        secret:
-          secretName: github-token
+spec:
+  serviceAccountName: tidbx-puller
+  containers:
+    - name: test
+      image: ghcr.io/pingcap-qe/ci/test:latest
+      volumeMounts:
+        - name: github-token
+          mountPath: /etc/github
+          readOnly: true
+  volumes:
+    - name: github-token
+      secret:
+        secretName: github-token
 ---
 # 2. A hand-made Pod in the same namespace (no `created-by-prow` label at all).
 apiVersion: v1
