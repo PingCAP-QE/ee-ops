@@ -1,4 +1,4 @@
-# Google OAuth client for the approval form.
+# Google OAuth client for the approval API.
 #
 # Reuse the existing "internal" OAuth client that the other Prow browser
 # routes use. The Google OAuth client must allow /dl/grants/oauth2/callback
