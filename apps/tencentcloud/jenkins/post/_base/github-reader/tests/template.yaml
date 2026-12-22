@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: build
+  namespace: jenkins-tidb
+  annotations:
+    ci.pingcap.net/sa-token-containers: compile
+spec:
+  serviceAccountName: github-reader
+  containers:
+    - name: compile
+      image: builder:v2
+    - name: jnlp
+      image: agent:v2

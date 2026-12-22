@@ -3,13 +3,21 @@ kind: Test
 metadata:
   name: github-reader-production
 policies:
+  - ../../inject-reader.yaml
   - ../../restrict-reader.yaml
 resources:
+  - ../template.yaml
   - ../pods.yaml
 userinfo: user.yaml
 results:
+  - policy: inject-jenkins-reader
+    rule: inject-jenkins-reader
+    resources: [build]
+    kind: Pod
+    result: pass
+    patchedResources: patched.yaml
   - policy: restrict-jenkins-github-reader
-    resources: [reader]
+    resources: [build, multiple]
     kind: Pod
     result: pass
   - policy: restrict-jenkins-github-reader
@@ -17,6 +25,6 @@ results:
     kind: Pod
     result: skip
   - policy: restrict-jenkins-github-reader
-    resources: [override, projection, host, privileged, secret, sidecar, implicit, untrusted-image]
+    resources: [undeclared, unknown, override, extra-token, host, privileged, shared, duplicate, secret]
     kind: Pod
     result: fail

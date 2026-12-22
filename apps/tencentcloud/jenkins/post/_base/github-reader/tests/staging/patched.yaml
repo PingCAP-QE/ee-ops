@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  annotations:
+    ci.pingcap.net/sa-token-containers: compile
+  name: build
+  namespace: jenkins-tidb
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - image: builder:v2
+    name: compile
+  - image: agent:v2
+    name: jnlp
+  serviceAccount: default
+  serviceAccountName: default

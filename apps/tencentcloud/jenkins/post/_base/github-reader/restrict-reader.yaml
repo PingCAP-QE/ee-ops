@@ -1,4 +1,3 @@
-# Reserve the identity for production. No token-bearing template is approved.
 apiVersion: policies.kyverno.io/v1
 kind: NamespacedValidatingPolicy
 metadata:
@@ -18,30 +17,54 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["pods", "pods/ephemeralcontainers"]
   matchConditions:
-    - name: reader
+    - name: reader-or-declaration
       expression: |
-        has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'github-reader'
+        object.spec.?serviceAccountName.orValue('') == 'github-reader' ||
+        'ci.pingcap.net/sa-token-containers' in object.metadata.?annotations.orValue({})
+  variables:
+    - name: reader
+      expression: object.spec.serviceAccountName == 'github-reader'
+    - name: targets
+      expression: object.metadata.?annotations[?'ci.pingcap.net/sa-token-containers'].orValue('').split(',')
   validations:
     - expression: |
-        request.operation != 'CREATE' ||
-        request.userInfo.username == 'system:serviceaccount:jenkins:jenkins'
-      message: Only the production Jenkins controller may select github-reader.
+        request.operation != 'CREATE' || (variables.reader ?
+          request.userInfo.username == 'system:serviceaccount:jenkins:jenkins' :
+          request.userInfo.username == 'system:serviceaccount:jenkins:jenkins-staging' &&
+          object.spec.serviceAccountName == 'default')
+      message: Only production may create a reader. Staging must use default.
+    - expression: |
+        variables.targets.all(t, object.spec.containers.exists(c, c.name == t)) &&
+        size(variables.targets) == size(object.spec.containers.filter(c, c.name in variables.targets))
+      message: Declare unique existing container names without spaces.
     - expression: |
         has(object.spec.automountServiceAccountToken) && !object.spec.automountServiceAccountToken &&
-        (!has(object.spec.volumes) || object.spec.volumes.all(v, has(v.emptyDir)))
-      message: Reader probes must disable token automount and use only emptyDir volumes.
-    - expression: |
-        !object.spec.?hostNetwork.orValue(false) &&
-        !object.spec.?hostPID.orValue(false) &&
-        !object.spec.?hostIPC.orValue(false) &&
-        !has(object.spec.ephemeralContainers) &&
-        !has(object.spec.initContainers) && size(object.spec.containers) == 1 &&
+        !object.spec.?hostNetwork.orValue(false) && !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false) && !object.spec.?shareProcessNamespace.orValue(false) &&
+        !has(object.spec.ephemeralContainers) && !has(object.spec.initContainers) &&
         object.spec.containers.all(c,
           !c.?securityContext.privileged.orValue(false) &&
           !has(c.envFrom) &&
           (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))))
-      message: Reader probes require one unprivileged container without host namespaces or Secret imports.
-    # Pin the current Tencent inbound agent for tokenless checks only.
+      message: Disable automount, host access, shared processes, extra containers and Secret imports.
     - expression: |
-        object.spec.containers.all(c, c.image == 'docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93')
-      message: Reader probes require the reviewed Jenkins agent image.
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'broker-token') == variables.reader &&
+        object.spec.?volumes.orValue([]).all(v, v.name == 'broker-token' ?
+          (has(v.projected) && size(v.projected.sources) == 1 &&
+           v.projected.sources.all(s, has(s.serviceAccountToken) &&
+             s.serviceAccountToken.path == 'token' && s.serviceAccountToken.expirationSeconds == 600 &&
+             !has(s.serviceAccountToken.audience))) :
+          (has(v.emptyDir) || has(v.downwardAPI) || has(v.configMap) ||
+           (has(v.secret) && v.name == 'ci-registry-auth' && v.secret.secretName == v.name) ||
+           (has(v.ephemeral) && !has(v.ephemeral.volumeClaimTemplate.spec.dataSource) &&
+            !has(v.ephemeral.volumeClaimTemplate.spec.dataSourceRef))))
+      message: Only production readers may have the single short-lived token projection.
+    - expression: |
+        object.spec.containers.all(c,
+          c.?volumeMounts.orValue([]).filter(m, m.name == 'broker-token').size() ==
+            (variables.reader && c.name in variables.targets ? 1 : 0) &&
+          c.?volumeMounts.orValue([]).all(m,
+            (m.name != 'broker-token' || (m.readOnly && m.mountPath == '/var/run/secrets/kubernetes.io/serviceaccount' &&
+              !has(m.subPath) && !has(m.subPathExpr))) &&
+            (m.name != 'ci-registry-auth' || (c.name == 'utils' && m.readOnly && m.mountPath == '/var/run/ci/registry'))))
+      message: Mount the token read-only in exactly the declared containers. Registry credentials stay in utils.

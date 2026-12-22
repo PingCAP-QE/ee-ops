@@ -1,85 +1,120 @@
 apiVersion: v1
 kind: Pod
-metadata: {name: reader, namespace: jenkins-tidb}
-spec:
-  serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
-  volumes: [{name: workspace, emptyDir: {}}]
----
-apiVersion: v1
-kind: Pod
 metadata: {name: ordinary, namespace: jenkins-tidb}
 spec:
   serviceAccountName: default
-  containers: [{name: agent, image: busybox}, {name: build, image: busybox}]
+  containers: [{name: agent, image: example:v1}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: override, namespace: jenkins-tidb}
+metadata: {name: undeclared, namespace: jenkins-tidb}
+spec:
+  serviceAccountName: github-reader
+  containers: [{name: agent, image: example:v1}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unknown
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: missing}
+spec:
+  serviceAccountName: github-reader
+  containers: [{name: agent, image: example:v1}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: override
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
   automountServiceAccountToken: true
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  containers: [{name: agent, image: example:v1}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: projection, namespace: jenkins-tidb}
+metadata:
+  name: extra-token
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  containers: [{name: agent, image: example:v1}]
   volumes:
-    - name: token
+    - name: extra
       projected:
         sources:
           - serviceAccountToken: {path: token}
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: host, namespace: jenkins-tidb}
+metadata:
+  name: host
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
-  hostNetwork: true
+  containers: [{name: agent, image: example:v1}]
+  volumes: [{name: host, hostPath: {path: /tmp}}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: privileged, namespace: jenkins-tidb}
+metadata:
+  name: privileged
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93, securityContext: {privileged: true}}]
+  containers: [{name: agent, image: example:v1, securityContext: {privileged: true}}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: secret, namespace: jenkins-tidb}
+metadata:
+  name: shared
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93, envFrom: [{secretRef: {name: private}}]}]
+  containers:
+    - name: agent
+      image: example:v1
+    - name: sidecar
+      image: example:v1
+      volumeMounts:
+        - {name: broker-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: sidecar, namespace: jenkins-tidb}
+metadata:
+  name: duplicate
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: "agent,agent"}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}, {name: build, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  containers: [{name: agent, image: example:v1}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: implicit, namespace: jenkins-tidb}
+metadata:
+  name: secret
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: agent}
 spec:
   serviceAccountName: github-reader
-  containers: [{name: agent, image: docker.io/jenkins/inbound-agent@sha256:391e550857e4d998f4353d6e6bd3d38ad6a93c544da49a956c37e28f16fdcc93}]
+  containers: [{name: agent, image: example:v1}]
+  volumes: [{name: other, secret: {secretName: other}}]
 ---
 apiVersion: v1
 kind: Pod
-metadata: {name: untrusted-image, namespace: jenkins-tidb}
+metadata:
+  name: multiple
+  namespace: jenkins-tidb
+  annotations: {ci.pingcap.net/sa-token-containers: "compile,fetch"}
 spec:
   serviceAccountName: github-reader
-  automountServiceAccountToken: false
-  containers: [{name: agent, image: busybox}]
-  volumes: [{name: workspace, emptyDir: {}}]
+  containers:
+    - {name: compile, image: example:v1}
+    - {name: fetch, image: example:v1}
+    - {name: helper, image: example:v1}

@@ -356,7 +356,8 @@ controller:
                     libraryPath: "libraries/tisys"
                 defaultVersion: "main"
                 implicit: true
-                allowVersionOverride: true
+                # Keep readTrusted template handling on reviewed main.
+                allowVersionOverride: false
                 includeInChangesets: false
                 cachingConfiguration:
                   refreshTimeMinutes: 60
