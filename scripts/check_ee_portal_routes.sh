@@ -80,7 +80,7 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
   require([$registry[0].routes[] | select(.route=="gsa-advisory-forks")] == [{
       id:"gsa-advisory-forks-read",host:"prow.pingcap.net",route:"gsa-advisory-forks",method:"GET",
       path:"/gsa/api/v1/upstreams/{upstream}/advisory-forks",priority:100,mode:"enforce",
-      checks:[{object_from:"capability",id_from:"path.upstream",relation:"read"}]}];
+      checks:[{object_from:"capability",id_from:"path.upstream",principal_source:"google_workspace_email",relation:"read"}]}];
     "GSA registry must authorize only the advisory fork GET for the requested upstream") | true
 ' >/dev/null
 echo "PASS: EE Portal restricts static pages and protects the GSA catalog route with authzd"

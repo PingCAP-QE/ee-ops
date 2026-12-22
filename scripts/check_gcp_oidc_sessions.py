@@ -132,7 +132,7 @@ def github_rules():
 
 
 def check_github_rules(rules):
-    read = {"object": "capability:github.policy.read", "relation": "read"}
+    read = {"object": "capability:github.policy.read", "principal_source": "google_workspace_email", "relation": "read"}
     invoke = {"object": "capability:github.policy.simulate", "relation": "invoke"}
     expected = []
     for suffix in ("me", "policies", "status", "simulations"):
