@@ -17,8 +17,7 @@ CONFIG_PARTS = ("base.yaml", "bearer-oidc.yaml", "access-control.yaml", "sync.ya
 
 
 class Prod2MirrorTests(unittest.TestCase):
-    def test_anonymous_reads_only_under_mirrors(self):
-        # Mixed policies can trigger a Basic challenge on Docker's /v2/ ping.
+    def setUp(self):
         path = ROOT / "apps/prod2/zot/pre/external-secrets.yaml"
         template = subprocess.check_output(
             [os.environ.get("YQ_BINARY", "yq"),
@@ -26,7 +25,19 @@ class Prod2MirrorTests(unittest.TestCase):
              str(path)],
             text=True,
         )
-        config = json.loads(template)
+        self.config = json.loads(template)
+
+    def test_ks3_uses_multipart_copy_for_small_indexes(self):
+        # KS3 rejects ordinary CopyObject when the destination already exists.
+        driver = self.config["storage"]["storageDriver"]
+        self.assertEqual(driver["name"], "s3")
+        threshold = driver["multipartcopythresholdsize"]
+        self.assertIs(type(threshold), int)
+        self.assertEqual(threshold, 0)
+
+    def test_anonymous_reads_only_under_mirrors(self):
+        # Mixed policies can trigger a Basic challenge on Docker's /v2/ ping.
+        config = self.config
         self.assertNotIn("auth", config["http"])
         self.assertEqual(config["http"]["accessControl"], {
             "repositories": {"mirrors/**": {"anonymousPolicy": ["read"]}},
