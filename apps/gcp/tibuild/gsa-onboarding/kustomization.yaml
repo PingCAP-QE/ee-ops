@@ -8,3 +8,4 @@ resources:
   - deployment.yaml
   - credential-api.yaml
   - management-api.yaml
+  - management-route.yaml

@@ -2,7 +2,8 @@
 
 This runs the GSA broker from [ee-apps#1180](https://github.com/PingCAP-QE/ee-apps/pull/1180)
 on the existing GCP `prow` cluster in `tibuild`. It adds no namespace, node pool,
-cloud IAM grant or candidate-build pipeline. The worker manages
+cloud IAM grant or candidate-build pipeline. The only public GSA endpoint
+is the authenticated read-only management API. The worker manages
 collaborator access and serves the internal source credential endpoint; it does
 not execute builds, product tests, test gates or public promotion.
 
@@ -128,6 +129,13 @@ the scope from the whole discovery list. To rotate, prepare a new versioned
 Secret, review the references and roll the single writer. Do not place
 these values in Git. Only the public client ID is needed from the OIDC
 Secret. The controller independently verifies the forwarded Google token.
+
+The browser uses `GET /gsa-broker/api/v1/*` on `prow.pingcap.net`. It joins
+the Portal session through the existing `/web/oauth2/callback` and `/web/logout`.
+The gateway validates the Google client and hosted domain. The independent
+service check restricts access to the approved reader and upstream. Keep the
+same GET prefix on the duplicate-cookie rejection route. Cookies, user headers
+and Authorization never reach the service. Do not expose credential paths.
 
 Check the management certificate, its ca.crt and NetworkPolicy first.
 Verify 9443 from the gateway and deny direct connections from untrusted
