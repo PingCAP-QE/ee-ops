@@ -1,8 +1,4 @@
-# Every decorated Prow Pod gets `gcs-credentials` injected by the decorator
-# (`ti-community-infra/configs` `prow/config/config.yaml`). It is excluded from
-# the policy on purpose, so this otherwise ordinary presubmit must not be
-# reported. Turning Enforce on requires moving that credential out of the
-# namespace first (T1).
+# The separate restrict-prow-gcs policy tests this mount.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -19,10 +15,17 @@ spec:
   containers:
     - name: test
       image: ghcr.io/pingcap-qe/ci/test:latest
+    - name: sidecar
+      image: gcr.io/k8s-prow/sidecar:v20230601-43eb1068e4
       volumeMounts:
         - name: gcs-credentials
-          mountPath: /etc/gcs
-          readOnly: true
+          mountPath: /secrets/gcs
+  initContainers:
+    - name: initupload
+      image: gcr.io/k8s-prow/initupload:v20230601-43eb1068e4
+      volumeMounts:
+        - name: gcs-credentials
+          mountPath: /secrets/gcs
   volumes:
     - name: gcs-credentials
       secret:

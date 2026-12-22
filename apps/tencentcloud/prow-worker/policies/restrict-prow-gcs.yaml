@@ -1,0 +1,74 @@
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-prow-gcs
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  variables:
+    # Check actual Secret sources, including aliases. Neither projections
+    # nor environment references are needed for Prow decoration.
+    - name: uploads
+      expression: |
+        object.spec.?volumes.orValue([]).filter(v,
+          v.?secret.?secretName.orValue('') == 'gcs-credentials').map(v, v.name)
+  validations:
+    - expression: |
+        !object.spec.?volumes.orValue([]).exists(v,
+          v.?projected.?sources.orValue([]).exists(s, s.?secret.?name.orValue('') == 'gcs-credentials')) &&
+        !object.spec.?imagePullSecrets.orValue([]).exists(s, s.name == 'gcs-credentials')
+      message: GCS credentials may only be supplied as the Prow upload volume.
+    # Authenticate the creator before trusting decoration. Updates (including
+    # image changes) must still satisfy all container restrictions below.
+    - expression: |
+        variables.uploads.size() == 0 ||
+        (variables.uploads == ['gcs-credentials'] &&
+         (request.operation == 'UPDATE' ||
+          (request.userInfo.username == 'system:serviceaccount:prow-test-pods:k8s-pod-full' &&
+           has(object.metadata.labels) &&
+           object.metadata.labels[?'created-by-prow'].orValue('') == 'true')))
+      message: Only the Prow controller may add the GCS upload volume.
+    - expression: |
+        object.spec.?containers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == 'gcs-credentials') &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == 'gcs-credentials') &&
+          c.?volumeMounts.orValue([]).all(m, !(m.name in variables.uploads) ||
+            (c.name == 'sidecar' &&
+             c.image == 'gcr.io/k8s-prow/sidecar:v20230601-43eb1068e4' &&
+             c.?command.orValue([]).size() == 0 && c.?args.orValue([]).size() == 0 &&
+             !has(c.lifecycle) && !has(c.startupProbe) && !has(c.livenessProbe) && !has(c.readinessProbe) &&
+             m.mountPath == '/secrets/gcs' && !has(m.subPath) && !has(m.subPathExpr))))
+      message: Do not expose GCS credentials to job containers.
+    - expression: |
+        object.spec.?initContainers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == 'gcs-credentials') &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == 'gcs-credentials') &&
+          c.?volumeMounts.orValue([]).all(m, !(m.name in variables.uploads) ||
+            (c.name == 'initupload' &&
+             c.image == 'gcr.io/k8s-prow/initupload:v20230601-43eb1068e4' &&
+             c.?command.orValue([]).size() == 0 && c.?args.orValue([]).size() == 0 &&
+             !has(c.lifecycle) && !has(c.startupProbe) && !has(c.livenessProbe) && !has(c.readinessProbe) &&
+             m.mountPath == '/secrets/gcs' && !has(m.subPath) && !has(m.subPathExpr))))
+      message: Do not expose GCS credentials to job initContainers.
+    - expression: |
+        object.spec.?ephemeralContainers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == 'gcs-credentials') &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == 'gcs-credentials') &&
+          c.?volumeMounts.orValue([]).all(m, !(m.name in variables.uploads)))
+      message: Do not expose GCS credentials to job ephemeralContainers.

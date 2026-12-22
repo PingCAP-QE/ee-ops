@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: reader
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/job: pull-verify-k8s-pod-yaml
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.pull: "4321"
+spec:
+  serviceAccountName: pod-yaml-reader
+  containers:
+    - name: test
+      image: alpine:3.24
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-job
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/job: other
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.pull: "4321"
+spec:
+  serviceAccountName: pod-yaml-reader
+  containers:
+    - name: test
+      image: alpine:3.24

@@ -74,8 +74,7 @@ After Flux sync, check both dedicated webhooks, the TKE ServiceAccounts,
 the GCP name reservation and denial of mismatched jobs. Verify single-repo
 issuance and denial of extra permissions through the TKE gateway before
 enabling the jobs. On rollback, revert the CI jobs and remove the three
-broker rules before retiring these identities. Keep the shared PAT for
-the remaining jobs, including the separate CSE collector.
+broker rules before retiring these identities. The CSE collector now has a separate GCP reader.
 
 ## GCP Monitoring snapshot updates (six periodics)
 
@@ -121,7 +120,7 @@ The lifecycle jobs use the JSON array of repository names in
 `prow-community-lifecycle-repositories` to avoid publishing private names.
 Keep it in sync with both caller grants. Label sync groups the explicit
 targets by installation. Each reader receives only its own token file.
-Keep the job Secret until the last consumer has drained.
+The job namespace no longer receives a copy of the shared PAT.
 
 | Jobs | Count | Target and migration constraints |
 | --- | ---: | --- |
@@ -132,6 +131,15 @@ Keep the job Secret until the last consumer has drained.
 | post-configs-label-sync | 1 | Issues write for the 12 explicit targets across pingcap, tikv and ti-community-infra. Partition the file-based client by installation and repository. |
 | periodic-ti-community-infra-stale and -rotten | 2 | Issues write for the 14 reviewed repositories. Keep a single search and a ten-comment ceiling per job. |
 
-After both clusters have zero rendered consumers, remove the two job
-ExternalSecrets, check other users of the backing credential and rotate or
-revoke it. GCS uploads and Workload Identity require separate remediation.
+## Retirement
+
+All 37 jobs migrated by PingCAP-QE/ci#5731. The two job namespaces no
+longer sync `github-token`. Keep the admission rules as regression guards.
+The source PAT still serves Jenkins, Tekton, TiBuild and the Prow control
+plane. Follow [the coordinated rotation procedure](credential-rotation/github-bot.md)
+before revoking it. Do not restore it in a job namespace.
+
+Both clusters reserve GCS mounts for the Prow uploader images. When
+upgrading those images, allow both versions before rolling the controller
+and retire the old versions after the last Pod drains. The GCP reader
+exception is restricted to the controller and the CI image verification job.

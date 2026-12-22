@@ -4,7 +4,7 @@
 #   org-token  -- org bot PAT (`github-token`), denies (restored 2026-12-07)
 #   org-ssh    -- bot SSH key, denies any container other than `clonerefs`
 #                 mounting it
-#   org-admin  -- privileged ServiceAccounts, Audit
+#   org-admin  -- privileged ServiceAccounts, Deny
 #   project    -- project-scoped Secrets, Audit
 # A result is reported per policy: fail = that check would deny, pass = evaluated
 # and allowed, skip = out of scope (not a PR-authored presubmit/batch Pod).
@@ -140,7 +140,7 @@ results:
     result: pass
 
   # 7. Same exposure, but a periodic Job is not PR-authored, and a hand-made Pod
-  #    has no `created-by-prow` label: both out of scope for all four.
+  #    has no `created-by-prow` label: both still subject to identity enforcement.
   - policy: restrict-prow-job-pod-credentials-org-token
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod
@@ -152,7 +152,7 @@ results:
   - policy: restrict-prow-job-pod-credentials-org-admin
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod
-    result: skip
+    result: fail
   - policy: restrict-prow-job-pod-credentials-project
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod

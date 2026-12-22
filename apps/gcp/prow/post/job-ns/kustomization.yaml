@@ -12,11 +12,7 @@ resources:
   - broker-writers.yaml
   - rbac.yaml
   - secrets
+  - restrict-prow-gcs.yaml
 
-# `validationActions` is policy-scoped in the CEL policy API, so the checks are
-# four policies: `...-org-token` (org bot PAT), `...-org-ssh` (bot SSH key),
-# `...-org-admin` (privileged ServiceAccounts) and `...-project` (project-scoped
-# Secrets). Each carries its own `validationActions`, so one can deny without
-# waiting for the others. `...-org-token` and `...-org-ssh` deny; `...-org-admin`
-# and `...-project` are Audit and say what is still missing before they can
-# block.
+# Only the project-scoped Secret tier remains in Audit. Org credentials,
+# GCS uploads and privileged identities are enforced separately.
