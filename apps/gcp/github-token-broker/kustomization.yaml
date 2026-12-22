@@ -12,3 +12,4 @@ resources:
   - networkpolicy-gateway-https.yaml
   - networkpolicy-arc-https.yaml
   - release.yaml
+  - management-boundary.yaml
