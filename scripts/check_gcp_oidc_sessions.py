@@ -4,7 +4,7 @@
 from check_gcp_gateway_tls import render
 
 # Change only together with the exact policy for the next rollout stage.
-ACTIVE = "delivery"
+ACTIVE = "gsa"
 LEGACY = {"accessToken": "ee-apps-access-token", "idToken": "ee-apps-id-token"}
 SHARED = {"suffix": "ee-apps-v1"}
 STAGES = {
@@ -12,13 +12,15 @@ STAGES = {
     "portal": (SHARED, LEGACY, LEGACY),
     "shared": (SHARED, SHARED, LEGACY),
     "delivery": (SHARED, SHARED, SHARED),
+    "gsa": (SHARED, SHARED, SHARED),
     "delivery-withdrawn": (SHARED, SHARED, {"suffix": "approval-recovery-v1"}),
     "withdrawn": ({"suffix": "ee-portal-recovery-v1"}, {"suffix": "tibuild-recovery-v1"}, LEGACY),
 }
 PORTAL = ("apps", "ee-portal-oidc")
-GSA = ("apps", "gsa-advisory-forks")
+GSA_CATALOG = ("apps", "gsa-advisory-forks")
 BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
+GSA = ("tibuild", "gsa-management-oidc")
 MEMBERS = (PORTAL, BUILD, APPROVAL)
 INDEPENDENT = {("dl", "dl-oidc"), ("apps", "ci-dashboard-oidc"),
                ("tekton-pipelines", "tekton-dashboard-oidc")}
@@ -66,13 +68,69 @@ def check_member(policy, secret, member, names):
     }, f"{ref}: unexpected OAuth client source")
 
 
+def check_gsa(policies, routes):
+    # GSA uses the existing Portal callback and the TiBuild client in the
+    # same namespace. Both are pinned separately by the member checks.
+    spec = policies[GSA]
+    expected_oidc = dict(policies[PORTAL]["oidc"], cookieNames=SHARED,
+                         clientIDRef={"name": BUILD[1]}, clientSecret={"name": BUILD[1]},
+                         forwardIDToken={"header": "X-Gsa-Id-Token"})
+    provider = {
+        "name": "google-gsa", "issuer": "https://accounts.google.com",
+        "remoteJWKS": {"uri": "https://www.googleapis.com/oauth2/v3/certs"},
+        "audiences": ["890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com"],
+        "extractFrom": {"headers": [{"name": "X-Gsa-Id-Token"}]},
+    }
+    require(spec == {
+        "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute",
+                        "name": "gsa-management"}],
+        "csrf": {}, "oidc": expected_oidc,
+        "jwt": {"optional": False, "providers": [provider]},
+        "authorization": {"defaultAction": "Deny", "rules": [{
+            "name": "gsa-workspace", "action": "Allow",
+            "principal": {"jwt": {"provider": "google-gsa",
+                                   "claims": [{"name": "hd", "values": ["pingcap.com"]}]}}
+        }]},
+    }, "unexpected GSA identity boundary")
+    require(routes.get(GSA) == {
+        "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
+        "hostnames": ["prow.pingcap.net"],
+        "rules": [{
+            "matches": [{"method": "GET", "path": {"type": "PathPrefix",
+                                                   "value": "/gsa-broker/api/v1"}}],
+            "backendRefs": [{"name": "gsa-management", "port": 9443}],
+            "filters": [
+                {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": [
+                    "Authorization", "Cookie", "X-User-Id", "X-User-Email", "X-User-Name",
+                    "X-Authzd-Id-Token", "X-EE-Portal-ID-Token", "X-Approval-Id-Token"]}},
+                {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
+            ],
+        }],
+    }, "unexpected GSA route or backend")
+
+
+def check_gsa_catalog(policies, routes):
+    # The GSA API uses the Portal OAuth client and callback on the same host.
+    gsa = policies[GSA_CATALOG]
+    require(gsa["oidc"] == {**policies[PORTAL]["oidc"], "forwardIDToken": {"header": "X-Authzd-Id-Token"}},
+            "GSA must reuse the Portal OAuth session")
+    require(gsa.get("targetRefs") == [
+        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": GSA_CATALOG[1]}
+    ] and not ({"targetRef", "targetSelectors"} & gsa.keys()), "unexpected GSA security policy target")
+    route = routes.get(GSA_CATALOG, {})
+    portal = routes[PORTAL]
+    require(route.get("hostnames") == portal["hostnames"] and route.get("parentRefs") == portal["parentRefs"],
+            "unexpected GSA session host or gateway")
+
+
 def check(objects, stage):
     require(stage in STAGES, "unknown session stage")
     policies, secrets, routes = {}, {}, {}
     # The Portal route is rendered directly, TiBuild via chart values.
     route_keys = {("HTTPRoute", "apps", "ee-portal"): PORTAL, ("HelmRelease", "tibuild", "v2"): BUILD,
-                  ("HTTPRoute", "apps", "gsa-advisory-forks"): GSA,
+                  ("HTTPRoute", "apps", "gsa-advisory-forks"): GSA_CATALOG,
                   ("HTTPRoute", "dl-approval", "dl-approval-grants"): APPROVAL}
+    route_keys[("HTTPRoute", "tibuild", "gsa-management")] = GSA
     for obj in objects:
         meta = obj["metadata"]
         key = (meta.get("namespace"), meta["name"])
@@ -91,7 +149,13 @@ def check(objects, stage):
                 secrets[target] = obj["spec"]
 
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
-    require(browsers == INDEPENDENT | {PORTAL, GSA, BUILD, APPROVAL}, "unexpected browser policy inventory")
+    expected = INDEPENDENT | set(MEMBERS)
+    if stage == "gsa":
+        expected.update((GSA, GSA_CATALOG))
+    else:
+        require(not ({GSA, GSA_CATALOG} & (routes.keys() | policies.keys())),
+                "withdraw the GSA routes before unsharing")
+    require(browsers == expected, "unexpected browser policy inventory")
     for key, names in zip(MEMBERS, STAGES[stage], strict=True):
         check_member(policies[key], secrets.get(key), key, names)
         route = routes.get(key, {})
@@ -106,23 +170,15 @@ def check(objects, stage):
                 {"path": {"type": "PathPrefix", "value": "/dl/grants"}}
             ], "unexpected approval path")
 
+    if stage == "gsa":
+        check_gsa(policies, routes)
+        check_gsa_catalog(policies, routes)
+
     # Nonmembers may neither join by suffix nor claim a reserved name explicitly.
     for key in INDEPENDENT:
         oidc = policies[key]["oidc"]
         require(isinstance(oidc, dict) and "cookieDomain" not in oidc, f"{key}: unexpected cookie domain")
         require("cookieNames" not in oidc, f"{key}: expected policy-scoped cookie names")
-
-    # The GSA API uses the Portal OAuth client and callback on the same host.
-    gsa = policies[GSA]
-    require(gsa["oidc"] == {**policies[PORTAL]["oidc"], "forwardIDToken": {"header": "X-Authzd-Id-Token"}},
-            "GSA must reuse the Portal OAuth session")
-    require(gsa.get("targetRefs") == [
-        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": GSA[1]}
-    ] and not ({"targetRef", "targetSelectors"} & gsa.keys()), "unexpected GSA security policy target")
-    route = routes.get(GSA, {})
-    portal = routes[PORTAL]
-    require(route.get("hostnames") == portal["hostnames"] and route.get("parentRefs") == portal["parentRefs"],
-            "unexpected GSA session host or gateway")
 
 
 if __name__ == "__main__":

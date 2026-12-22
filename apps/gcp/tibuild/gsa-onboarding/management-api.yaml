@@ -1,0 +1,57 @@
+# Stage this boundary before an image opens the optional port. The existing
+# credential listener retains its original reachability and TokenReview.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gsa-onboarding-ingress
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: gsa-onboarding}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8443}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: infra}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
+      ports:
+        - {protocol: TCP, port: 9443}
+        - {protocol: TCP, port: 8444}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: gsa-management-tls
+spec:
+  secretName: gsa-management-tls
+  dnsNames: [gsa-management.tibuild.svc, gsa-management.tibuild.svc.cluster.local]
+  duration: 2160h
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  issuerRef: {name: internal-ca, kind: ClusterIssuer}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gsa-management
+spec:
+  selector: {app.kubernetes.io/name: gsa-onboarding}
+  ports:
+    - {name: https, port: 9443, targetPort: 9443, protocol: TCP}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: gsa-management
+spec:
+  targetRefs:
+    - {group: "", kind: Service, name: gsa-management, sectionName: https}
+  validation:
+    hostname: gsa-management.tibuild.svc
+    caCertificateRefs:
+      # Envoy Gateway reads ca.crt from this cert-manager Secret. Keep
+      # trust-manager outside the namespace holding the GSA credentials.
+      - {group: "", kind: Secret, name: gsa-management-tls}

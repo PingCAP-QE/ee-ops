@@ -42,7 +42,6 @@ spec:
           variables.bindings.all(t, !has(t.serviceAccountName) ||
             !(t.serviceAccountName in variables.protectedAccounts) ||
             (t.serviceAccountName == 'github-bot' && t.pipelineTaskName == 'checkout') ||
-            (t.serviceAccountName == 'image-releaser' && t.pipelineTaskName in ['build-binaries', 'build-images', 'deliver-images']) ||
             (t.serviceAccountName == 'build-reader' && t.pipelineTaskName == 'build-binaries') ||
             (t.serviceAccountName == 'oci-writer' && t.pipelineTaskName == 'build-images'))
         )
@@ -76,8 +75,6 @@ spec:
         (!has(object.spec.taskRef.kind) || object.spec.taskRef.kind == 'Task') &&
         (
           (object.spec.serviceAccountName == 'github-bot' && object.spec.taskRef.name == 'pingcap-git-clone') ||
-          (object.spec.serviceAccountName == 'image-releaser' &&
-            object.spec.taskRef.name in ['pingcap-build-binaries-linux', 'pingcap-build-images', 'pingcap-deliver-images', 'multi-arch-image-collect']) ||
           (object.spec.serviceAccountName == 'build-reader' && object.spec.taskRef.name == 'pingcap-build-binaries-linux') ||
           (object.spec.serviceAccountName == 'oci-writer' &&
             object.spec.taskRef.name in ['pingcap-build-images', 'multi-arch-image-collect'])
@@ -117,14 +114,15 @@ spec:
     - expression: |
         !has(object.spec.serviceAccountName) ||
         !(object.spec.serviceAccountName in ['github-bot', 'build-reader', 'oci-writer', 'image-releaser']) ||
-        (request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller' &&
+        (object.spec.serviceAccountName != 'image-releaser' &&
+          request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller' &&
           has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(o,
             o.kind == 'TaskRun' && o.apiVersion == 'tekton.dev/v1' && has(o.controller) && o.controller))
       message: Only the pipelines controller can start protected TaskRun pods.
     # A Secret reference does not require Secret get privileges. Check the
     # resulting Pod including init containers, regardless of its Task name.
     - expression: |
-        (has(object.spec.serviceAccountName) && object.spec.serviceAccountName in ['image-releaser', 'oci-writer'] &&
+        (has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'oci-writer' &&
           request.userInfo.username == 'system:serviceaccount:tekton-pipelines:tekton-pipelines-controller') ||
         (
           (!has(object.spec.volumes) || object.spec.volumes.all(v,
@@ -135,4 +133,4 @@ spec:
             (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) ||
               e.valueFrom.secretKeyRef.name != 'image-release-cred')))
         )
-      message: Keep the release secret on controller-created OCI publishing pods during migration.
+      message: Keep the release secret on controller-created oci-writer pods.

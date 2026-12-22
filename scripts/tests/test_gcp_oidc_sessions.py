@@ -28,7 +28,32 @@ class BrowserSessions(unittest.TestCase):
         for spec in (self.portal, self.gsa, self.build):
             spec["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
 
+    def test_gsa_gateway_boundary(self):
+        route = self.spec("gsa-management", "HTTPRoute")
+        policy = self.spec("gsa-management-oidc")
+        changes = [
+            (route, "hostnames", ["prow.tidb.net"]),
+            (route["rules"][0], "matches", [{"method": "POST"}]),
+            (route["rules"][0], "backendRefs", [{"name": "gsa-onboarding", "port": 8443}]),
+            (route["rules"][0], "filters", []),
+            (policy["oidc"], "cookieNames", {"suffix": "other"}),
+            (policy["oidc"], "redirectURL", "https://example.org"),
+            (policy["jwt"], "optional", True),
+            (policy["authorization"], "defaultAction", "Allow"),
+        ]
+        for spec, key, bad in changes:
+            old = spec[key]
+            spec[key] = bad
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                sessions.check(self.docs, sessions.ACTIVE)
+            spec[key] = old
+
+    def withdraw_gsa(self):
+        self.docs = [o for o in self.docs if o["metadata"]["name"] not in
+                     ("gsa-management", "gsa-management-oidc", "gsa-advisory-forks")]
+
     def test_rollout_and_withdrawal(self):
+        self.withdraw_gsa()
         self.portal["oidc"].pop("cookieNames", None)
         self.gsa["oidc"].pop("cookieNames", None)
         self.approval["oidc"]["cookieNames"] = sessions.LEGACY.copy()
@@ -52,6 +77,9 @@ class BrowserSessions(unittest.TestCase):
             sessions.check(self.docs, "withdrawn")
 
     def test_approval_join_and_withdrawal(self):
+        with self.assertRaises(ValueError):
+            sessions.check(self.docs, "delivery")
+        self.withdraw_gsa()
         sessions.check(self.docs, "delivery")
         for names in (sessions.LEGACY, {"suffix": "approval-recovery-v1"}):
             self.approval["oidc"]["cookieNames"] = names
@@ -62,6 +90,7 @@ class BrowserSessions(unittest.TestCase):
             sessions.check(self.docs, "shared")
 
     def test_approval_policy_and_route(self):
+        self.withdraw_gsa()
         approval = self.approval["oidc"]
         route = self.spec("dl-approval-grants", "HTTPRoute")
         secret = self.spec("dl-approval-oidc", "ExternalSecret")

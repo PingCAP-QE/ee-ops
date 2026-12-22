@@ -7,7 +7,7 @@ metadata:
   labels:
     kubernetes.jenkins.io/controller: ""
   annotations:
-    ci_refs: '{"org":"tidbcloud","repo":"cloud-storage-engine","base_ref":"release-nextgen-202609","pulls":[{"author":"ti-chi-bot[bot]"}]}'
+    ci_refs: '{"org":"pingcap","repo":"ticse","base_ref":"release-nextgen-202609","pulls":[{"author":"ti-chi-bot[bot]"}]}'
 spec:
   containers:
     - name: agent

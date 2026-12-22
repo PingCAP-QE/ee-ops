@@ -36,7 +36,7 @@ It is stored under these canonical secrets:
 
 | Secret Manager secret | Consumer |
 |---|---|
-| `github-bot-token` | Tekton `ee-cd/github` and `github-pat-secret`; Jenkins; `tibuild/v2-config`; `prow-test-pods/github-token`; Prow `apps/prow-github` |
+| `github-bot-token` | Tekton `ee-cd/github` and `github-pat-secret`; Jenkins; `tibuild/v2-config`; Prow control plane `prow/prow-github` |
 | `tidbx-delivery-github-issue` | Tekton `ee-cd/image-delivery-notify-config-tidbx` (`dev_github_token` and `prod_github_token`) |
 
 The former `gcp_prow_github_pat` copy is no longer used; `prow-github` reads
@@ -122,16 +122,16 @@ for item in \
   ee-cd/image-delivery-notify-config-tidbx \
   jenkins/github-bot-https jenkins/github-bot-token \
   jenkins/github-pr-diff-token jenkins/github-bot-ssh \
-  jenkins/github-sre-bot-ssh prow-test-pods/github-token \
+  jenkins/github-sre-bot-ssh \
   prow-test-pods/github-ssh-secret tibuild/v2-config \
-  apps/prow-github; do
+  prow/prow-github; do
   ns=${item%%/*}; name=${item#*/}
   kubectl -n "$ns" annotate externalsecret "$name" \
     force-sync="$(date +%s)" --overwrite
 done
 ```
 
-TKE: same list without `apps/prow-github` and `prow-test-pods/github-ssh-secret`
+TKE: same list without `prow/prow-github` and `prow-test-pods/github-ssh-secret`
 (Prow only runs on GCP).
 
 ### 4. Restart consumers that cache the value at startup

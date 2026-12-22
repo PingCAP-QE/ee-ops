@@ -38,32 +38,5 @@ spec:
     hostname: gsa-onboarding.tibuild.svc
     caCertificateRefs:
       - group: ""
-        kind: ConfigMap
-        name: github-token-broker-ca
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: gsa-onboarding-ingress
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: gsa-onboarding
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: github-token-broker
-      ports:
-        - {protocol: TCP, port: 8443}
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: infra
-          podSelector:
-            matchLabels:
-              gateway.envoyproxy.io/owning-gateway-name: eg-internal
-              gateway.envoyproxy.io/owning-gateway-namespace: infra
-      ports:
-        - {protocol: TCP, port: 8444}
+        kind: Secret
+        name: gsa-credential-tls

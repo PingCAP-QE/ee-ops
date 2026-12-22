@@ -16,6 +16,33 @@ SPEC.loader.exec_module(TLS)
 
 
 class GatewayTLSGuardTest(unittest.TestCase):
+    def test_gsa_management_tls(self):
+        objects = TLS.render("apps/gcp/tibuild/gsa-onboarding")
+        cert, = [o["spec"] for o in objects if o["kind"] == "Certificate"
+                 and o["metadata"]["name"] == "gsa-management-tls"]
+        policy, = [o["spec"] for o in objects if o["kind"] == "BackendTLSPolicy"
+                   and o["metadata"]["name"] == "gsa-management"]
+        self.assertEqual(cert["issuerRef"], {"kind": "ClusterIssuer", "name": "internal-ca"})
+        self.assertIn("gsa-management.tibuild.svc", cert["dnsNames"])
+        self.assertEqual(policy["targetRefs"], [
+            {"group": "", "kind": "Service", "name": "gsa-management", "sectionName": "https"}])
+        self.assertEqual(policy["validation"], {
+            "hostname": "gsa-management.tibuild.svc",
+            "caCertificateRefs": [{"group": "", "kind": "Secret", "name": cert["secretName"]}]})
+
+    def test_gsa_catalog_tls(self):
+        objects = TLS.render("apps/gcp/tibuild/gsa-onboarding")
+        cert, = [o["spec"] for o in objects if o["kind"] == "Certificate"
+                 and o["metadata"]["name"] == "gsa-credential-tls"]
+        policy, = [o["spec"] for o in objects if o["kind"] == "BackendTLSPolicy"
+                   and o["metadata"]["name"] == "gsa-catalog-portal"]
+        self.assertEqual(cert["issuerRef"]["name"], "internal-ca")
+        self.assertIn(policy["validation"]["hostname"], cert["dnsNames"])
+        self.assertEqual(policy["targetRefs"], [
+            {"group": "", "kind": "Service", "name": "gsa-catalog", "sectionName": "catalog"}])
+        self.assertEqual(policy["validation"]["caCertificateRefs"],
+                         [{"group": "", "kind": "Secret", "name": cert["secretName"]}])
+
     @classmethod
     def setUpClass(cls):
         cls.objects = TLS.render("infrastructure/gcp/gateways/config")

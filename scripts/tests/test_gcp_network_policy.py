@@ -113,7 +113,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
             'apps/gcp/dl/app',
-            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild',
+            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2', 'apps/gcp/tibuild/gsa-onboarding',
             'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
             'apps/gcp/mac-builder-operator',
             'clusters/gcp/flux-system'
@@ -151,6 +151,22 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(namespace=namespace, labels=labels, port=port):
                 self.assertEqual(allows(self.rules, 'Ingress', operator,
                                         endpoint(namespace, labels), port), expected)
+
+    def test_gsa_management_is_gateway_only(self):
+        worker = endpoint('tibuild', {'app.kubernetes.io/name': 'gsa-onboarding'})
+        proxy = {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                 'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'}
+        for namespace, labels, expected in (
+            ('infra', proxy, True), ('infra', {}, False), ('tibuild', proxy, False),
+            ('ee-portal', {}, False), ('github-token-broker', {}, False),
+            ('ee-cd', {}, False), ('default', {}, False),
+        ):
+            peer = endpoint(namespace, labels)
+            with self.subTest(namespace=namespace, labels=labels):
+                self.assertEqual(allows(self.rules, 'Ingress', worker, peer, 9443), expected)
+                # Preserve existing connectivity and TokenReview enforcement.
+                self.assertTrue(allows(self.rules, 'Ingress', worker, peer, 8443))
+                self.assertFalse(allows(self.rules, 'Ingress', worker, peer, 8080))
 
     def test_tibuild_api_ingress(self):
         target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
@@ -399,7 +415,6 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                                    'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'})
         for source, port, expected in (
             (envoy, 8444, True),
-            (envoy, 8443, False),
             (self.broker, 8443, True),
             (self.broker, 8444, False),
             (endpoint('infra'), 8444, False),

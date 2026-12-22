@@ -1,4 +1,4 @@
-# Browser route for the approval form. It attaches to Envoy Gateway
+# Browser route for the approval API. It attaches to Envoy Gateway
 # (eg-internal) so the route-level OIDC SecurityPolicy applies. The GKE gateway
 # forwards prow.pingcap.net to eg-internal (see
 # infrastructure/gcp/gateways/config/route-gke-to-envoy.yaml), and Envoy picks
@@ -7,7 +7,7 @@
 # This relies on /dl being routed through eg-internal. If /dl is ever moved
 # back to a direct GKE route (as the temporary WeTech delivery change did),
 # add an explicit /dl/grants -> eg-internal rule to the GKE bridge; otherwise
-# the broader /dl prefix wins there and the approval form silently loses OIDC.
+# the broader /dl prefix wins there and the approval API silently loses OIDC.
 #
 # Routing through eg-internal also makes the GKE NEG for this Service
 # unnecessary: GKE removes it and its health check shortly after the route

@@ -78,6 +78,7 @@ class CookieBoundary(unittest.TestCase):
                      and o["metadata"]["name"] == reject]
         self.assertEqual(response["directResponse"]["statusCode"], 400)
         for name, prefix, hosts, methods in [
+            ("ee-gsa-cookie-conflict", "/gsa-broker/api/v1", ["prow.pingcap.net"], ["GET"]),
             ("ee-approval-cookie-conflict", "/dl/grants", ["prow.pingcap.net"], [None]),
             (reject, "/web", ["prow.pingcap.net"], ["GET", "HEAD"]),
             ("ee-build-cookie-conflict", "/tibuild", ["prow.pingcap.net"],
@@ -147,14 +148,14 @@ class CookieBoundary(unittest.TestCase):
             if o.get("kind") == "HTTPRoute":
                 if (o["metadata"].get("namespace") == "infra"
                         and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict",
-                                                         "ee-approval-cookie-conflict")):
+                                                         "ee-approval-cookie-conflict", "ee-gsa-cookie-conflict")):
                     # The rendered specs are exhaustively checked above.
                     continue
                 spec = o["spec"]
             elif o.get("kind") == "HelmRelease":
                 if (o["metadata"].get("namespace") == "infra"
                         and o["metadata"]["name"] in ("ee-cookie-conflict", "ee-build-cookie-conflict",
-                                                         "ee-approval-cookie-conflict")):
+                                                         "ee-approval-cookie-conflict", "ee-gsa-cookie-conflict")):
                     # The rendered specs are exhaustively checked above.
                     continue
                 spec = o["spec"].get("values", {}).get("httpRoute") or {}

@@ -182,7 +182,7 @@ spec:
             tikv/rocksdb
             tikv/rust-rocksdb
             tikv/tikv
-            tidbcloud/cloud-storage-engine
+            pingcap/ticse
     pcm:
       image:
         repository: ghcr.io/ti-community-infra/prow/prow-controller-manager
@@ -481,7 +481,7 @@ spec:
         serviceAccountName: prow-hook
         image:
           repository: ticommunityinfra/tichi-issue-triage-plugin
-          tag: v2026.11.19
+          tag: v2026.12.18
         args:
           - --dry-run=false
           - --github-app-id=$(GITHUB_APP_ID)
@@ -504,7 +504,7 @@ spec:
         serviceAccountName: prow-hook
         image:
           repository: ticommunityinfra/tichi-label-plugin
-          tag: v2026.11.19
+          tag: v2026.12.18
         args:
           - --dry-run=false
           - --github-app-id=$(GITHUB_APP_ID)

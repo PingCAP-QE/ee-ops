@@ -119,11 +119,15 @@ def policies():
 def check_policies(apps, versions_pair=(NEW, NEW)):
     members = {member[1]: names for member, names in zip(
         sessions.MEMBERS, sessions.STAGES[sessions.ACTIVE], strict=True)}
-    members[sessions.GSA[1]] = members[sessions.PORTAL[1]]
+    if sessions.ACTIVE == "gsa":
+        members[sessions.GSA[1]] = sessions.SHARED
+        members[sessions.GSA_CATALOG[1]] = sessions.SHARED
+        require({sessions.GSA[1], sessions.GSA_CATALOG[1]} <= apps.keys(),
+                "missing GSA browser policy")
     require(sessions.ACTIVE == "independent" or versions_pair == (NEW, NEW),
             "withdraw session suffixes before gateway downgrade")
     require({"ee-portal-oidc", "tibuild-v2-machine-jwt", "tibuild-v2-oidc", "dl-approval-oidc",
-             "dl-oidc", "tekton-dashboard-oidc", "github-token-broker-authz", "ci-dashboard-oidc", sessions.GSA[1]}
+             "dl-oidc", "tekton-dashboard-oidc", "github-token-broker-authz", "ci-dashboard-oidc"}
             <= apps.keys(), "missing rendered GCP SecurityPolicy")
     for name, spec in apps.items():
         oidc = spec.get("oidc")

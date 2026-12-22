@@ -1,17 +1,18 @@
 # GSA onboarding worker in the existing tibuild namespace
 
-This runs the GSA broker from [ee-apps#1118](https://github.com/PingCAP-QE/ee-apps/pull/1118)
+This runs the GSA broker from [ee-apps#1180](https://github.com/PingCAP-QE/ee-apps/pull/1180)
 on the existing GCP `prow` cluster in `tibuild`. It adds no namespace, node pool,
-cloud IAM grant, public endpoint or candidate-build pipeline. The worker manages
+cloud IAM grant or candidate-build pipeline. The only public GSA endpoint
+is the authenticated read-only management API. The worker manages
 collaborator access and serves the internal source credential endpoint; it does
 not execute builds, product tests, test gates or public promotion.
 
 ## Activation
 
 The GitOps state runs **one replica**, pinned to the multi-platform digest from
-`ee-apps` merge `da0998b235413ca7229db81fc128727bed534f23` (release tag
-`v2026.12.13-23-gda0998b2`, index
-`sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664`).
+`ee-apps` merge `fe2c8a1c48f9b79f4bcd48d2290e94c3e0c47142` (release tag
+`v2026.12.20-22-gfe2c8a1c`, index
+`sha256:64d7c007a7e22c2e83a69137cc94a79517fee50df2e98ff44afd0a76fc6367ae`).
 GitHub token broker's `gsa.url` points to this internal HTTPS service after the
 client/helper upgrade rollout. Its deployment-level `gsa.repositoryPatterns`
 route is configured once as `"*/*"`; GSA broker remains the authority for exact
@@ -62,7 +63,7 @@ ledger and record the matching operator configuration version. The first
 discovery scan upgrades the ledger to v2. After that, use a v2-capable image
 for recovery. Removing a policy retires its managed grants and requires the
 worker to finish cleanup. It does not downgrade the ledger. See the
-[discovery and recovery guide](https://github.com/PingCAP-QE/ee-apps/blob/da0998b235413ca7229db81fc128727bed534f23/gsa-broker/docs/discovery-lifecycle.md).
+[discovery and recovery guide](https://github.com/PingCAP-QE/ee-apps/blob/fe2c8a1c48f9b79f4bcd48d2290e94c3e0c47142/gsa-broker/docs/discovery-lifecycle.md).
 
 ## Persistence and upgrades
 
@@ -118,6 +119,31 @@ fingerprint and live GitHub access on every request; it releases no credential
 when any check fails. Validate those protected requests and the restricted
 ledger before activation rather than treating Pod Ready as authorization.
 
+## Read-only pilot
+
+Provision the immutable `tibuild/gsa-read-pilot` Secret out of band before
+the rollout. `reader` must be the approved lowercase Workspace email and
+`upstream` the decimal repository ID approved for this pilot. Restore both
+from the restricted approval record during disaster recovery. Never infer
+the scope from the whole discovery list. To rotate, prepare a new versioned
+Secret, review the references and roll the single writer. Do not place
+these values in Git. Only the public client ID is needed from the OIDC
+Secret. The controller independently verifies the forwarded Google token.
+
+The browser uses `GET /gsa-broker/api/v1/*` on `prow.pingcap.net`. It joins
+the Portal session through the existing `/web/oauth2/callback` and `/web/logout`.
+The gateway validates the Google client and hosted domain. The independent
+service check restricts access to the approved reader and upstream. Keep the
+same GET prefix on the duplicate-cookie rejection route. Cookies, user headers
+and Authorization never reach the service. Do not expose credential paths.
+
+Check the management certificate, its ca.crt and NetworkPolicy first.
+Verify 9443 from the gateway and deny direct connections from untrusted
+pods. Port 8443 retains its TokenReview boundary. A management snapshot
+is historical and cannot mint credentials or change discovery.
+Withdraw the browser route first, then remove management options and the
+dedicated mount. Keep the same RWO ledger and v2-compatible image.
+
 ## Advisory fork catalog
 
 Envoy rewrites `GET /gsa/api/v1/upstreams/{upstream}/advisory-forks` to the broker API
@@ -127,14 +153,16 @@ OAuth callback and serves the frontend. Authzd resolves the
 `owner~repository` path key against
 `apps/gcp/authzd/gsa-advisory-fork-resources.json` and checks `read` on its
 OpenFGA capability. The network policy admits only Gateway pods to the
-directory port.
+directory port. Envoy verifies the directory listener using the CA in the
+existing `gsa-credential-tls` certificate Secret.
 
 1. Merge the ee-apps API change and wait for the Broker image to publish.
    Review the Gateway route and its production authzd rule together in
    ee-ops.
 2. Reconcile the authzd workload, Gateway routes, TLS and network policy.
    After the cookie guard and network policy are in place, pin the new Broker
-   digest and verify both listeners. Keep the current Portal image during
+   digest, set `GSA_CATALOG_LISTEN=:8444`, expose the named `catalog` pod port,
+   and verify all three listeners. Keep the current Portal image during
    this step.
 3. Grant `caller` on the mapped capability, such as
    `capability:gsa.advisory-forks.read/pingcap/tidb`, to the approved principal
