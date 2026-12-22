@@ -356,7 +356,8 @@ controller:
                     libraryPath: "libraries/tisys"
                 defaultVersion: "main"
                 implicit: true
-                allowVersionOverride: true
+                # The implicit library selects reader agents from reviewed main.
+                allowVersionOverride: false
                 includeInChangesets: false
                 cachingConfiguration:
                   refreshTimeMinutes: 60
