@@ -18,17 +18,17 @@ results:
     result: fail
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [images, clone, old-build, build]
+    resources: [images, clone, build]
     result: pass
   - policy: bind-tekton-task-identities
     kind: TaskRun
-    resources: [publish, legacy-collect, standalone, remote, wrong, inline-task, collect]
+    resources: [old-build, publish, legacy-collect, standalone, remote, wrong, inline-task, collect]
     result: fail
   - policy: bind-tekton-pod-identities
     kind: Pod
-    resources: [old-collect-pod, agent, release, ordinary]
+    resources: [agent, release, ordinary]
     result: pass
   - policy: bind-tekton-pod-identities
     kind: Pod
-    resources: [reader-secret, env-secret]
+    resources: [old-collect-pod, reader-secret, env-secret]
     result: fail
