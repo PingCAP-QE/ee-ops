@@ -25,15 +25,16 @@ prod2="$tmp/apps/prod2/tibuild/v2/external-secret-config.yaml"
 mkdir -p "$(dirname "$gcp")" "$(dirname "$prod2")"
 
 # source_regx/target_regx as they must be written: every literal dot escaped.
-good_source='^(hub\.pingcap\.net|us-docker\.pkg\.dev/pingcap-testing-account/(hotfix|hub))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*$'
+good_source='^(hub\.pingcap\.net|us-docker\.pkg\.dev/pingcap-testing-account/(hotfix|hub|security))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*$'
 good_target='^((docker\.io/)?pingcap/[\w-]+|gcr\.io/pingcap-public/dbaas/[\w-]+):v\d+\.\d+\.\d+-\d{8,}.*$'
 
 # The two defects this guard exists for, spelled out instead of derived: bash
 # parameter expansion mangles backslashes, and a silent no-op substitution would
 # make the case pass for the wrong reason.
-bad_source='^(hub\.pingcap\.net|us-docker.pkg.dev/pingcap-testing-account/(hotfix|hub))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*$'
+bad_source='^(hub\.pingcap\.net|us-docker.pkg.dev/pingcap-testing-account/(hotfix|hub|security))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*$'
 bad_target='^((docker.io/)?pingcap/[\w-]+|gcr\.io/pingcap-public/dbaas/[\w-]+):v\d+\.\d+\.\d+-\d{8,}.*$'
-unanchored_source='^(hub\.pingcap\.net|us-docker\.pkg\.dev/pingcap-testing-account/(hotfix|hub))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*'
+unanchored_source='^(hub\.pingcap\.net|us-docker\.pkg\.dev/pingcap-testing-account/(hotfix|hub|security))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*'
+missing_security_source='^(hub\.pingcap\.net|us-docker\.pkg\.dev/pingcap-testing-account/(hotfix|hub))/(pingcap|tikv)/[\w-/]+:v\d+\.\d+\.\d+-\d{8,}.*$'
 
 write_fixtures() {
   local source=$1 target=$2
@@ -85,15 +86,19 @@ expect() {
 write_fixtures "$good_source" "$good_target"
 expect 0 "escaped allowlist passes"
 
-# 2. The defect this guard exists for: unescaped dots in the GAR host.
+# 2. security sources must stay in the allowlist.
+write_fixtures "$missing_security_source" "$good_target"
+expect 1 "source_regx without security is rejected"
+
+# 3. The defect this guard exists for: unescaped dots in the GAR host.
 write_fixtures "$bad_source" "$good_target"
 expect 1 "unescaped us-docker.pkg.dev is rejected"
 
-# 3. Same defect on the publish side: docker.io/target_regx left unescaped.
+# 4. Same defect on the publish side: docker.io/target_regx left unescaped.
 write_fixtures "$good_source" "$bad_target"
 expect 1 "unescaped target registry is rejected"
 
-# 4. A pattern that is missing entirely cannot be checked, so it fails closed.
+# 5. A pattern that is missing entirely cannot be checked, so it fails closed.
 python3 - "$gcp" "$prod2" <<'PY'
 import sys
 from pathlib import Path
@@ -105,11 +110,11 @@ for arg in sys.argv[1:]:
 PY
 expect 1 "missing source_regx is rejected"
 
-# 5. Anchoring: an unanchored allowlist matches anywhere in a reference.
+# 6. Anchoring: an unanchored allowlist matches anywhere in a reference.
 write_fixtures "$unanchored_source" "$good_target"
 expect 1 "source_regx without the trailing anchor is rejected"
 
-# 6. Both clusters must carry the allowlist.
+# 7. Both clusters must carry the allowlist.
 write_fixtures "$good_source" "$good_target"
 rm "$prod2"
 expect 1 "missing prod2 config is rejected"

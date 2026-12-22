@@ -45,6 +45,7 @@ SOURCE_HOSTS = [
     r"hub\.pingcap\.net",
     r"us-docker\.pkg\.dev",
 ]
+SOURCE_BUCKETS = "(hotfix|hub|security)"
 TARGET_HOSTS = [
     r"docker\.io",
     r"gcr\.io",
@@ -87,7 +88,7 @@ def unescaped_literal_dots(pattern):
     return hits
 
 
-def check_pattern(label, pattern, hosts, errors):
+def check_pattern(label, pattern, hosts, errors, required_tokens=()):
     if pattern is None:
         errors.append(f"{label} is missing")
         return
@@ -104,6 +105,9 @@ def check_pattern(label, pattern, hosts, errors):
                 f"{label} no longer allows {host.replace(chr(92), '')} "
                 f"(escaped as `{host}`): {pattern}"
             )
+    for token in required_tokens:
+        if token not in pattern:
+            errors.append(f"{label} must keep allowing {token}: {pattern}")
 
 
 errors = []
@@ -120,7 +124,7 @@ for rel in FILES:
         )
         continue
     check_pattern(f"{rel}: source_regx", extract(text, "source_regx"),
-                  SOURCE_HOSTS, errors)
+                  SOURCE_HOSTS, errors, (SOURCE_BUCKETS,))
     check_pattern(f"{rel}: target_regx", extract(text, "target_regx"),
                   TARGET_HOSTS, errors)
 
