@@ -132,7 +132,7 @@ The four existing branch discrepancies require a separate reviewed repair list:
 | `pingcap/tidb#67525` | `release-7.5` | `test/stabilize-flaky-cases-release-7.5` |
 | `pingcap/tidb#70422` | `yiding/statement-ru-terminal-flat-plan-walk` | `master` |
 | `pingcap/tidb-operator#6849` | `release-1.4` | `release-1.x` |
-| `tidbcloud/cloud-storage-engine#5188` | `cmek-cp-6` | `cloud-engine` |
+| `pingcap/ticse#5188` | `cmek-cp-6` | `cloud-engine` |
 
 GitHub's current base refs confirmed the first three. The private fourth PR
 returned 404 to the current identity; obtain appropriate verification before
