@@ -12,11 +12,15 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     | require(length == 1; "expected one \($kind) \($ns)/\($name)") | .[0].spec;
   one("HTTPRoute"; "apps"; "ee-portal") as $route |
   one("SecurityPolicy"; "apps"; "ee-portal-oidc") as $policy |
+  one("HTTPRoute"; "apps"; "gsa-build-sources") as $gsaRoute |
+  one("SecurityPolicy"; "apps"; "gsa-build-sources") as $gsaPolicy |
   one("ReferenceGrant"; "ee-portal"; "ee-portal") as $grant |
   one("ExternalSecret"; "apps"; "ee-portal-oidc") as $secret |
   require([.[] | select(.kind=="HTTPRoute" or .kind=="GRPCRoute") |
+    select((.metadata.namespace=="apps" and .metadata.name=="gsa-build-sources")|not) |
     select(.metadata.namespace=="ee-portal" or
       any(.spec.rules[].backendRefs[]?; .name=="ee-portal") or
+      any(.spec.rules[].backendRefs[]?; .name=="gsa-catalog") or
       any(.spec.rules[].matches[]?; (.path.value // "") | test("^/(ee|web)(/|$)")))]
     | length==1; "unexpected Portal route, alias or direct backend") |
   require($route.hostnames == ["prow.pingcap.net"] and
@@ -52,6 +56,23 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     $policy.authorization == {defaultAction:"Deny",rules:[{
       name:"portal-workspace",action:"Allow",principal:{jwt:{provider:"google-portal",claims:[
         {name:"hd",values:["pingcap.com"]}]}}}]};
-    "Portal requires the verified pingcap.com Google Workspace claim") | true
+    "Portal requires the verified pingcap.com Google Workspace claim") |
+  require($gsaRoute.hostnames == $route.hostnames and $gsaRoute.parentRefs == $route.parentRefs and
+    ($gsaRoute.rules|length)==1 and
+    $gsaRoute.rules[0].matches == [{method:"GET",path:{type:"PathPrefix",value:"/web/api/gsa/build-sources"}}] and
+    $gsaRoute.rules[0].backendRefs == [{name:"gsa-catalog",namespace:"tibuild",port:8444}] and
+    $gsaRoute.rules[0].filters == [
+      {type:"URLRewrite",urlRewrite:{path:{type:"ReplacePrefixMatch",replacePrefixMatch:"/v1/build-sources"}}},
+      {type:"RequestHeaderModifier",requestHeaderModifier:{
+        remove:["Authorization","Cookie","X-Authzd-Id-Token","X-EE-Portal-ID-Token","X-User-Id","X-User-Email","X-User-Name"]}},
+      {type:"ResponseHeaderModifier",responseHeaderModifier:{remove:["Set-Cookie"]}}];
+    "GSA catalog must rewrite GET to its isolated backend and strip credentials") |
+  require($gsaPolicy.targetRefs == [{group:"gateway.networking.k8s.io",kind:"HTTPRoute",name:"gsa-build-sources"}] and
+    $gsaPolicy.oidc == ($policy.oidc + {forwardIDToken:{header:"X-Authzd-Id-Token"}}) and
+    $gsaPolicy.extAuth == {
+      headersToExtAuth:["x-authzd-id-token","x-request-id"],failOpen:false,timeout:"2s",statusOnError:503,
+      contextExtensions:[{name:"identity_mode",value:"browser"},{name:"route_id",value:"gsa-build-sources"}],
+      grpc:{backendRefs:[{name:"authzd",namespace:"ee-authz",port:9002}]}};
+    "GSA catalog requires Portal OIDC and fail-closed authzd") | true
 ' >/dev/null
-echo "PASS: EE Portal serves only the pingcap.com Workspace on /web"
+echo "PASS: EE Portal restricts static pages and protects the GSA catalog route with authzd"

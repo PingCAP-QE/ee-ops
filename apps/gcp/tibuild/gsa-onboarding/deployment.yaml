@@ -36,9 +36,8 @@ spec:
           image: ghcr.io/pingcap-qe/ee-apps/gsa-broker@sha256:15544e442653b16e2df57d6ce62dd8a9bf9946b5b1a771a880c8030cce5a9664
           imagePullPolicy: IfNotPresent
           env:
-            # Match the EE Portal SecurityPolicy audience.
-            - name: GSA_CATALOG_AUDIENCE
-              value: 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+            - name: GSA_CATALOG_LISTEN
+              value: ":8444"
           args:
             - -config=/var/run/secrets/gsa-config/config.json
             - -ledger=/var/lib/gsa-broker/ledger
@@ -50,6 +49,8 @@ spec:
           ports:
             - name: credentials
               containerPort: 8443
+            - name: catalog
+              containerPort: 8444
           # Listener availability only; credential eligibility is checked per request.
           # Idle/expired registrations must not drain the shared service endpoint.
           readinessProbe:

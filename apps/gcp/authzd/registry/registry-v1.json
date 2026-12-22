@@ -2,6 +2,22 @@
   "version": "1",
   "routes": [
     {
+      "id": "gsa-build-sources-read",
+      "host": "prow.pingcap.net",
+      "route": "gsa-build-sources",
+      "method": "GET",
+      "path": "/web/api/gsa/build-sources/{upstream}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object_from": "capability",
+          "id_from": "path.upstream",
+          "relation": "read"
+        }
+      ]
+    },
+    {
       "id": "tibuild-devbuild-rerun",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",

@@ -98,6 +98,12 @@ class CookieBoundary(unittest.TestCase):
                     ]})
                     if method:
                         matches[-1]["method"] = method
+                if name == reject:
+                    matches.append({
+                        "method": "GET",
+                        "path": {"type": "PathPrefix", "value": "/web/api/gsa/build-sources"},
+                        "headers": matches[0]["headers"],
+                    })
                 rules.append({"matches": matches, "filters": [
                     {"type": "ExtensionRef", "extensionRef": {
                         "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter", "name": reject

@@ -113,7 +113,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         cls.rules = [policy for path in (
             'apps/gcp/prow/post', 'apps/gcp/tekton/configs', 'apps/gcp/dl/delivery',
             'apps/gcp/dl/app',
-            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2',
+            'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild',
             'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
             'apps/gcp/mac-builder-operator',
             'clusters/gcp/flux-system'
@@ -394,6 +394,20 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(namespace=ns, labels=labels, port=port):
                 self.assertEqual(allows(rules, 'Egress', self.broker, endpoint(ns, labels), port),
                                  expected)
+        onboarding = endpoint('tibuild', provider)
+        envoy = endpoint('infra', {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                                   'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'})
+        for source, port, expected in (
+            (envoy, 8444, True),
+            (envoy, 8443, False),
+            (self.broker, 8443, True),
+            (self.broker, 8444, False),
+            (endpoint('infra'), 8444, False),
+            (endpoint('ee-portal'), 8444, False),
+            (endpoint('tibuild'), 8444, False),
+        ):
+            with self.subTest(source=source, port=port):
+                self.assertEqual(allows(rules, 'Ingress', onboarding, source, port), expected)
 
     def test_dns_follows_backend_identity_without_fixed_service_or_pod_ips(self):
         callers = (
