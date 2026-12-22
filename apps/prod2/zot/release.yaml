@@ -7,7 +7,7 @@ spec:
     spec:
       chart: zot
       # renovate: datasource=helm depName=zot registryUrl=https://zotregistry.dev/helm-charts
-      version: 0.1.104
+      version: 0.2.2
       reconcileStrategy: ChartVersion
       sourceRef:
         kind: HelmRepository
@@ -23,7 +23,7 @@ spec:
   values:
     mountSecret: true
     secretFiles: false # We are in charge of managing it(the secret `zot-secret`)
-    # The config is rendered by External Secrets into the Secret `zot-config`
+    # The config is rendered by External Secrets into the Secret `zot-mirror-config`
     # (see pre/external-secrets.yaml) and mounted below, so the chart must not
     # mount its own ConfigMap.
     mountConfig: false
@@ -31,7 +31,7 @@ spec:
     extraVolumes:
       - name: zot-config
         secret:
-          secretName: zot-config
+          secretName: zot-mirror-config
     extraVolumeMounts:
       - name: zot-config
         mountPath: /etc/zot/config.json
@@ -50,7 +50,7 @@ spec:
             - path:
                 type: PathPrefix
                 value: /
-          # Registry pulls and pushes can stream large layers for a long time.
+          # Registry pulls can stream large layers for a long time.
           timeouts:
             request: 0s
     persistence: true
