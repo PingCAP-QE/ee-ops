@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-policy
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: github-policy}
+  template:
+    metadata:
+      labels: {app: github-policy}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: diagnostics
+          image: ghcr.io/pingcap-qe/ee-apps/github-token-broker@sha256:e4e5fa87e8036219dc126fc726df36ea2d8f7ab87f0a89eaf4697dde7e076a6b
+          args: ["-diagnostics"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - {name: https, containerPort: 9443}
+          readinessProbe:
+            tcpSocket: {port: https}
+            periodSeconds: 15
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          env:
+            - name: EXPECTED_REPLICAS
+              value: "2"
+            - name: GOOGLE_AUDIENCE
+              value: "890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com"
+            - name: BROKER_READ_PROOF
+              valueFrom:
+                secretKeyRef: {name: github-policy-proof, key: proof}
+          volumeMounts:
+            - {name: ca, mountPath: /etc/broker-ca, readOnly: true}
+            - {name: tls, mountPath: /etc/diagnostic-tls, readOnly: true}
+      volumes:
+        - name: ca
+          configMap: {name: github-token-broker-ca}
+        - name: tls
+          secret: {secretName: github-policy-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-policy
+spec:
+  selector: {app: github-policy}
+  ports:
+    - {name: https, port: 9443, targetPort: https}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: github-policy
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: github-policy
+      sectionName: https
+  validation:
+    hostname: github-policy.github-token-broker.svc
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: github-token-broker-ca

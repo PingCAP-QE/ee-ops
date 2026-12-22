@@ -13,3 +13,4 @@ resources:
   - networkpolicy-arc-https.yaml
   - release.yaml
   - management-boundary.yaml
+  - management-api.yaml
