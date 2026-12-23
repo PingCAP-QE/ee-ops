@@ -71,7 +71,7 @@ spec:
     env:
       # Displayed in the dashboard sidebar; update with each dashboard release.
       - name: CI_DASHBOARD_VERSION
-        value: "1.10.12"
+        value: "1.11.1"
       - name: COST_RESOURCE_SERVING_MODE
         value: old
       - name: CI_DASHBOARD_LOG_LEVEL
