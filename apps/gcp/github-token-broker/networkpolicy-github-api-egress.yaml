@@ -1,0 +1,60 @@
+---
+# Stable ranges stay in release.yaml. Add the API-specific host addresses from
+# https://api.github.com/meta (.api), not the web/git/hooks/Actions ranges.
+# An API hostname can resolve to one of these addresses on GKE.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: github-token-broker-github-api-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: github-token-broker
+      app.kubernetes.io/instance: github-token-broker
+  policyTypes:
+    - Egress
+  egress:
+    - ports:
+        - protocol: TCP
+          port: 443
+      to:
+        - ipBlock:
+            cidr: 4.208.26.200/32
+        - ipBlock:
+            cidr: 4.225.11.201/32
+        - ipBlock:
+            cidr: 4.228.31.149/32
+        - ipBlock:
+            cidr: 4.237.22.34/32
+        - ipBlock:
+            cidr: 4.249.131.166/32
+        - ipBlock:
+            cidr: 20.26.156.210/32
+        - ipBlock:
+            cidr: 20.27.177.116/32
+        - ipBlock:
+            cidr: 20.29.134.17/32
+        - ipBlock:
+            cidr: 20.87.245.6/32
+        - ipBlock:
+            cidr: 20.175.192.149/32
+        - ipBlock:
+            cidr: 20.199.39.228/32
+        - ipBlock:
+            cidr: 20.200.245.245/32
+        - ipBlock:
+            cidr: 20.205.243.168/32
+        - ipBlock:
+            cidr: 20.207.73.85/32
+        - ipBlock:
+            cidr: 20.217.135.0/32
+        - ipBlock:
+            cidr: 20.233.83.146/32
+        - ipBlock:
+            cidr: 20.250.119.72/32
+        - ipBlock:
+            cidr: 48.202.248.39/32
+        - ipBlock:
+            cidr: 48.204.201.2/32
+        - ipBlock:
+            cidr: 172.182.252.137/32
