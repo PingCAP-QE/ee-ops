@@ -11,11 +11,3 @@ patches:
       version: v1
       kind: CronJob
     path: daily-template.yaml
-  # Only 8728 needs the new daily allowlist. Keep existing importers on their current image.
-  - target:
-      kind: CronJob
-      name: cost-insight-l4-aws-296171618728-sync
-    patch: |-
-      - op: replace
-        path: /spec/jobTemplate/spec/template/spec/containers/0/image
-        value: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-56-g2eb61b19@sha256:fa00f04f9e2fdc1642833e78344b6a824f20e84192a7ded5b9e8b0c056f309b2

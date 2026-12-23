@@ -26,13 +26,15 @@ spec:
           restartPolicy: Never
           containers:
             - name: billing
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-24-gc4f32659@sha256:47726b9179dbd3399e7adeed13ea2cdfa8353a75d3c80fad33212c49dae0bb97
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
               imagePullPolicy: IfNotPresent
               command: ["cost-insight"]
               envFrom:
                 - secretRef:
                     name: ci-dashboard-eq-prd-insight-db
               env:
+                - name: COST_RESOURCE_SERVING_MODE
+                  value: old
                 - name: PYTHONUNBUFFERED
                   value: "1"
                 - name: COST_INSIGHT_LOG_LEVEL

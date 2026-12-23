@@ -1,9 +1,8 @@
 # Public billing: Shanghai T-3
 
 Eleven independent CronJobs use `sync-public-billing-daily`. Alibaba keeps its
-existing `sync-alibaba-public-daily` CronJob. Only AWS `296171618728` uses the
-[updated daily allowlist](https://github.com/PingCAP-QE/ee-apps/actions/runs/50458693177)
-via an image override in `kustomization.yaml`. Other importers retain their pins.
+existing `sync-alibaba-public-daily` CronJob. The shared image includes the
+updated daily allowlist for AWS `296171618728`.
 
 | Asia/Shanghai | Accounts after cutover |
 | --- | --- |
@@ -56,8 +55,7 @@ own Kubernetes retry budget and daily binding.
    billing importers and recovery inspector held. Do not release their holds,
    start the raw commands or change the shared native, AWS Split Cost,
    Tencent, or utilization schedules.
-2. Verify the rendered image for each account. Remove the 8728 override when
-   the shared template moves to a release that includes its daily admission.
+2. Verify the rendered image and daily admission for each account.
    Update the Dashboard HelmRelease tag for the matching T-4 check via the
    existing Kustomize replacements; keep its 09:10 schedule. Render
    `kubectl kustomize apps/gcp` from the repository root and verify the account

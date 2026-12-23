@@ -31,7 +31,7 @@ spec:
           containers:
             - name: sync-alibaba-billing-summary
               # Official main release v2026.12.13-18-g2c30cb9d; release run 49706303756 (linux/amd64).
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-24-gc4f32659@sha256:47726b9179dbd3399e7adeed13ea2cdfa8353a75d3c80fad33212c49dae0bb97
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
               imagePullPolicy: IfNotPresent
               command: ["cost-insight"]
               args:
@@ -53,6 +53,8 @@ spec:
                   value: warehouse-f80fbbe8e8
                 - name: COST_INSIGHT_BILLING_BQ_LOCATION
                   value: us-west1
+                - name: COST_RESOURCE_SERVING_MODE
+                  value: old
                 - name: COST_INSIGHT_BILLING_BQ_IMPERSONATE_SERVICE_ACCOUNT
                   value: ""
               resources:
@@ -183,7 +185,7 @@ spec:
           containers:
             - name: sync-aws-billing-summary
               # Release run 47118071692 publishes linux/amd64 only.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.11.29-45-gfd046d1a
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               # Ordinary CUR accounts use the separate warehouse route.
@@ -200,6 +202,8 @@ spec:
                   value: pingcap-testing-account
                 - name: COST_INSIGHT_AWS_BILLING_TABLE
                   value: gcp-digital-bi.stg_cloud_billing.stg_aws_billing
+                - name: COST_RESOURCE_SERVING_MODE
+                  value: old
                 - name: COST_INSIGHT_AWS_EXPORT_OVERLAP_MONTHS
                   value: "1"
                 - name: COST_INSIGHT_AWS_SYNC_PAGE_SIZE
@@ -243,7 +247,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-aws-unmatched-resources
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.13-17-g5e1a84f4@sha256:36788a4341ed3107205661c30022990c3f25705ae45e25b1975654f591c727b1
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
@@ -277,6 +281,8 @@ spec:
                   value: pingcap-testing-account
                 - name: COST_INSIGHT_AWS_BILLING_TABLE
                   value: gcp-digital-bi.stg_cloud_billing.stg_aws_billing
+                - name: COST_RESOURCE_SERVING_MODE
+                  value: old
                 - name: COST_INSIGHT_UNMATCHED_RESOURCE_LAG_DAYS
                   value: "5"
                 - name: COST_INSIGHT_AWS_SYNC_PAGE_SIZE
@@ -320,7 +326,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: sync-tencent-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.6-12-g0a6ff40a
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
               imagePullPolicy: Always
               command: [cost-insight]
               args: [sync-tencent-billing-summary, --daily-attribution]
@@ -329,6 +335,8 @@ spec:
                   value: "1"
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
+                - name: COST_RESOURCE_SERVING_MODE
+                  value: old
                 - name: COST_INSIGHT_TENCENT_ACCOUNT_ID
                   value: "100050658403"
                 - name: COST_INSIGHT_TENCENT_EARLIEST_BILL_DAY
