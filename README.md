@@ -3,6 +3,7 @@
 GitOps everything for Efficiency Engineering
 
 Additional design documents
+- [EE Portal operations](docs/ee-portal-operations.md) covers supported links, traffic checks, incident response and rollback.
 - `docs/gar-controlled-delivery/README.md`: controlled private-delivery design for GAR, Docker Hub private repositories, Terraform, FluxCD, and customer-side sync
 
 ## How to Setup it in you k8s cluster

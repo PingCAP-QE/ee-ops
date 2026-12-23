@@ -1,12 +1,15 @@
 # EE Portal
 
+See the [operations handoff](../../../docs/ee-portal-operations.md) for owners, the traffic report and recovery.
+
 The 1.x chart serves a static React bundle under `/web`. The route accepts
 GET and HEAD only on `https://prow.pingcap.net/web`. The gateway verifies
 the Google ID token and requires the exact hosted domain `hd=pingcap.com`.
 All members of this Workspace are eligible, with no individual overrides.
-Portal, TiBuild and Delivery Approval share a session on this host.
-The TiBuild API continues
-to authorize requests independently, including the OpenFGA create check.
+The browser shares a session across Portal, TiBuild, Delivery Approval,
+the GSA catalog and the GSA and GitHub management APIs. The session grants
+no business permissions. Keep the backend checks, including OpenFGA on
+DevBuild creation and the pilot restrictions on broker diagnostics.
 
 The route, policy and dedicated OAuth Secret live in `apps`, which already
 has access to the EE Apps OAuth client. The named Service grant permits
@@ -23,14 +26,14 @@ kubectl -n ee-portal port-forward service/ee-portal 18080:8080
 curl -fsSI http://127.0.0.1:18080/web/tibuild/123
 ```
 
-Browser API traffic uses the existing TiBuild route on the same host.
-Port-forwarding does not provide this API. Do not add the Portal namespace
+Browser API traffic uses the respective service routes on the same host.
+Port-forwarding serves static files only. Do not add the Portal namespace
 to the TiBuild ingress policy. No backend authorization, database or
 service-account credentials are required for static content.
 
 Publish `https://prow.pingcap.net/web/tibuild` directly to Workspace users.
 The retired `/tibuild/web` entry returns HTTP 404.
-To restore the pilot audience, revert the authorization rule and matching guard.
+Review any change to the Workspace rule together with the matching route guard.
 
 ## Delivery links
 
@@ -53,14 +56,14 @@ when rolling back TiBuild. The former `/dl/grants` form is unavailable.
 Run `python3 scripts/check_gcp_oidc_sessions.py` from the repository root.
 CI verifies the rendered policy identities, route hosts, OAuth client
 sources, callbacks, logout paths and complete cookie settings. It never
-needs Secret data. The live contract is `delivery`.
+needs Secret data. The live contract is `gsa`.
 
 The test fixtures also cover independent login, a Portal-only suffix and a
 withdrawal with distinct new suffixes. Activating any of them requires
 a reviewed change to the active stage, the corresponding manifests and
 the existing upgrade and Portal guards.
 
-Portal, TiBuild and Delivery Approval share one host-only session on
+The shared policies use one host-only session on
 `prow.pingcap.net`. Keep CI Dashboard and `/dl` independent. Preserve
 each service's authorization checks and the separate machine routes. Before
 sharing, verify how Envoy handles request cookies and upstream Set-Cookie

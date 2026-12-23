@@ -62,6 +62,10 @@ source registration is not evidence of production activation.
 | `prow.tidb.net/` and `prow.pingcap.net/` (`prow` HTTPRoute) | Public allowlist | Prow Deck UI; upstream parity |
 | `prow.pingcap.net/hook` | Public + Prow HMAC | GitHub webhook |
 | `prow.pingcap.net/ti-community-owners`, `/tichi` | Public allowlist | Prow plugins |
+| `prow.pingcap.net/web` | Shared Google OIDC, JWT and Workspace claim | Static GET and HEAD only. See [Portal operations](ee-portal-operations.md). |
+| `prow.pingcap.net/dl/grants` | Shared Google OIDC and verified service identity | API and session endpoints. The service checks CSRF, ownership and approval rights. |
+| `prow.pingcap.net/gsa/api/v1/upstreams` | Shared Google OIDC and `authzd` | Per-upstream advisory fork reads for builds. |
+| `prow.pingcap.net/github-broker/api/v1` | Shared Google OIDC, CSRF and `authzd` | GCP pilot reads and non-issuing simulation. |
 | `prow.pingcap.net/gsa-broker/api/v1` | Shared Google OIDC, JWT, Workspace and service authorization | GET only. Dedicated TLS port 9443. A verified pilot can read one pinned upstream. No credential issuance. |
 | `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
 | `prow.pingcap.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
@@ -228,8 +232,9 @@ service code and is therefore the fallback, not the preferred design.
    publisher/tibuild-v1 findings are closed as removed code.
 2. **Done:** the EE Portal route (`prow.tidb.net/ee`, including its
    `/ee/api/tibuild` proxy to the whole TiBuild API) is removed from this repo —
-   it authorized any OIDC employee with no principal allowlist. The static `/web` pilot has a
-   separate principal allowlist and no API proxy.
+   it authorized any OIDC employee with no principal allowlist. The static `/web` route requires the exact
+   Google Workspace claim `hd=pingcap.com` and has no API proxy.
+   [Service policies](ee-portal-operations.md) control business access.
 3. Browser `GET/HEAD/OPTIONS` and browser DevBuild creation share the OIDC
    SecurityPolicy and OAuth session. Its authzd route ID is
    `tibuild-v2-browser`. The registry observes the OpenFGA check for reads and

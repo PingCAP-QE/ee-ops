@@ -28,6 +28,7 @@ class PortalRouteTest(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
         for file, before, after in [
+            ("release", "  values:\n", "  values:\n    registry: {configMapName: retired}\n"),
             ("route", "/web", "/ee"),
             ("route", "/web", "/tibuild"),
             ("route", "prow.pingcap.net", "prow.tidb.net"),
@@ -63,3 +64,11 @@ class PortalRouteTest(unittest.TestCase):
         result = self.check()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unexpected Portal route", result.stderr)
+
+    def test_retired_registry(self):
+        directory = self.portal / "generated"
+        directory.mkdir(exist_ok=True)
+        (directory / "registry.json").write_text("{}")
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("retired Portal", result.stderr)

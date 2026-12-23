@@ -3,4 +3,4 @@ approvers:
 reviewers:
   - sig-root-reviewers
 labels:
-  - area/tibuild
+  - area/ee-portal
