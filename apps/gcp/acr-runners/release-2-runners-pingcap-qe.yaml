@@ -19,14 +19,32 @@ spec:
     githubConfigSecret: arc-runner-set-pingcap-qe-github-config
     runnerGroup: "EE-Group" # must be created first.
     maxRunners: 10
+    # ARC creates the listener in arc-systems, separate from the runner Pods.
+    listenerTemplate:
+      spec:
+        # ARC 0.15.1 overwrites its 60s default when merging a template.
+        terminationGracePeriodSeconds: 60
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: listener
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
     template:
       spec:
+        securityContext:
+          runAsNonRoot: true
+          # The image declares USER runner. Give kubelet its numeric UID.
+          runAsUser: 1001
         # Runner registration is delivered via JIT config, so the runner itself
         # does not need the API server. The projected ServiceAccount token is
         # mounted for the workloads instead: in-cluster services that authenticate
         # callers with TokenReview (the github-token-broker) need to know which
-        # workload is asking. The chart's ServiceAccount carries no RBAC
-        # bindings, so the token cannot reach the API server.
+        # workload is asking. Keep the chart's no-permission ServiceAccount.
         automountServiceAccountToken: true
         volumes:
           - name: github-token-broker-ca
