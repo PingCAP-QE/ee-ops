@@ -29,4 +29,4 @@ spec:
   values:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ee-portal
-      tag: rollout-51287664261-1-switch
+      tag: rollout-51295584435-1-stage
