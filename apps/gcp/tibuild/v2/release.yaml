@@ -31,6 +31,18 @@ spec:
     # The /healthz readiness probe (periodSeconds: 10) is the real gate; disable
     # the hook so an image bump is not reverted by a spurious test failure.
     enable: false
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: apps
+              version: v1
+              kind: Deployment
+              name: v2-tibuild-v2
+            patch: |
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: -gateway-build-addr=:8081
   values:
     replicaCount: 2
     # MySQL schema inspection can need a second read before HTTP starts.
@@ -60,7 +72,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.12.20-36.g32a2d97d
+      tag: v2026.12.20-39.gac70302d
     server:
       debug: false
       config:

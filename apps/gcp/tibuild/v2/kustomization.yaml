@@ -9,6 +9,7 @@ resources:
   - api-pdb.yaml
   - networkpolicy.yaml
   - security-policy.yaml
+  - scenario-browser.yaml
   - retired-web.yaml
   - machine-access.yaml
   - privileged-access.yaml

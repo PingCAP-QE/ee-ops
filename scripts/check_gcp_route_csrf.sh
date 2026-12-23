@@ -41,7 +41,7 @@ check_policy() {
 }
 
 check_policy apps/gcp/ee-portal/security-policy.yaml apps ee-portal
-check_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild v2-tibuild-v2
+check_policy apps/gcp/tibuild/v2/security-policy.yaml tibuild v2-tibuild-v2 tibuild-v2-browser-builds
 check_policy apps/gcp/ci-dashboard/security-policy.yaml apps ci-dashboard ci-dashboard-flaky-read
 check_policy apps/gcp/tekton/setup/dashboard-security-policy.yaml tekton-pipelines tekton
 
@@ -55,7 +55,8 @@ check_oidc_only_browser_policy() {
     .metadata.name == "tibuild-v2-oidc" and
     (.spec | has("jwt") | not) and
     (.spec.oidc | has("passThroughAuthHeader") | not) and
-    (.spec.targetRefs | length == 1) and
+    (.spec.targetRefs | length == 2) and
+    .spec.targetRefs[1].name == "tibuild-v2-browser-builds" and
     .spec.targetRefs[0].group == "gateway.networking.k8s.io" and
     .spec.targetRefs[0].kind == "HTTPRoute" and
     .spec.targetRefs[0].name == strenv(ROUTE)
@@ -87,7 +88,7 @@ check_machine_policy() {
   ROUTE="$route" yq eval -e '
     select(.kind == "HTTPRoute") |
     .metadata.name == strenv(ROUTE) and
-    (.spec.rules | length == 3) and
+    (.spec.rules | length == 7) and
     .spec.rules[0].matches[0].method == "GET" and
     (.spec.rules[1].matches[0] | has("method") | not) and
     ([.spec.rules[] |
@@ -432,3 +433,5 @@ check_tibuild_service_isolation() {
 }
 
 check_tibuild_service_isolation
+
+python3 "$repo_root/scripts/check_tibuild_scenario_routes.py"
