@@ -5,7 +5,7 @@
 #   org-ssh    -- bot SSH key, denies any container other than `clonerefs`
 #                 mounting it
 #   org-admin  -- privileged ServiceAccounts, Deny
-#   project    -- project-scoped Secrets, Audit
+#   project    -- project-scoped Secrets, Deny
 # A result is reported per policy: fail = that check would deny, pass = evaluated
 # and allowed, skip = out of scope (not a PR-authored presubmit/batch Pod).
 # The enforcing action does not change what the validations evaluate, so these

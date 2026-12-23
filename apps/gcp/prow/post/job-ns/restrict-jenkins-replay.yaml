@@ -1,0 +1,76 @@
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-jenkins-replay
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    # Dedicated webhook, including Pods without Prow labels (see broker writers).
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["pods/ephemeralcontainers"]
+  variables:
+    - name: credential
+      expression: "'jenkins-replay-credentials'"
+    - name: replay
+      expression: "object.spec.?serviceAccountName.orValue('') == 'jenkins-replay'"
+  validations:
+    # Pod service account and env are immutable. Reject debug containers on
+    # replay Pods and new credential references on other Pods.
+    - expression: |
+        !variables.replay ||
+        ((request.operation == 'CREATE' ?
+            request.userInfo.username == 'system:serviceaccount:prow:prow-pcm' :
+            (object.spec.?ephemeralContainers.orValue([]).size() == 0 &&
+             object.spec.containers == oldObject.spec.containers &&
+             object.spec.?initContainers.orValue([]) == oldObject.spec.?initContainers.orValue([]))) &&
+         object.spec.?automountServiceAccountToken.orValue(true) == false &&
+         has(object.metadata.labels) &&
+         object.metadata.labels[?'created-by-prow'].orValue('') == 'true' &&
+         object.metadata.labels[?'prow.k8s.io/type'].orValue('') == 'presubmit' &&
+         object.metadata.labels[?'prow.k8s.io/refs.org'].orValue('') == 'PingCAP-QE' &&
+         object.metadata.labels[?'prow.k8s.io/refs.repo'].orValue('') == 'ci' &&
+         object.metadata.labels[?'prow.k8s.io/refs.base_ref'].orValue('') == 'main' &&
+         object.metadata.labels[?'prow.k8s.io/job'].orValue('') == 'pull-replay-jenkins-pipelines')
+      message: Only prow-pcm may create the CI main-branch Replay presubmit with the jenkins-replay identity.
+    - expression: |
+        object.spec.?volumes.orValue([]).all(v,
+          v.?secret.?secretName.orValue('') != variables.credential &&
+          v.?csi.?nodePublishSecretRef.?name.orValue('') != variables.credential &&
+          v.?projected.?sources.orValue([]).all(s, s.?secret.?name.orValue('') != variables.credential)) &&
+        object.spec.?imagePullSecrets.orValue([]).all(s, s.name != variables.credential)
+      message: Replay credentials cannot be mounted or used as image pull credentials.
+    - expression: |
+        object.spec.?initContainers.orValue([]).all(c,
+          c.?envFrom.orValue([]).all(e, e.?secretRef.?name.orValue('') != variables.credential) &&
+          c.?env.orValue([]).all(e, e.?valueFrom.?secretKeyRef.?name.orValue('') != variables.credential)) &&
+        object.spec.?ephemeralContainers.orValue([]).all(c,
+          c.?envFrom.orValue([]).all(e, e.?secretRef.?name.orValue('') != variables.credential) &&
+          c.?env.orValue([]).all(e, e.?valueFrom.?secretKeyRef.?name.orValue('') != variables.credential))
+      message: Init and ephemeral containers cannot use Replay credentials.
+    # Prow decoration renames the primary container from main to test.
+    - expression: |
+        object.spec.containers.all(c,
+          c.?envFrom.orValue([]).all(e, e.?secretRef.?name.orValue('') != variables.credential) &&
+          c.?env.orValue([]).all(e,
+            e.?valueFrom.?secretKeyRef.?name.orValue('') != variables.credential ||
+            (variables.replay && c.name == 'test' && e.name in ['JENKINS_USER', 'JENKINS_TOKEN'] &&
+             e.valueFrom.secretKeyRef.key == e.name)))
+      message: Only the Replay test container may bind the designated Jenkins environment keys.

@@ -1,0 +1,40 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: jenkins-replay
+policies:
+  - ../../restrict-prow-job-pod-credentials-project.yaml
+  - ../../restrict-jenkins-replay.yaml
+resources:
+  - pods.yaml
+userinfo: ../broker-writers/user.yaml
+results:
+  - policy: restrict-jenkins-replay
+    resources:
+      - ordinary
+      - valid
+    kind: Pod
+    result: pass
+  - policy: restrict-jenkins-replay
+    resources:
+      - wrong-job
+      - wrong-branch
+      - unlabelled
+      - wrong-key
+      - numbered-key
+      - sidecar
+      - init
+      - bulk
+      - volume
+      - projected
+      - pull
+    kind: Pod
+    result: fail
+  - policy: restrict-prow-job-pod-credentials-project
+    resources: [valid]
+    kind: Pod
+    result: pass
+  - policy: restrict-prow-job-pod-credentials-project
+    resources: [replay-with-mono]
+    kind: Pod
+    result: fail

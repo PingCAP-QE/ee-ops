@@ -1,0 +1,271 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ordinary
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: valid
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_URL
+          value: https://do.pingcap.net/jenkins
+        - name: JENKINS_USER
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_USER
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_TOKEN
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-job
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: other
+spec:
+  containers:
+    - name: test
+      image: busybox
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-branch
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: dev
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlabelled
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_TOKEN
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-key
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_USER
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_TOKEN
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sidecar
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+    - name: sidecar
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_TOKEN
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+  initContainers:
+    - name: init
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: JENKINS_TOKEN
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bulk
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+      envFrom:
+        - secretRef:
+            name: jenkins-replay-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: volume
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+  volumes:
+    - name: v
+      secret:
+        secretName: jenkins-replay-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: projected
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+  volumes:
+    - name: v
+      projected:
+        sources:
+          - secret:
+              name: jenkins-replay-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pull
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: test
+      image: busybox
+  imagePullSecrets:
+    - name: jenkins-replay-credentials
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: replay-with-mono
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: ci-job-params-mono
+              key: ci-job-jenkins0-token
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: numbered-key
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: ci-job-jenkins0-token
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
