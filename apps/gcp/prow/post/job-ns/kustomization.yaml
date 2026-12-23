@@ -16,6 +16,3 @@ resources:
   - rbac.yaml
   - secrets
   - restrict-prow-gcs.yaml
-
-# Only the project-scoped Secret tier remains in Audit. Org credentials,
-# GCS uploads and privileged identities are enforced separately.
