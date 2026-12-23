@@ -62,9 +62,6 @@ spec:
                       "user": header.canonical('ce-user'),
                     }.marshalJSON()
       triggerSelector:
-        namespaceSelector:
-          matchNames:
-            - ee-cd
         labelSelector:
           matchExpressions:
             - key: type
@@ -101,9 +98,6 @@ spec:
                       "user": header.canonical('ce-user'),
                     }.marshalJSON()
       triggerSelector:
-        namespaceSelector:
-          matchNames:
-            - ee-cd
         labelSelector:
           matchLabels:
             type: fake-github-branch-push
@@ -137,9 +131,6 @@ spec:
                       "user": header.canonical('ce-user'),
                     }.marshalJSON()
       triggerSelector:
-        namespaceSelector:
-          matchNames:
-            - ee-cd
         labelSelector:
           matchLabels:
             type: fake-github-tag-create
