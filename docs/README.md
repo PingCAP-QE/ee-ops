@@ -4,6 +4,7 @@ This directory contains repository design notes, migration guides, and operation
 
 ## Documents
 
+- [EE Portal operations](ee-portal-operations.md) covers supported links, traffic checks, incident response and rollback.
 - `kyverno-policy-testing.md`: how to keep Kyverno policies reliable through review, rendered-manifest checks, execution tests, and regression coverage
 - `TEKTON_MIGRATION.md`: notes related to Tekton migration work
 - `gar-controlled-delivery/README.md`: controlled private-delivery design and related implementation documents

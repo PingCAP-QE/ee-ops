@@ -2,14 +2,25 @@
 # Verify the effective GCP Portal, including routes declared outside this directory.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+for path in apps/gcp/ee-portal/{modules,generated,kustomizeconfig.yaml}; do
+  if [[ -e "$path" ]]; then
+    echo "retired Portal registry path: $path" >&2
+    exit 1
+  fi
+done
 kustomize build apps/gcp | yq eval -j -I=0 -N '
   select(.kind == "HTTPRoute" or .kind == "GRPCRoute" or
-         .kind == "SecurityPolicy" or .kind == "ReferenceGrant" or .kind == "ExternalSecret")
+         .kind == "SecurityPolicy" or .kind == "ReferenceGrant" or .kind == "ExternalSecret" or
+         (.metadata.namespace == "ee-portal" and .kind == "HelmRelease"))
 ' - | jq -se --slurpfile registry apps/gcp/authzd/registry/registry-v1.json '
   def require($ok; $message): if $ok then . else error($message) end;
   def one($kind; $ns; $name):
     map(select(.kind == $kind and .metadata.namespace == $ns and .metadata.name == $name))
     | require(length == 1; "expected one \($kind) \($ns)/\($name)") | .[0].spec;
+  one("HelmRelease"; "ee-portal"; "ee-portal") as $release |
+  require(($release.values | has("registry") | not) and
+    (($release.valuesFrom // []) | length == 0);
+    "static Portal must use explicit values without a registry") |
   one("HTTPRoute"; "apps"; "ee-portal") as $route |
   one("SecurityPolicy"; "apps"; "ee-portal-oidc") as $policy |
   one("HTTPRoute"; "apps"; "gsa-advisory-forks") as $gsaRoute |
