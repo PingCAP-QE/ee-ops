@@ -30,9 +30,6 @@ spec:
                 - key: ce-data
                   expression: body.marshalJSON()
       triggerSelector:
-        namespaceSelector:
-          matchNames:
-            - ee-cd
         labelSelector:
           matchLabels:
             type: ce-notify
@@ -57,9 +54,6 @@ spec:
                 - key: ce-data
                   expression: body.marshalJSON()
       triggerSelector:
-        namespaceSelector:
-          matchNames:
-            - ee-cd
         labelSelector:
           matchLabels:
             type: ce-request-build
