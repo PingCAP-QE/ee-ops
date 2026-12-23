@@ -1,0 +1,20 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: replay-impostor
+policies:
+  - ../../restrict-jenkins-replay.yaml
+resources:
+  - ../jenkins-replay/pods.yaml
+userinfo: ../broker-impostor/user.yaml
+results:
+  - policy: restrict-jenkins-replay
+    resources:
+      - ordinary
+    kind: Pod
+    result: pass
+  - policy: restrict-jenkins-replay
+    resources:
+      - valid
+    kind: Pod
+    result: fail

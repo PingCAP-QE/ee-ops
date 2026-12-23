@@ -1,0 +1,7 @@
+# Anonymous lint endpoint. Keep aligned with JENKINS_OPERATOR_0_BASE_URL in release.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jenkins-pipeline-linter
+data:
+  url: https://do.pingcap.net/jenkins

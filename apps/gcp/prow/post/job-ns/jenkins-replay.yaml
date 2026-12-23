@@ -1,0 +1,6 @@
+# Identity only. No RoleBinding or cloud credentials.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jenkins-replay
+automountServiceAccountToken: false

@@ -9,6 +9,9 @@ resources:
   - restrict-prow-job-pod-credentials-org-ssh.yaml
   - restrict-prow-job-pod-credentials-project.yaml
   - restrict-prow-broker-writers.yaml
+  - restrict-jenkins-replay.yaml
+  - jenkins-replay.yaml
+  - jenkins-pipeline-linter.yaml
   - broker-writers.yaml
   - rbac.yaml
   - secrets
