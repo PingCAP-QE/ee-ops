@@ -25,36 +25,18 @@ spec:
     - name: test
       image: busybox
       env:
-        - name: JENKINS_MASTER_0_URL
+        - name: JENKINS_URL
+          value: https://do.pingcap.net/jenkins
+        - name: JENKINS_USER
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-url
-        - name: JENKINS_MASTER_0_USER
+              key: JENKINS_USER
+        - name: JENKINS_TOKEN
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-user
-        - name: JENKINS_MASTER_0_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: jenkins-replay-credentials
-              key: ci-job-jenkins0-token
-        - name: JENKINS_MASTER_1_URL
-          valueFrom:
-            secretKeyRef:
-              name: jenkins-replay-credentials
-              key: ci-job-jenkins-url
-        - name: JENKINS_MASTER_1_USER
-          valueFrom:
-            secretKeyRef:
-              name: jenkins-replay-credentials
-              key: ci-job-jenkins-user
-        - name: JENKINS_MASTER_1_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: jenkins-replay-credentials
-              key: ci-job-jenkins-token
+              key: JENKINS_TOKEN
   serviceAccountName: jenkins-replay
   automountServiceAccountToken: false
 ---
@@ -106,11 +88,11 @@ spec:
     - name: test
       image: busybox
       env:
-        - name: JENKINS_MASTER_0_TOKEN
+        - name: JENKINS_TOKEN
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-token
+              key: JENKINS_TOKEN
 ---
 apiVersion: v1
 kind: Pod
@@ -129,11 +111,11 @@ spec:
     - name: test
       image: busybox
       env:
-        - name: JENKINS_MASTER_1_TOKEN
+        - name: JENKINS_USER
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-token
+              key: JENKINS_TOKEN
   serviceAccountName: jenkins-replay
   automountServiceAccountToken: false
 ---
@@ -156,11 +138,11 @@ spec:
     - name: sidecar
       image: busybox
       env:
-        - name: JENKINS_MASTER_0_TOKEN
+        - name: JENKINS_TOKEN
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-token
+              key: JENKINS_TOKEN
   serviceAccountName: jenkins-replay
   automountServiceAccountToken: false
 ---
@@ -177,11 +159,11 @@ spec:
     - name: init
       image: busybox
       env:
-        - name: JENKINS_MASTER_0_TOKEN
+        - name: JENKINS_TOKEN
           valueFrom:
             secretKeyRef:
               name: jenkins-replay-credentials
-              key: ci-job-jenkins0-token
+              key: JENKINS_TOKEN
 ---
 apiVersion: v1
 kind: Pod
@@ -257,8 +239,33 @@ spec:
     - name: test
       image: busybox
       env:
-        - name: JENKINS_MASTER_0_TOKEN
+        - name: JENKINS_TOKEN
           valueFrom:
             secretKeyRef:
               name: ci-job-params-mono
               key: ci-job-jenkins0-token
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: numbered-key
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: PingCAP-QE
+    prow.k8s.io/refs.repo: ci
+    prow.k8s.io/refs.base_ref: main
+    prow.k8s.io/job: pull-replay-jenkins-pipelines
+spec:
+  containers:
+    - name: test
+      image: busybox
+      env:
+        - name: JENKINS_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: jenkins-replay-credentials
+              key: ci-job-jenkins0-token
+  serviceAccountName: jenkins-replay
+  automountServiceAccountToken: false
