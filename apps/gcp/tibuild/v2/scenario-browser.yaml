@@ -1,0 +1,130 @@
+# Authzd-gated browser operations reach the dedicated TiBuild listener.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tibuild-v2-browser-builds
+  namespace: tibuild
+spec:
+  selector:
+    app.kubernetes.io/name: tibuild-v2
+    app.kubernetes.io/instance: v2
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tibuild-v2-browser-builds
+  namespace: tibuild
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tibuild-v2
+      app.kubernetes.io/instance: v2
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
+      ports:
+        - protocol: TCP
+          port: 8081
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tibuild-v2-browser-builds
+  namespace: tibuild
+spec:
+  parentRefs:
+    - name: eg-internal
+      namespace: infra
+  hostnames: [prow.pingcap.net]
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /tibuild/api/v2/builds/dev
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/dev
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /tibuild/api/v2/builds/gsa
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/gsa
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /tibuild/api/v2/builds/hotfix
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/hotfix
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081
+    - matches:
+        - method: GET
+          path:
+            type: PathPrefix
+            value: /tibuild/api/v2/builds/gsa
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/gsa
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081

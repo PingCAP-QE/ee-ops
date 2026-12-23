@@ -67,9 +67,9 @@ source registration is not evidence of production activation.
 | `prow.pingcap.net/gsa/api/v1/upstreams` | Shared Google OIDC and `authzd` | Per-upstream advisory fork reads for builds. |
 | `prow.pingcap.net/github-broker/api/v1` | Shared Google OIDC, CSRF and `authzd` | GCP pilot reads and non-issuing simulation. |
 | `prow.pingcap.net/gsa-broker/api/v1` | Shared Google OIDC, JWT, Workspace and service authorization | GET only. Dedicated TLS port 9443. A verified pilot can read one pinned upstream. No credential issuance. |
-| `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | `tibuild-v2-oidc`; no JWT, no `passThroughAuthHeader`. Reads (`GET/HEAD/OPTIONS`) and exact `POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The POST enforces `tibuild.devbuild.create` in OpenFGA. Registered browser reads evaluate `tibuild.devbuild.read` in observe mode. |
+| `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | Ordinary creation uses `tibuild.devbuild.create`. GSA creation and reads and hotfix creation require the corresponding OpenFGA scenario grant for the verified Workspace email. Ordinary and hotfix reads evaluate `tibuild.devbuild.read` in observe mode. |
 | `prow.pingcap.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then a per-path capability check in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
-| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress only from `infra` (Gateway), `tibuild`, `chatops-lark`, `ee-cd` (Tekton delivery tasks, which present a service-account token). The policy is declared but **not enforced** today (see principle 6), so `tibuild`'s own `authorization.mode: enforce` plus its principal allowlist is what refuses a direct caller |
+| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress to port 80 is limited to `infra`, `tibuild`, `chatops-lark`, and `ee-cd`. TiBuild applies its principal allowlist to machine mutations. A separate policy admits only `eg-internal` Envoy pods to the browser scenario listener on port 8081. |
 | `prow.pingcap.net/dashboard/` | OIDC + CSRF, then backend Google ID-token validation | Existing browser/no-Key flow; browser route specs unchanged |
 | `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
 | `prow.pingcap.net/tekton` | OIDC + CSRF | Tekton Dashboard |
@@ -244,11 +244,12 @@ service code and is therefore the fallback, not the preferred design.
    JWT-only route.
 4. **Done:** the browser route strips client-supplied `X-User-*` headers on
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
-   verified email as the creator. The Gateway forwards browser and machine
-   requests to the same Service on port 80. Cluster-local callers in the
-   NetworkPolicy's allowed namespaces can also create with a verified browser
-   ID token on this port without a Gateway authzd decision. The UI reports
-   refused or unavailable Gateway authorization after submission.
+   verified email as the creator. The Gateway forwards ordinary builds and
+   machine requests to port 80. Authzd enforces browser GSA access and hotfix
+   creation before the Gateway forwards them to the dedicated listener on
+   port 8081. Calico enforces the NetworkPolicy restricting that port to the
+   `eg-internal` Envoy pods. The UI reports refused or unavailable Gateway
+   authorization after submission.
    Machine routes use JWT claims and `authzd`, and existing service accounts
    retain their in-service policy.
 5. **Done for the TiBuild write path:** the machine and privileged routes call

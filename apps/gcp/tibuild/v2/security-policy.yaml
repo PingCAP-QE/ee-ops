@@ -1,8 +1,7 @@
 # Authentication for /tibuild on both Prow hostnames:
 # - Browser route: Google OIDC, CSRF and authzd. A shared policy keeps the
 #   existing OAuth session across the UI and the create POST. The registry
-#   evaluates browser reads in observe mode and enforces OpenFGA on the
-#   create POST.
+#   enforces the scenario rules in authzd and keeps other reads in observe mode.
 # - Machine route: Bearer clients select the more-specific route in
 #   machine-access.yaml, where a Google-issued ID token is required and
 #   allowlisted by service-account / domain claims. OIDC cookies cannot
@@ -34,6 +33,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: v2-tibuild-v2
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: tibuild-v2-browser-builds
   csrf: {}
   extAuth:
     # gRPC checks precede route header removal. Keep raw cookies out of authzd.

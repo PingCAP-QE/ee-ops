@@ -60,9 +60,11 @@ def check_member(policy, secret, member, names):
         expected["cookieNames"] = names
     require(policy.get("oidc") == expected, f"{ref}: unexpected OIDC or cookie configuration")
     csrf_ok = "csrf" not in policy if member == APPROVAL else policy.get("csrf") == {}
-    require(csrf_ok and policy.get("targetRefs") == [
-        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": target}
-    ] and not ({"targetRef", "targetSelectors"} & policy.keys()), f"{ref}: unexpected target or CSRF")
+    targets = [target, "tibuild-v2-browser-builds"] if member == BUILD else [target]
+    expected_targets = [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": name}
+                        for name in targets]
+    require(csrf_ok and policy.get("targetRefs") == expected_targets
+            and not ({"targetRef", "targetSelectors"} & policy.keys()), f"{ref}: unexpected target or CSRF")
     require(secret == {
         "refreshInterval": "1h",
         "secretStoreRef": {"name": "ee-gcp-sm", "kind": "ClusterSecretStore"},

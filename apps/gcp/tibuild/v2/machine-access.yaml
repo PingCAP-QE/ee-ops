@@ -85,6 +85,95 @@ spec:
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
+    # The path and method match the browser rule. Bearer selects machine auth.
+    - matches:
+        - path:
+            type: Exact
+            value: /tibuild/api/v2/builds/dev
+          method: POST
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer .+$"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/dev
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
+    - matches:
+        - path:
+            type: Exact
+            value: /tibuild/api/v2/builds/gsa
+          method: POST
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer .+$"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/gsa
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
+    - matches:
+        - path:
+            type: Exact
+            value: /tibuild/api/v2/builds/hotfix
+          method: POST
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer .+$"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /api/v2/builds/hotfix
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /tibuild/api/v2/builds/gsa
+          method: GET
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: "^Bearer .+$"
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/gsa
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+      backendRefs:
+        - name: v2-tibuild-v2
+          port: 80
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
