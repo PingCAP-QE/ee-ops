@@ -34,7 +34,7 @@ spec:
                     name: ci-dashboard-eq-prd-insight-db
               env:
                 - name: COST_RESOURCE_SERVING_MODE
-                  value: old
+                  value: new
                 - name: PYTHONUNBUFFERED
                   value: "1"
                 - name: COST_INSIGHT_LOG_LEVEL

@@ -54,7 +54,7 @@ spec:
                 - name: COST_INSIGHT_BILLING_BQ_LOCATION
                   value: us-west1
                 - name: COST_RESOURCE_SERVING_MODE
-                  value: old
+                  value: new
                 - name: COST_INSIGHT_BILLING_BQ_IMPERSONATE_SERVICE_ACCOUNT
                   value: ""
               resources:
@@ -203,7 +203,7 @@ spec:
                 - name: COST_INSIGHT_AWS_BILLING_TABLE
                   value: gcp-digital-bi.stg_cloud_billing.stg_aws_billing
                 - name: COST_RESOURCE_SERVING_MODE
-                  value: old
+                  value: new
                 - name: COST_INSIGHT_AWS_EXPORT_OVERLAP_MONTHS
                   value: "1"
                 - name: COST_INSIGHT_AWS_SYNC_PAGE_SIZE
@@ -282,7 +282,7 @@ spec:
                 - name: COST_INSIGHT_AWS_BILLING_TABLE
                   value: gcp-digital-bi.stg_cloud_billing.stg_aws_billing
                 - name: COST_RESOURCE_SERVING_MODE
-                  value: old
+                  value: new
                 - name: COST_INSIGHT_UNMATCHED_RESOURCE_LAG_DAYS
                   value: "5"
                 - name: COST_INSIGHT_AWS_SYNC_PAGE_SIZE
@@ -336,7 +336,7 @@ spec:
                 - name: COST_INSIGHT_LOG_LEVEL
                   value: INFO
                 - name: COST_RESOURCE_SERVING_MODE
-                  value: old
+                  value: new
                 - name: COST_INSIGHT_TENCENT_ACCOUNT_ID
                   value: "100050658403"
                 - name: COST_INSIGHT_TENCENT_EARLIEST_BILL_DAY
