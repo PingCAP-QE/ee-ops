@@ -7,12 +7,11 @@ metadata:
     app.kubernetes.io/name: cost-insight-resource-serving-materialization
     app.kubernetes.io/part-of: cost-insight
 spec:
-  # Run in the pre-work window, after the Monday unmatched-resource deadline
-  # and clear of the 14:00 allocation materialization. Daily attribution
-  # republishes every touched resource-serving window inline, so this does not
-  # delay fresh billing data.
+  # Retire the unconditional 31-day rebuild; scoped daily producers resume pending work.
+  # Keep the old-mode template suspended, not as a fallback writer (CURRENT_WRITE_ROLLOUT.md).
   schedule: "15 4 * * *"
   timeZone: Asia/Shanghai
+  suspend: true
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800
   successfulJobsHistoryLimit: 7
