@@ -108,6 +108,16 @@ class YamlMergeTests(unittest.TestCase):
 
     def test_baseline_semantics_and_plain_yaml(self):
         config = self.merge()
+        registries = config["extensions"]["sync"]["registries"]
+        registry, = [entry for entry in registries if "https://us-docker.pkg.dev" in entry["urls"]]
+        hotfix, = [entry for entry in registry["content"]
+                   if entry["prefix"] == "/pingcap-testing-account/hotfix/**"]
+        self.assertEqual(hotfix, {
+            "prefix": "/pingcap-testing-account/hotfix/**",
+            "destination": "/mirrors/hotfix",
+            "stripPrefix": True,
+        })
+        registry["content"].remove(hotfix)
         # Check the intended auth changes before comparing the remaining
         # configuration with the baseline.
         auth = config["http"]["auth"]
