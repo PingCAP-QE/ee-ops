@@ -183,12 +183,35 @@ class GCPNetworkPolicyTest(unittest.TestCase):
     def test_tibuild_api_ingress(self):
         target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
                                       'app.kubernetes.io/instance': 'v2'})
-        for namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd', 'ee-portal', 'untrusted'):
-            with self.subTest(namespace=namespace):
-                source = endpoint(namespace)
-                self.assertEqual(allows(self.rules, 'Ingress', target, source, 80),
-                                 namespace in ('infra', 'tibuild', 'chatops-lark', 'ee-cd'))
-                self.assertFalse(allows(self.rules, 'Ingress', target, source, 8081))
+        envoy = endpoint('infra', {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                                   'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'})
+        sources = [
+            envoy, target,
+            endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2-worker',
+                                 'app.kubernetes.io/instance': 'v2'}),
+            endpoint('chatops-lark', {'app.kubernetes.io/name': 'chatops-lark',
+                                      'app.kubernetes.io/instance': 'chatops-lark'}),
+        ]
+        sources.extend(endpoint('ee-cd', {'tekton.dev/task': task}) for task in (
+            'pingcap-deliver-binaries', 'pingcap-deliver-images',
+            'pingcap-notify-to-deliver-images-to-cloud-tidbx',
+            'pingcap-notify-to-update-tcms-tidbx', 'tag-and-deliver-rc2ga-on-oci-artifacts',
+        ))
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertTrue(allows(self.rules, 'Ingress', target, source, 80))
+                self.assertEqual(allows(self.rules, 'Ingress', target, source, 8081), source is envoy)
+                for port in (80, 8081):
+                    for label in source['labels']:
+                        labels = source['labels'].copy()
+                        del labels[label]
+                        self.assertFalse(allows(self.rules, 'Ingress', target,
+                                                endpoint(source['namespace'], labels), port))
+                    for ns in ('untrusted', 'ee-portal'):
+                        self.assertFalse(allows(self.rules, 'Ingress', target,
+                                                endpoint(ns, source['labels']), port))
+        build = endpoint('ee-cd', {'tekton.dev/task': 'pingcap-build-images'})
+        self.assertFalse(allows(self.rules, 'Ingress', target, build, 80))
 
     def test_prow_gateway_and_internal_ingress(self):
         rules = self.rules

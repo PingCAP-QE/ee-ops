@@ -18,9 +18,10 @@
 #   instead of this Gateway; if it is redeployed, re-add its namespace here and
 #   in apps/gcp/kustomization.yaml together.
 #
-# Add a namespace here only together with the reason its caller cannot use the
-# Gateway. Everything else is denied, including Pods in other namespaces that
-# hold a valid ID token.
+# Keep namespaceSelector and podSelector in one peer so both must match.
+# Labels select network sources, not authenticated identities. TiBuild still
+# verifies credentials and checks its mutation allowlist. Review new delivery
+# Tasks together with the matching PingCAP-QE/ci change before rollout.
 #
 # Probes are unaffected: GKE Dataplane V2 always admits kubelet probe traffic to
 # the Pod regardless of NetworkPolicy.
@@ -44,15 +45,40 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: tibuild
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: v2
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [tibuild-v2, tibuild-v2-worker]
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: chatops-lark
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: chatops-lark
+              app.kubernetes.io/instance: chatops-lark
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ee-cd
+          podSelector:
+            matchExpressions:
+              - key: tekton.dev/task
+                operator: In
+                values:
+                  - pingcap-deliver-binaries
+                  - pingcap-deliver-images
+                  - pingcap-notify-to-deliver-images-to-cloud-tidbx
+                  - pingcap-notify-to-update-tcms-tidbx
+                  - tag-and-deliver-rc2ga-on-oci-artifacts
       ports:
         # chart default `service.port`, which is also the container port the
         # server listens on (release.yaml does not override it).
