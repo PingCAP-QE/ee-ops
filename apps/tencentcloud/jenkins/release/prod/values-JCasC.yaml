@@ -255,9 +255,6 @@ controller:
                     value: "/home/jenkins/agent/gomodcache"
                   - key: "GOCACHE"
                     value: "/home/jenkins/agent/gocache"
-                  # Resolve transport credentials from the shared Jenkins credential IDs.
-                  - key: "GIT_SSH_CREDENTIALS_ID"
-                    value: "github-sre-bot-ssh"
                   # No HTTP credential: every private repository that reaches
                   # the cache authenticates with a broker-minted App token, and
                   # the PAT this used to hand to git-cdn is gone (ee-ops#2925).
