@@ -184,8 +184,8 @@ spec:
             kubernetes.io/arch: amd64
           containers:
             - name: sync-aws-billing-summary
-              # Release run 47118071692 publishes linux/amd64 only.
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
+              # Release run 51490149627 publishes linux/amd64 only.
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-48.g7a95e5ed@sha256:07fd9dfe3ea1141031366144809e279524ef5a117a9e3fd8083ceba205330c0e
               imagePullPolicy: IfNotPresent
               command: [cost-insight]
               # Ordinary CUR accounts use the separate warehouse route.
