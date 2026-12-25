@@ -137,6 +137,7 @@ spec:
         labelSelector:
           matchLabels:
             type: fake-github-tag-create
+    # Push events share a type. Only the verified body selects official publishing.
     - name: tibuild-refresh
       interceptors:
         - name: verify tibuild CloudEvent signature
@@ -153,7 +154,7 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') == 'net.pingcap.tibuild.refresh.push'
+                header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.push'
                 && has(body.tibuild) && has(body.tibuild.scenario)
                 && body.tibuild.scenario == 'refresh' && !has(body.tibuild.registry)
                 && body.ref.startsWith('refs/heads/')
