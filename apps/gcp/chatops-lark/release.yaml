@@ -41,7 +41,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/chatops-lark
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/chatops-lark versioning=semver
-      tag: v2026.12.20-38.gc812908e
+      tag: v2026.12.20-52.g28062704
     server:
       secretName: chatops-lark
       configFileSecretKey: config.yaml
