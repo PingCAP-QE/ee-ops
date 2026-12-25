@@ -72,7 +72,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.12.20-50.g202da5c1
+      tag: v2026.12.20-53.gcfe541f0
     server:
       debug: false
       config:
@@ -118,10 +118,6 @@ spec:
     worker:
       enabled: true
       replicaCount: 1
-      # Limit staggered polling to the worker. Remove this override at
-      # the next joint upgrade to inherit the API image tag again.
-      image:
-        tag: v2026.12.13-53-g22c53083
       resources:
         requests:
           cpu: "200m"
