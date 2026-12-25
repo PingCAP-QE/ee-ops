@@ -47,17 +47,20 @@ access or move it to a scoped Gateway identity before cutover.
 1. Export the current model ID, reviewed grant snapshot, routes and image
    digests. Inventory actual Dev, GSA and Hotfix callers, including the
    previous observed reads. Keep existing grants during the rollback window.
-2. Publish the model from [ee-apps #1208](https://github.com/PingCAP-QE/ee-apps/pull/1208)
+2. Publish the model from [ee-apps #1210](https://github.com/PingCAP-QE/ee-apps/pull/1210)
    to the same store. Pin the new ID through `AUTHZD_OPENFGA_MODEL_ID` in
    `authzd-config`. Restart authzd and verify every replica uses that ID.
    Publishing the model alone does not change the pinned ID.
 3. In the private snapshot use `tibuild_scenario:dev`, `:gsa`, `:hotfix` and
    `:refresh` with the full object type on each entry. Keep existing GSA and
-   Hotfix browser grants. Resolve Dev users to verified lower-case Workspace
-   emails and machine identities to their stable Google token subject.
+   Hotfix browser grants. Grant Dev to the Workspace team once. Its four
+   browser checks use the stable subject and verified request-scoped team
+   membership. Do not persist individual memberships. Keep email checks
+   for GSA, Hotfix and Refresh. Use stable Google subjects for machines.
 
    | Principal | Relation |
    | --- | --- |
+   | `team:google-workspace/pingcap.com#member` (Dev only) | `browser_builder` |
    | `user:google/email/<lowercase-email>` | `browser_builder` |
    | `workload:google/sub/<service-account-sub>` | `machine_builder` |
 
@@ -96,7 +99,7 @@ access or move it to a scoped Gateway identity before cutover.
    ```
 
 5. Review a complete snapshot for both object types. Run the following
-   from ee-apps/authzd with the deployment's store settings. Check every
+   from ee-apps/authzd at #1210 or later with the deployment's store settings. Check every
    deletion before applying the same command without `--dry-run`.
 
    ```sh

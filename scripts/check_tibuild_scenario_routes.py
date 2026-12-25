@@ -76,7 +76,7 @@ def check():
         for host in hosts:
             for scenario in ("dev", "gsa", "hotfix", "refresh"):
                 check = {"object": f"tibuild_scenario:{scenario}", "relation": "access"}
-                if mode == "browser":
+                if mode == "browser" and scenario != "dev":
                     check["principal_source"] = "google_workspace_email"
                 for method, suffix in [("GET", ""), ("GET", "/{id}"), ("POST", ""), ("POST", "/{id}/rerun")]:
                     expected[host, route, method, f"{PUBLIC}/{scenario}{suffix}"] = [check]

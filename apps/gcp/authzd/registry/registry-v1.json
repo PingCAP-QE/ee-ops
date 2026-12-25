@@ -1582,8 +1582,7 @@
       "checks": [
         {
           "object": "tibuild_scenario:dev",
-          "relation": "access",
-          "principal_source": "google_workspace_email"
+          "relation": "access"
         }
       ]
     },
@@ -1598,8 +1597,7 @@
       "checks": [
         {
           "object": "tibuild_scenario:dev",
-          "relation": "access",
-          "principal_source": "google_workspace_email"
+          "relation": "access"
         }
       ]
     },
@@ -1614,8 +1612,7 @@
       "checks": [
         {
           "object": "tibuild_scenario:dev",
-          "relation": "access",
-          "principal_source": "google_workspace_email"
+          "relation": "access"
         }
       ]
     },
@@ -1630,8 +1627,7 @@
       "checks": [
         {
           "object": "tibuild_scenario:dev",
-          "relation": "access",
-          "principal_source": "google_workspace_email"
+          "relation": "access"
         }
       ]
     },
