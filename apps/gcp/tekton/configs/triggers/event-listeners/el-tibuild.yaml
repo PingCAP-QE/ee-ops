@@ -20,11 +20,9 @@
 # gh.ValidateSignature(sig, raw body, secret), so the header must be
 # `sha256=<hex digest>`).
 #
-# DEPLOY ORDER: tibuild-v2 must already be signing before this reaches the
-# clusters (merge the ee-apps signing change first). This change rejects
-# unsigned events, so shipping it first would silently drop every
-# devbuild/hotfix (the listener still answers 202; no PipelineRun is created).
-# Rollback: delete the `verify tibuild CloudEvent signature` interceptors.
+# TiBuild sends devbuild.* for every scenario. Only the signed body
+# identifies the scenario. Require both fields before selecting triggers.
+# Restore the previous listener before rolling back to a legacy producer.
 apiVersion: triggers.tekton.dev/v1beta1
 kind: EventListener
 metadata:
@@ -48,10 +46,10 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.pull_request', 'net.pingcap.tibuild.hotfix.pull_request', 'net.pingcap.tibuild.gsa.pull_request']
-                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
-                &&
-                body.action in ['opened', 'synchronize', 'reopened']
+                header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.pull_request'
+                && has(body.tibuild) && has(body.tibuild.scenario)
+                && body.tibuild.scenario in ['dev', 'hotfix', 'gsa']
+                && body.action in ['opened', 'synchronize', 'reopened']
             - name: overlays
               value:
                 - key: ce-context
@@ -84,8 +82,9 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.push', 'net.pingcap.tibuild.hotfix.push']
-                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
+                header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.push'
+                && has(body.tibuild) && has(body.tibuild.scenario)
+                && body.tibuild.scenario in ['dev', 'hotfix']
             - name: overlays
               value:
                 - key: short-ref
@@ -119,10 +118,10 @@ spec:
           params:
             - name: filter
               value: >-
-                header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.create', 'net.pingcap.tibuild.hotfix.create']
-                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
-                &&
-                body.ref_type == 'tag'
+                header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.create'
+                && has(body.tibuild) && has(body.tibuild.scenario)
+                && body.tibuild.scenario in ['dev', 'hotfix']
+                && body.ref_type == 'tag'
             - name: overlays
               value:
                 - key: ce-context

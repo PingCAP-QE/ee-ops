@@ -17,55 +17,57 @@ class GSAEventRuntimeTest(unittest.TestCase):
         tke = yaml.safe_load((ROOT / 'apps/tencentcloud/github-token-broker/release.yaml').read_text())
         self.assertNotIn('gsa', tke['spec']['values'])
 
-    def test_gsa_only_pr_keeps_hmac_before_trigger_selection(self):
+    def setUp(self):
         doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
-        groups = {g['name']: g for g in doc['spec']['triggerGroups']}
-        for suffix, event in [('pr', 'pull_request')]:
-            group = groups['tibuild-fake-github-' + suffix]
-            signature = group['interceptors'][0]
-            self.assertEqual(signature['ref']['name'], 'github')
-            self.assertEqual(signature['params'][0]['value'], {'secretName': 'el-tibuild-webhook', 'secretKey': 'secret'})
-            filters = [p['value'] for i in group['interceptors'] for p in i['params'] if p['name'] == 'filter']
-            self.assertTrue(any('net.pingcap.tibuild.gsa.' + event in value for value in filters))
-            selector = group['triggerSelector']['labelSelector']['matchExpressions']
-            self.assertEqual(selector[0]['key'], 'type')
-            self.assertEqual(selector[0]['operator'], 'In')
-            self.assertIn('fake-github-gsa', selector[0]['values'])
+        self.groups = {g['name']: g for g in doc['spec']['triggerGroups']}
+        self.assertEqual(len(self.groups), len(doc['spec']['triggerGroups']))
 
-    def test_shared_push_type_routes_refresh_only_by_signed_scenario(self):
-        doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
-        groups = {g['name']: g for g in doc['spec']['triggerGroups']}
-        refresh = groups.pop('tibuild-refresh')
-        signature, cel = refresh['interceptors']
-        self.assertEqual(signature['ref']['name'], 'github')
-        self.assertEqual(signature['params'], [{
-            'name': 'secretRef', 'value': {'secretName': 'el-tibuild-webhook', 'secretKey': 'secret'},
-        }])
-        self.assertEqual(cel['ref']['name'], 'cel')
-        params = {p['name']: p['value'] for p in cel['params']}
-        self.assertEqual(params['filter'], (
-            "header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.push' "
-            "&& has(body.tibuild) && has(body.tibuild.scenario) "
-            "&& body.tibuild.scenario == 'refresh' && !has(body.tibuild.registry) "
-            "&& body.ref.startsWith('refs/heads/')"
-        ))
-        self.assertEqual({o['key'] for o in params['overlays']}, {'short-ref', 'ce-context'})
-        self.assertEqual(refresh['triggerSelector'], {'labelSelector': {'matchLabels': {'type': 'tibuild-refresh'}}})
-        branch = groups['tibuild-fake-github-branch-push']
-        self.assertEqual(branch['interceptors'][0], signature)
-        self.assertIn('net.pingcap.tibuild.devbuild.push', json.dumps(branch['interceptors']))
-        for group in groups.values():
-            self.assertNotIn('net.pingcap.tibuild.refresh.', json.dumps(group))
-            self.assertNotIn('tibuild-refresh', json.dumps(group['triggerSelector']))
-            self.assertIn("body.tibuild.scenario != 'refresh'", json.dumps(group['interceptors']))
+    def test_all_groups_verify_hmac_before_scenario_selection(self):
+        for name, group in self.groups.items():
+            with self.subTest(group=name):
+                signature, cel = group['interceptors']
+                self.assertEqual(signature['ref']['name'], 'github')
+                self.assertEqual(signature['params'], [{
+                    'name': 'secretRef', 'value': {'secretName': 'el-tibuild-webhook', 'secretKey': 'secret'},
+                }])
+                self.assertEqual(cel['ref']['name'], 'cel')
 
-    def test_gsa_push_and_create_are_not_admitted(self):
-        doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
-        for group in doc['spec']['triggerGroups']:
-            if group['name'] == 'tibuild-fake-github-pr':
-                continue
-            self.assertNotIn('net.pingcap.tibuild.gsa.', json.dumps(group['interceptors']))
-            self.assertNotIn('fake-github-gsa', json.dumps(group['triggerSelector']))
+    def test_only_unified_types_and_explicit_signed_scenarios(self):
+        routes = {
+            'tibuild-fake-github-pr': (
+                'pull_request', "in ['dev', 'hotfix', 'gsa']",
+                " && body.action in ['opened', 'synchronize', 'reopened']",
+            ),
+            'tibuild-fake-github-branch-push': ('push', "in ['dev', 'hotfix']", ''),
+            'tibuild-fake-github-tag-create': ('create', "in ['dev', 'hotfix']", " && body.ref_type == 'tag'"),
+            'tibuild-refresh': (
+                'push', "== 'refresh'", " && !has(body.tibuild.registry) && body.ref.startsWith('refs/heads/')",
+            ),
+        }
+        self.assertEqual(set(self.groups), set(routes))
+        for name, (event, scenarios, extra) in routes.items():
+            with self.subTest(group=name):
+                cel = self.groups[name]['interceptors'][1]
+                filters = [p['value'] for p in cel['params'] if p['name'] == 'filter']
+                self.assertEqual(filters, [
+                    f"header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.{event}' "
+                    "&& has(body.tibuild) && has(body.tibuild.scenario) "
+                    f"&& body.tibuild.scenario {scenarios}{extra}"
+                ])
+
+    def test_gsa_and_refresh_receivers_stay_isolated(self):
+        for name, group in self.groups.items():
+            selector = group['triggerSelector']['labelSelector']
+            if name == 'tibuild-fake-github-pr':
+                self.assertEqual(selector, {'matchExpressions': [{
+                    'key': 'type', 'operator': 'In', 'values': ['fake-github-pr', 'fake-github-gsa'],
+                }]})
+            else:
+                label = name if name == 'tibuild-refresh' else name.removeprefix('tibuild-')
+                self.assertEqual(selector, {'matchLabels': {'type': label}})
+        params = self.groups['tibuild-refresh']['interceptors'][1]['params']
+        overlays, = [p['value'] for p in params if p['name'] == 'overlays']
+        self.assertEqual({o['key'] for o in overlays}, {'short-ref', 'ce-context'})
 
     def test_gsa_broker_authorizes_only_checkout_and_tibuild_callers(self):
         docs = yaml.safe_load_all((ROOT / 'apps/gcp/tibuild/gsa-onboarding/credential-api.yaml').read_text())

@@ -109,6 +109,19 @@ access or move it to a scoped Gateway identity before cutover.
    Verify a legacy-only identity cannot call scenario URLs and a scenario-only
    identity cannot use the old API.
 
+### TiBuild event compatibility
+
+The GCP listener requires a verified body with an explicit
+`tibuild.scenario`. Before cutover confirm every producer uses the unified
+`net.pingcap.tibuild.devbuild.*` types, including for reruns. PR events
+allow Dev, Hotfix and GSA. Tag creation and ordinary pushes allow Dev and
+Hotfix. Only the dedicated Refresh group accepts a Refresh branch push.
+The legacy HTTP endpoints use the same producer as the scenario API.
+
+An HTTP 202 can still indicate a filtered event. If reverting to a producer
+that omits the scenario or emits legacy event types, restore the previous
+compatible listener first and keep signature verification enabled.
+
 ### Deployment and rollback
 
 1. Prepare the model and grants above before GitOps reconciliation. Coordinate
