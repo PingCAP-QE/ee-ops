@@ -35,13 +35,17 @@ class GSAEventRuntimeTest(unittest.TestCase):
     def test_only_unified_types_and_explicit_signed_scenarios(self):
         routes = {
             'tibuild-fake-github-pr': (
-                'pull_request', "in ['dev', 'hotfix', 'gsa']",
+                'pull_request', "in ['dev', 'hotfix']",
+                " && body.action in ['opened', 'synchronize', 'reopened']",
+            ),
+            'tibuild-fake-github-gsa': (
+                'pull_request', "== 'gsa'",
                 " && body.action in ['opened', 'synchronize', 'reopened']",
             ),
             'tibuild-fake-github-branch-push': ('push', "in ['dev', 'hotfix']", ''),
             'tibuild-fake-github-tag-create': ('create', "in ['dev', 'hotfix']", " && body.ref_type == 'tag'"),
             'tibuild-refresh': (
-                'push', "== 'refresh'", " && !has(body.tibuild.registry) && body.ref.startsWith('refs/heads/')",
+                'push', "== 'refresh'", " && !has(body.tibuild.builderImage) && body.ref.startsWith('refs/heads/')",
             ),
         }
         self.assertEqual(set(self.groups), set(routes))
@@ -51,23 +55,22 @@ class GSAEventRuntimeTest(unittest.TestCase):
                 filters = [p['value'] for p in cel['params'] if p['name'] == 'filter']
                 self.assertEqual(filters, [
                     f"header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.{event}' "
-                    "&& has(body.tibuild) && has(body.tibuild.scenario) "
+                    "&& has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry) "
                     f"&& body.tibuild.scenario {scenarios}{extra}"
                 ])
 
     def test_gsa_and_refresh_receivers_stay_isolated(self):
         for name, group in self.groups.items():
             selector = group['triggerSelector']['labelSelector']
-            if name == 'tibuild-fake-github-pr':
-                self.assertEqual(selector, {'matchExpressions': [{
-                    'key': 'type', 'operator': 'In', 'values': ['fake-github-pr', 'fake-github-gsa'],
-                }]})
-            else:
-                label = name if name == 'tibuild-refresh' else name.removeprefix('tibuild-')
-                self.assertEqual(selector, {'matchLabels': {'type': label}})
-        params = self.groups['tibuild-refresh']['interceptors'][1]['params']
-        overlays, = [p['value'] for p in params if p['name'] == 'overlays']
-        self.assertEqual({o['key'] for o in overlays}, {'short-ref', 'ce-context'})
+            label = name if name == 'tibuild-refresh' else name.removeprefix('tibuild-')
+            self.assertEqual(selector, {'matchLabels': {'type': label}})
+            params = group['interceptors'][1]['params']
+            overlays, = [p['value'] for p in params if p['name'] == 'overlays']
+            expected = {'scenario', 'ce-context'}
+            if label in ('fake-github-branch-push', 'tibuild-refresh'):
+                expected.add('short-ref')
+            self.assertCountEqual([o['key'] for o in overlays], expected)
+            self.assertIn({'key': 'scenario', 'expression': 'body.tibuild.scenario'}, overlays)
 
     def test_gsa_broker_authorizes_only_checkout_and_tibuild_callers(self):
         docs = yaml.safe_load_all((ROOT / 'apps/gcp/tibuild/gsa-onboarding/credential-api.yaml').read_text())

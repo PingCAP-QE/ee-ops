@@ -22,7 +22,8 @@
 #
 # TiBuild sends devbuild.* for every scenario. Only the signed body
 # identifies the scenario. Require both fields before selecting triggers.
-# Restore the previous listener before rolling back to a legacy producer.
+# Sync this listener before removing Trigger-level checks. Restore those
+# checks before reverting to a listener with a shared PR selector.
 apiVersion: triggers.tekton.dev/v1beta1
 kind: EventListener
 metadata:
@@ -47,11 +48,13 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.pull_request'
-                && has(body.tibuild) && has(body.tibuild.scenario)
-                && body.tibuild.scenario in ['dev', 'hotfix', 'gsa']
+                && has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry)
+                && body.tibuild.scenario in ['dev', 'hotfix']
                 && body.action in ['opened', 'synchronize', 'reopened']
             - name: overlays
               value:
+                - key: scenario
+                  expression: body.tibuild.scenario
                 - key: ce-context
                   expression: |
                     {
@@ -62,10 +65,44 @@ spec:
                     }.marshalJSON()
       triggerSelector:
         labelSelector:
-          matchExpressions:
-            - key: type
-              operator: In
-              values: [fake-github-pr, fake-github-gsa]
+          matchLabels:
+            type: fake-github-pr
+    - name: tibuild-fake-github-gsa
+      interceptors:
+        - name: verify tibuild CloudEvent signature
+          ref:
+            name: github
+          params:
+            - name: secretRef
+              value:
+                secretName: el-tibuild-webhook
+                secretKey: secret
+        - name: filter on eventType and refs and extract cloud event context
+          ref:
+            name: cel
+          params:
+            - name: filter
+              value: >-
+                header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.pull_request'
+                && has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry)
+                && body.tibuild.scenario == 'gsa'
+                && body.action in ['opened', 'synchronize', 'reopened']
+            - name: overlays
+              value:
+                - key: scenario
+                  expression: body.tibuild.scenario
+                - key: ce-context
+                  expression: |
+                    {
+                      "type": header.canonical('ce-type'),
+                      "source": header.canonical('ce-source'),
+                      "subject": header.canonical('ce-subject'),
+                      "user": header.canonical('ce-user'),
+                    }.marshalJSON()
+      triggerSelector:
+        labelSelector:
+          matchLabels:
+            type: fake-github-gsa
     - name: tibuild-fake-github-branch-push
       interceptors:
         - name: verify tibuild CloudEvent signature
@@ -83,10 +120,12 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.push'
-                && has(body.tibuild) && has(body.tibuild.scenario)
+                && has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry)
                 && body.tibuild.scenario in ['dev', 'hotfix']
             - name: overlays
               value:
+                - key: scenario
+                  expression: body.tibuild.scenario
                 - key: short-ref
                   # "refs/heads/main" => "main"
                   expression: body.ref.replace('refs/heads/', '')
@@ -119,11 +158,13 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.create'
-                && has(body.tibuild) && has(body.tibuild.scenario)
+                && has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry)
                 && body.tibuild.scenario in ['dev', 'hotfix']
                 && body.ref_type == 'tag'
             - name: overlays
               value:
+                - key: scenario
+                  expression: body.tibuild.scenario
                 - key: ce-context
                   expression: |
                     {
@@ -154,11 +195,13 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') == 'net.pingcap.tibuild.devbuild.push'
-                && has(body.tibuild) && has(body.tibuild.scenario)
-                && body.tibuild.scenario == 'refresh' && !has(body.tibuild.registry)
+                && has(body.tibuild) && has(body.tibuild.scenario) && !has(body.tibuild.registry)
+                && body.tibuild.scenario == 'refresh' && !has(body.tibuild.builderImage)
                 && body.ref.startsWith('refs/heads/')
             - name: overlays
               value:
+                - key: scenario
+                  expression: body.tibuild.scenario
                 - key: short-ref
                   # "refs/heads/main" => "main"
                   expression: body.ref.replace('refs/heads/', '')

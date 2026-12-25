@@ -117,10 +117,16 @@ The GCP listener requires a verified body with an explicit
 allow Dev, Hotfix and GSA. Tag creation and ordinary pushes allow Dev and
 Hotfix. Only the dedicated Refresh group accepts a Refresh branch push.
 The legacy HTTP endpoints use the same producer as the scenario API.
+Each group rejects registry overrides and supplies `extensions.scenario`
+from the signed body. Refresh also rejects builder image overrides.
+The GSA PR group selects only `fake-github-gsa`. Ordinary PRs select only
+`fake-github-pr`.
 
 An HTTP 202 can still indicate a filtered event. If reverting to a producer
-that omits the scenario or emits legacy event types, restore the previous
-compatible listener first and keep signature verification enabled.
+that omits the scenario or emits legacy event types, restore Trigger-level
+checks first, then the compatible listener, then the sender. Never point
+the simplified triggers at a listener with a shared PR selector. Keep
+signature verification enabled.
 
 ### Deployment and rollback
 
@@ -132,7 +138,10 @@ compatible listener first and keep signature verification enabled.
    Verify registry convergence on both replicas, the closed NetworkPolicy
    on 8081, accepted HTTPRoutes and SecurityPolicies, and the signed listener.
    Check that `eg-internal` is the only ingress to the isolated port.
-3. Sync [ci #5765](https://github.com/PingCAP-QE/ci/pull/5765) and verify
+3. Before merging the CI change, verify the live `ee-cd/tibuild` EventListener
+   and its running pods have converged on all five exclusive selectors and
+   the scenario overlay. The new triggers depend on this listener.
+   Sync [ci #5765](https://github.com/PingCAP-QE/ci/pull/5765) and verify
    the listener selects `type=tibuild-refresh` after HMAC verification.
    Deploy TiBuild from ee-apps #1208 with `-gateway-build-addr=:8081`,
    verify the Ent scenario migration, then deploy Portal. Hold the new
@@ -147,9 +156,9 @@ compatible listener first and keep signature verification enabled.
    mean a branch was filtered by Tekton.
 5. To roll back, pause submissions including cluster workloads, revoke
    Refresh tuples and drain in-flight work. Restore Portal, TiBuild and
-   the previous routes and registry together before reverting the triggers
-   and listener. Restore the prior model pin last, after removing tuples
-   that require the new relation. Verify prior grants and resume traffic.
+   the previous Gateway routes and registry together. Restore Trigger-level
+   checks before rolling back the EventListener. Restore the prior model
+   pin last, after removing tuples that require the new relation. Verify prior grants and resume traffic.
    Keep build records. Revoking Gateway grants alone cannot stop K8s callers.
 
 ## Machine requests
