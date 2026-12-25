@@ -1788,6 +1788,70 @@
           "relation": "read"
         }
       ]
+    },
+    {
+      "id": "tibuild-browser-create-prow-pingcap-net-refresh-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-get-prow-pingcap-net-refresh-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-detail-get-prow-pingcap-net-refresh-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-rerun-prow-pingcap-net-refresh-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
     }
   ]
 }

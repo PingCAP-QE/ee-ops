@@ -128,3 +128,44 @@ spec:
       backendRefs:
         - name: tibuild-v2-browser-builds
           port: 8081
+    # authzd limits this POST prefix to create and /{id}/rerun.
+    - matches:
+        - method: GET
+          path:
+            type: PathPrefix
+            value: /tibuild/api/v2/builds/refresh
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/refresh
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081
+    - matches:
+        - method: POST
+          path:
+            type: PathPrefix
+            value: /tibuild/api/v2/builds/refresh
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/refresh
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081

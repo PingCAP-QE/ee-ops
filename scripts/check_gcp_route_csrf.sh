@@ -88,7 +88,7 @@ check_machine_policy() {
   ROUTE="$route" yq eval -e '
     select(.kind == "HTTPRoute") |
     .metadata.name == strenv(ROUTE) and
-    (.spec.rules | length == 7) and
+    (.spec.rules | length == 9) and
     .spec.rules[0].matches[0].method == "GET" and
     (.spec.rules[1].matches[0] | has("method") | not) and
     ([.spec.rules[] |
@@ -360,7 +360,7 @@ check_write_methods() {
     echo "FAIL: $route_file must serve these mutating methods on /tibuild:$missing" >&2
     return 1
   fi
-  echo "PASS: only DevBuild creation uses browser OIDC; machine writes remain protected"
+  echo "PASS: the base browser route allows only DevBuild creation for writes"
 }
 
 check_write_methods apps/gcp/tibuild/v2/privileged-access.yaml apps/gcp/tibuild/v2/release.yaml

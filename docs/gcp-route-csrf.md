@@ -34,6 +34,40 @@ create builds on port 80 with a verified browser ID token. These direct
 requests do not pass through Gateway CSRF or authzd. Machine calls on the
 same port still use their existing credential and allowlist checks.
 
+## Refresh Build
+
+On `prow.pingcap.net`, the browser route for `/tibuild/api/v2/builds/refresh`
+shares OIDC and CSRF with DevBuild. Authzd enforces `tibuild_scenario:refresh#access`
+for GET and POST on the collection, GET on `/{id}`, and POST on `/{id}/rerun`.
+The POST prefix preserves the ID during rewriting. Other paths or methods
+have no grant. Bearer requests select the machine policy, which has no Refresh
+registry entry and denies them. Only the internal Gateway reaches port 8081.
+TiBuild must also reject Refresh through port 80 and legacy DevBuild paths.
+
+### Deployment and rollback
+
+1. Sync the GCP listener and Gateway configuration, then the matching
+   `PingCAP-QE/ci` triggers with label `type=tibuild-refresh`. The listener
+   verifies the existing HMAC before testing `net.pingcap.tibuild.refresh.push`
+   and signed `tibuild.scenario == 'refresh'`. CI uses the official branch
+   push destination. No registry override is accepted.
+2. Upgrade TiBuild and Portal from `PingCAP-QE/ee-apps`. Confirm the deployed
+   OpenFGA model defines `tibuild_scenario.access` via `browser_builder`.
+   Check that an authenticated account without a grant is denied on all
+   four operations, including accounts with GSA or hotfix grants.
+3. For each approved Workspace account, add a tuple to the deployment's
+   private reviewed grant source with user `user:google/email/<lowercase-email>`,
+   relation `browser_builder` and object `tibuild_scenario:refresh`. Review the
+   `tuple-sync --object-type tibuild_scenario --relation browser_builder --dry-run`
+   plan against the complete scenario snapshot, including existing GSA and
+   hotfix grants, before applying it.
+   Keep actual identities outside Git. Revoke only the Refresh tuples to
+   disable access before rolling back the sender, then the receiver.
+4. Verify an authorized same-origin request creates the intended official
+   branch build and no ordinary simulated build. Inspect PipelineRuns because
+   the listener can return 202 for a filtered event. Check that a foreign
+   Origin, duplicate session cookies and a Bearer token each fail.
+
 ## Machine requests
 
 TiBuild also has a `machine-access.yaml` route on the **same URL** with an
@@ -72,7 +106,7 @@ Render the affected Kustomize packages and validate SecurityPolicies against the
 pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 
 - DevBuild creation with a browser session rejects foreign, absent and null
-  origins. Verify matching Origin and the Referer fallback. DevBuild rerun
+  origins. Verify matching Origin and the Referer fallback. Legacy DevBuild rerun
   still requires machine credentials.
 - Valid machine JWTs reach the create API without Origin. A matching Bearer
   header with an invalid or expired JWT is rejected, even with browser cookies.

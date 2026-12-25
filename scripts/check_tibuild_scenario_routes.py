@@ -19,7 +19,7 @@ def load(path, kind):
 
 
 def check_route(route, scenario, method, backend, port, machine):
-    prefix = method == "GET"
+    prefix = method == "GET" or scenario == "refresh"
     match, = route["matches"]
     assert match["method"] == method
     assert match["path"] == {"type": "PathPrefix" if prefix else "Exact", "value": f"{PUBLIC}/{scenario}"}
@@ -47,7 +47,8 @@ def check():
     browser = scenario_routes(load(path, "HTTPRoute"))
     machine = scenario_routes(load(TIBUILD / "machine-access.yaml", "HTTPRoute"))
     entries = {(method, f"{PUBLIC}/{scenario}")
-               for scenario, method in (("dev", "POST"), ("gsa", "POST"), ("hotfix", "POST"), ("gsa", "GET"))}
+               for scenario, method in (("dev", "POST"), ("gsa", "POST"), ("hotfix", "POST"), ("gsa", "GET"),
+                                        ("refresh", "POST"), ("refresh", "GET"))}
     assert set(browser) == set(machine) == entries
     for method, url in entries:
         scenario = url.rsplit("/", 1)[-1]
@@ -78,6 +79,20 @@ def check():
     rules = json.loads((ROOT / "apps/gcp/authzd/registry/registry-v1.json").read_text())["routes"]
     scenario_rules = {(rule["route"], rule["method"], rule["path"]): rule for rule in rules
                       if rule["host"] == "prow.pingcap.net" and rule["path"].startswith(PUBLIC + "/")}
+    # The POST prefix also routes reruns. Grant only these four operations.
+    # Machine Bearer requests must fail closed as unregistered routes.
+    refresh = {key: rule for key, rule in scenario_rules.items() if key[2].startswith(PUBLIC + "/refresh")}
+    assert set(refresh) == {
+        ("tibuild-v2-browser", method, PUBLIC + "/refresh" + suffix)
+        for method, suffix in (("GET", ""), ("POST", ""), ("GET", "/{id}"), ("POST", "/{id}/rerun"))
+    }
+    for rule in refresh.values():
+        assert rule["mode"] == "enforce"
+        assert rule["checks"] == [{
+            "object": "tibuild_scenario:refresh", "relation": "access",
+            "principal_source": "google_workspace_email",
+        }]
+
     for scenario in ("dev", "gsa", "hotfix"):
         for method, suffix in [("POST", ""), ("GET", ""), ("GET", "/{id}")]:
             path = f"{PUBLIC}/{scenario}{suffix}"

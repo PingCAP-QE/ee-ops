@@ -32,6 +32,30 @@ class GSAEventRuntimeTest(unittest.TestCase):
             self.assertEqual(selector[0]['operator'], 'In')
             self.assertIn('fake-github-gsa', selector[0]['values'])
 
+    def test_refresh_requires_signed_scenario_and_its_own_event_type(self):
+        doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
+        groups = {g['name']: g for g in doc['spec']['triggerGroups']}
+        refresh = groups.pop('tibuild-refresh')
+        signature, cel = refresh['interceptors']
+        self.assertEqual(signature['ref']['name'], 'github')
+        self.assertEqual(signature['params'], [{
+            'name': 'secretRef', 'value': {'secretName': 'el-tibuild-webhook', 'secretKey': 'secret'},
+        }])
+        self.assertEqual(cel['ref']['name'], 'cel')
+        params = {p['name']: p['value'] for p in cel['params']}
+        self.assertEqual(params['filter'], (
+            "header.canonical('ce-type') == 'net.pingcap.tibuild.refresh.push' "
+            "&& has(body.tibuild) && has(body.tibuild.scenario) "
+            "&& body.tibuild.scenario == 'refresh' && !has(body.tibuild.registry) "
+            "&& body.ref.startsWith('refs/heads/')"
+        ))
+        self.assertEqual({o['key'] for o in params['overlays']}, {'short-ref', 'ce-context'})
+        self.assertEqual(refresh['triggerSelector'], {'labelSelector': {'matchLabels': {'type': 'tibuild-refresh'}}})
+        for group in groups.values():
+            self.assertNotIn('net.pingcap.tibuild.refresh.', json.dumps(group))
+            self.assertNotIn('tibuild-refresh', json.dumps(group['triggerSelector']))
+            self.assertIn("body.tibuild.scenario != 'refresh'", json.dumps(group['interceptors']))
+
     def test_gsa_push_and_create_are_not_admitted(self):
         doc = yaml.safe_load((ROOT / 'apps/gcp/tekton/configs/triggers/event-listeners/el-tibuild.yaml').read_text())
         for group in doc['spec']['triggerGroups']:

@@ -112,6 +112,12 @@ class CookieBoundary(unittest.TestCase):
                         "path": {"type": "PathPrefix", "value": "/tibuild/api/v2/builds/gsa"},
                         "headers": matches[0]["headers"],
                     })
+                    for method in ("GET", "POST"):
+                        matches.append({
+                            "method": method,
+                            "path": {"type": "PathPrefix", "value": "/tibuild/api/v2/builds/refresh"},
+                            "headers": matches[0]["headers"],
+                        })
                 if name == reject:
                     matches.append({
                         "method": "GET",

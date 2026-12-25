@@ -1,7 +1,7 @@
 ---
 # Every triggerGroup below starts with a `github` interceptor that verifies an
 # HMAC-SHA256 signature over the raw CloudEvent body before any trigger is
-# resolved. tibuild-v2 therefore has to send, on every devbuild/hotfix
+# resolved. tibuild-v2 therefore has to send, on every build
 # CloudEvent:
 #
 #   X-Hub-Signature-256: sha256=<hex(HMAC-SHA256(request_body, secret))>
@@ -49,6 +49,7 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.pull_request', 'net.pingcap.tibuild.hotfix.pull_request', 'net.pingcap.tibuild.gsa.pull_request']
+                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
                 &&
                 body.action in ['opened', 'synchronize', 'reopened']
             - name: overlays
@@ -84,6 +85,7 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.push', 'net.pingcap.tibuild.hotfix.push']
+                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
             - name: overlays
               value:
                 - key: short-ref
@@ -118,6 +120,7 @@ spec:
             - name: filter
               value: >-
                 header.canonical('ce-type') in ['net.pingcap.tibuild.devbuild.create', 'net.pingcap.tibuild.hotfix.create']
+                && (!has(body.tibuild) || !has(body.tibuild.scenario) || body.tibuild.scenario != 'refresh')
                 &&
                 body.ref_type == 'tag'
             - name: overlays
@@ -134,3 +137,40 @@ spec:
         labelSelector:
           matchLabels:
             type: fake-github-tag-create
+    - name: tibuild-refresh
+      interceptors:
+        - name: verify tibuild CloudEvent signature
+          ref:
+            name: github
+          params:
+            - name: secretRef
+              value:
+                secretName: el-tibuild-webhook
+                secretKey: secret
+        - name: filter on event type and extract cloud event context
+          ref:
+            name: cel
+          params:
+            - name: filter
+              value: >-
+                header.canonical('ce-type') == 'net.pingcap.tibuild.refresh.push'
+                && has(body.tibuild) && has(body.tibuild.scenario)
+                && body.tibuild.scenario == 'refresh' && !has(body.tibuild.registry)
+                && body.ref.startsWith('refs/heads/')
+            - name: overlays
+              value:
+                - key: short-ref
+                  # "refs/heads/main" => "main"
+                  expression: body.ref.replace('refs/heads/', '')
+                - key: ce-context
+                  expression: |
+                    {
+                      "type": header.canonical('ce-type'),
+                      "source": header.canonical('ce-source'),
+                      "subject": header.canonical('ce-subject'),
+                      "user": header.canonical('ce-user'),
+                    }.marshalJSON()
+      triggerSelector:
+        labelSelector:
+          matchLabels:
+            type: tibuild-refresh
