@@ -148,7 +148,7 @@ probe "unregistered path" GET "/tibuild/__authz_shadow_probe__" ok
 # Authenticated cases. Both are state-free: a read, and a rerun of a build id
 # that cannot exist.
 if [ -n "$cookie" ]; then
-  probe "authenticated browser read" GET "/tibuild/api/v2/devbuilds" ok \
+  probe "authenticated browser read" GET "/tibuild/api/v2/builds/dev" ok \
     -H "Cookie: $cookie"
 fi
 if [ -n "$id_token" ]; then

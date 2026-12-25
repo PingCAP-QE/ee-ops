@@ -61,8 +61,7 @@ spec:
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
-    # Match the browser create path and method, then use the Bearer header
-    # match to give machine JWT authentication precedence for this POST.
+    # Legacy machine create is more specific than the generic write route.
     - matches:
         - path:
             type: Exact
@@ -83,79 +82,14 @@ spec:
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    # Match browser scenario prefixes for both creation and rerun. Bearer selects machine auth.
+        - name: tibuild-v2-browser-builds
+          port: 8081
+    # Both credential modes use the isolated Gateway listener. Bearer wins
+    # over cookies for each method, including legacy machine reads.
     - matches:
         - path:
             type: PathPrefix
-            value: /tibuild/api/v2/builds/dev
-          method: POST
-          headers:
-            - name: Authorization
-              type: RegularExpression
-              value: "^Bearer .+$"
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/dev
-        - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
-        - type: ResponseHeaderModifier
-          responseHeaderModifier: {remove: [Set-Cookie]}
-      backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /tibuild/api/v2/builds/gsa
-          method: POST
-          headers:
-            - name: Authorization
-              type: RegularExpression
-              value: "^Bearer .+$"
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/gsa
-        - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
-        - type: ResponseHeaderModifier
-          responseHeaderModifier: {remove: [Set-Cookie]}
-      backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /tibuild/api/v2/builds/hotfix
-          method: POST
-          headers:
-            - name: Authorization
-              type: RegularExpression
-              value: "^Bearer .+$"
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/hotfix
-        - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
-        - type: ResponseHeaderModifier
-          responseHeaderModifier: {remove: [Set-Cookie]}
-      backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /tibuild/api/v2/builds/gsa
+            value: /tibuild/api/v2/devbuilds
           method: GET
           headers:
             - name: Authorization
@@ -166,19 +100,18 @@ spec:
           urlRewrite:
             path:
               type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/gsa
+              replacePrefixMatch: /api/v2/devbuilds
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    # Keep Bearer requests on the machine route. No Refresh grant is registered.
+        - name: tibuild-v2-browser-builds
+          port: 8081
     - matches:
         - path:
             type: PathPrefix
-            value: /tibuild/api/v2/builds/refresh
+            value: /tibuild/api/v2/builds
           method: GET
           headers:
             - name: Authorization
@@ -189,18 +122,18 @@ spec:
           urlRewrite:
             path:
               type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/refresh
+              replacePrefixMatch: /api/v2/builds
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
+        - name: tibuild-v2-browser-builds
+          port: 8081
     - matches:
         - path:
             type: PathPrefix
-            value: /tibuild/api/v2/builds/refresh
+            value: /tibuild/api/v2/builds
           method: POST
           headers:
             - name: Authorization
@@ -211,14 +144,14 @@ spec:
           urlRewrite:
             path:
               type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/refresh
+              replacePrefixMatch: /api/v2/builds
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
+        - name: tibuild-v2-browser-builds
+          port: 8081
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
@@ -272,12 +205,8 @@ spec:
     # gRPC checks precede route header removal. Keep raw cookies out of authzd.
     headersToExtAuth: [authorization, x-request-id]
     failOpen: false
-    # Two seconds, not one: the authorization store is TiDB Cloud in another
-    # cloud, a single Check already costs about half a second, and the client
-    # retries a dropped connection. A one-second filter timeout expired before a
-    # retry could finish, so a recoverable condition became a 503 with no decision
-    # recorded. Success-path latency is unchanged; only a hiccup waits longer.
-    timeout: 2s
+    # Legacy machine paths require three sequential scenario checks.
+    timeout: 5s
     statusOnError: 503
     contextExtensions:
       - name: identity_mode

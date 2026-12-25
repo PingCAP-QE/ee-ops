@@ -101,21 +101,10 @@ class CookieBoundary(unittest.TestCase):
                     if method:
                         matches[-1]["method"] = method
                 if name == "ee-build-cookie-conflict":
-                    for scenario in ("dev", "gsa", "hotfix"):
-                        matches.append({
-                            "method": "POST",
-                            "path": {"type": "PathPrefix", "value": f"/tibuild/api/v2/builds/{scenario}"},
-                            "headers": matches[0]["headers"],
-                        })
-                    matches.append({
-                        "method": "GET",
-                        "path": {"type": "PathPrefix", "value": "/tibuild/api/v2/builds/gsa"},
-                        "headers": matches[0]["headers"],
-                    })
-                    for method in ("GET", "POST"):
+                    for api, method in (("devbuilds", "GET"), ("builds", "GET"), ("builds", "POST")):
                         matches.append({
                             "method": method,
-                            "path": {"type": "PathPrefix", "value": "/tibuild/api/v2/builds/refresh"},
+                            "path": {"type": "PathPrefix", "value": f"/tibuild/api/v2/{api}"},
                             "headers": matches[0]["headers"],
                         })
                 if name == reject:
