@@ -7,8 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TIBUILD = ROOT / "apps/gcp/tibuild/v2"
 PUBLIC = "/tibuild/api/v2/builds"
-INTERNAL = "/api/v2/builds"
-BROWSER_BACKEND = "tibuild-v2-browser-builds"
+GATEWAY_BACKEND = "tibuild-v2-browser-builds"
 MACHINE_BACKEND = "v2-tibuild-v2"
 
 
@@ -18,20 +17,18 @@ def load(path, kind):
     return obj
 
 
-def check_route(route, scenario, method, backend, port, machine):
-    prefix = method == "GET"
+def check_route(route, api, method, machine):
     match, = route["matches"]
     assert match["method"] == method
-    assert match["path"] == {"type": "PathPrefix" if prefix else "Exact", "value": f"{PUBLIC}/{scenario}"}
+    assert match["path"] == {"type": "PathPrefix", "value": f"/tibuild/api/v2/{api}"}
     headers = [{"name": "Authorization", "type": "RegularExpression", "value": "^Bearer .+$"}] if machine else []
     assert match.get("headers", []) == headers
-    assert route["backendRefs"] == [{"name": backend, "port": port}]
+    assert route["backendRefs"] == [{"name": GATEWAY_BACKEND, "port": 8081}]
     expected_remove = {"Cookie"} if machine else {"X-User-Id", "X-User-Email", "X-User-Name", "Cookie"}
     filters = {f["type"]: f for f in route["filters"]}
     assert len(filters) == len(route["filters"]) == 3
-    rewrite = "replacePrefixMatch" if prefix else "replaceFullPath"
     assert filters["URLRewrite"]["urlRewrite"]["path"] == {
-        "type": rewrite[0].upper() + rewrite[1:], rewrite: f"{INTERNAL}/{scenario}",
+        "type": "ReplacePrefixMatch", "replacePrefixMatch": f"/api/v2/{api}",
     }
     assert set(filters["RequestHeaderModifier"]["requestHeaderModifier"]["remove"]) == expected_remove
     assert filters["ResponseHeaderModifier"]["responseHeaderModifier"]["remove"] == ["Set-Cookie"]
@@ -39,26 +36,21 @@ def check_route(route, scenario, method, backend, port, machine):
 
 def check():
     path = TIBUILD / "scenario-browser.yaml"
-    def scenario_routes(obj):
-        return {(route["matches"][0]["method"], route["matches"][0]["path"]["value"]): route
-                for route in obj["spec"]["rules"]
-                if route["matches"][0]["path"]["value"].startswith(PUBLIC + "/")}
-
-    browser = scenario_routes(load(path, "HTTPRoute"))
-    machine = scenario_routes(load(TIBUILD / "machine-access.yaml", "HTTPRoute"))
-    entries = {(method, f"{PUBLIC}/{scenario}")
-               for scenario, method in (("dev", "POST"), ("gsa", "POST"), ("hotfix", "POST"), ("gsa", "GET"))}
-    assert set(browser) == set(machine) == entries
-    for method, url in entries:
-        scenario = url.rsplit("/", 1)[-1]
-        same_service = scenario == "dev"
-        check_route(browser[method, url], scenario, method,
-                    MACHINE_BACKEND if same_service else BROWSER_BACKEND, 80 if same_service else 8081, False)
-        check_route(machine[method, url], scenario, method, MACHINE_BACKEND, 80, True)
+    for machine, source in [(False, path), (True, TIBUILD / "machine-access.yaml")]:
+        routes = load(source, "HTTPRoute")["spec"]["rules"]
+        builds = [r for r in routes if r["matches"][0]["path"]["value"] == PUBLIC]
+        assert len(builds) == 2
+        for method in ("GET", "POST"):
+            route, = [r for r in builds if r["matches"][0]["method"] == method]
+            check_route(route, "builds", method, machine)
+        if machine:
+            legacy, = [r for r in routes if r["matches"][0]["path"]["value"] == "/tibuild/api/v2/devbuilds"
+                       and r["matches"][0]["method"] == "GET"]
+            check_route(legacy, "devbuilds", "GET", True)
 
     service = load(path, "Service")
     policy = load(path, "NetworkPolicy")
-    assert service["metadata"]["name"] == BROWSER_BACKEND
+    assert service["metadata"]["name"] == GATEWAY_BACKEND
     assert service["spec"]["ports"] == [{"name": "http", "port": 8081, "targetPort": 8081}]
     assert policy["spec"]["podSelector"]["matchLabels"] == service["spec"]["selector"]
     assert policy["spec"]["ingress"] == [{
@@ -74,25 +66,33 @@ def check():
 
     policy = load(TIBUILD / "security-policy.yaml", "SecurityPolicy")["spec"]
     assert policy["csrf"] == {} and policy["extAuth"]["failOpen"] is False
-    assert {target["name"] for target in policy["targetRefs"]} == {MACHINE_BACKEND, BROWSER_BACKEND}
+    assert {target["name"] for target in policy["targetRefs"]} == {MACHINE_BACKEND, GATEWAY_BACKEND}
     rules = json.loads((ROOT / "apps/gcp/authzd/registry/registry-v1.json").read_text())["routes"]
-    scenario_rules = {(rule["route"], rule["method"], rule["path"]): rule for rule in rules
-                      if rule["host"] == "prow.pingcap.net" and rule["path"].startswith(PUBLIC + "/")}
-    for scenario in ("dev", "gsa", "hotfix"):
-        for method, suffix in [("POST", ""), ("GET", ""), ("GET", "/{id}")]:
-            path = f"{PUBLIC}/{scenario}{suffix}"
-            relation = "create" if method == "POST" else "read"
-            capability = {"object": f"capability:tibuild.devbuild.{relation}", "relation": relation}
-            machine_rule = scenario_rules["tibuild-v2-machine", method, path]
-            assert machine_rule["mode"] == "enforce" and machine_rule["checks"] == [capability]
-            restricted = scenario == "gsa" or (scenario == "hotfix" and method == "POST")
-            expected = ({"object": f"tibuild_scenario:{scenario}", "relation": "access",
-                         "principal_source": "google_workspace_email"} if restricted else capability)
-            browser_rule = scenario_rules["tibuild-v2-browser", method, path]
-            assert browser_rule["checks"] == [expected]
-            assert browser_rule["mode"] == ("enforce" if restricted or method == "POST" else "observe")
+    assert not any(rule["path"] == "/tibuild/api/v2/devbuilds/{id}/rerun" for rule in rules)
+    expected = {}
+    for mode in ("machine", "browser"):
+        route = "tibuild-v2-" + mode
+        hosts = ["prow.pingcap.net", "prow.tidb.net"] if mode == "machine" else ["prow.pingcap.net"]
+        for host in hosts:
+            for scenario in ("dev", "gsa", "hotfix", "refresh"):
+                check = {"object": f"tibuild_scenario:{scenario}", "relation": "access"}
+                if mode == "browser" and scenario != "dev":
+                    check["principal_source"] = "google_workspace_email"
+                for method, suffix in [("GET", ""), ("GET", "/{id}"), ("POST", ""), ("POST", "/{id}/rerun")]:
+                    expected[host, route, method, f"{PUBLIC}/{scenario}{suffix}"] = [check]
+            if mode == "machine":
+                for method, suffix in [("GET", ""), ("GET", "/{id}"), ("POST", "")]:
+                    expected[host, route, method, "/tibuild/api/v2/devbuilds" + suffix] = [
+                        {"object": "tibuild_legacy:devbuilds", "relation": "access"}
+                    ]
+    for rule in rules:
+        if rule["path"].startswith(PUBLIC + "/") or rule["path"] in (
+                "/tibuild/api/v2/devbuilds", "/tibuild/api/v2/devbuilds/{id}"):
+            key = rule["host"], rule["route"], rule["method"], rule["path"]
+            assert rule["mode"] == "enforce" and rule["checks"] == expected.pop(key), key
+    assert not expected, expected
 
 
 if __name__ == "__main__":
     check()
-    print("PASS: TiBuild restricted browser paths require authzd and a Gateway-only backend")
+    print("PASS: TiBuild scenario paths require authzd and a Gateway-only backend")

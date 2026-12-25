@@ -93,7 +93,7 @@ request_id() {
 
 # probe <label> <method> <path> <expect: ok|authn> [extra curl args...]
 #   ok    - any non-5xx answer is acceptable (the request is expected to succeed)
-#   authn - the existing authn layer must reject it: never 200, never 5xx
+#   authn - the existing authn layer must reject it: never 2xx, never 5xx
 probe() {
   local label=$1 method=$2 path=$3 expectation=$4
   shift 4
@@ -113,7 +113,7 @@ probe() {
     000) problem="request failed (timeout, DNS, or TLS)" ;;
     5??) problem="server error" ;;
     *)
-      if [ "$expectation" = authn ] && [ "$status" = 200 ]; then
+      if [ "$expectation" = authn ] && [[ "$status" == 2?? ]]; then
         problem="unauthenticated request was accepted"
       fi
       ;;
@@ -136,7 +136,9 @@ probe "malformed bearer" GET "/tibuild/api/v2/devbuilds" authn \
 probe "unsupported auth scheme" GET "/tibuild/api/v2/devbuilds" authn \
   -H "Authorization: Basic Zm9vOmJhcg=="
 probe "privileged publish without token" POST "/tibuild/api/v2/publish/images" authn
-probe "devbuild rerun without token" POST "/tibuild/api/v2/devbuilds/000000/rerun" authn
+for scenario in dev hotfix gsa refresh; do
+  probe "$scenario rerun without token" POST "/tibuild/api/v2/builds/$scenario/000000/rerun" authn
+done
 
 # Path variants must never reach a 5xx and must never bypass authentication.
 probe "double slash" GET "//tibuild/api/v2/devbuilds" authn
@@ -146,12 +148,12 @@ probe "unregistered path" GET "/tibuild/__authz_shadow_probe__" ok
 # Authenticated cases. Both are state-free: a read, and a rerun of a build id
 # that cannot exist.
 if [ -n "$cookie" ]; then
-  probe "authenticated browser read" GET "/tibuild/api/v2/devbuilds" ok \
+  probe "authenticated browser read" GET "/tibuild/api/v2/builds/dev" ok \
     -H "Cookie: $cookie"
 fi
 if [ -n "$id_token" ]; then
   probe "authenticated machine rerun of unknown build" \
-    POST "/tibuild/api/v2/devbuilds/__authz_shadow_probe__/rerun" ok \
+    POST "/tibuild/api/v2/builds/dev/__authz_shadow_probe__/rerun" ok \
     -H "Authorization: Bearer $id_token"
 fi
 

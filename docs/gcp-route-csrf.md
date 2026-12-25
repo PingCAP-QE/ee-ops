@@ -17,28 +17,158 @@ falling back to `Referer` only when `Origin` is absent. Missing both headers,
 host and port, not scheme; this does not protect against same-origin XSS.
 No additional origins or shadow mode are configured. GET/HEAD and OIDC GET
 callbacks remain unaffected. The static EE Portal serves only GET/HEAD on
-`/web`. The old `/ee/api/tibuild/v2/*` alias stays removed. The TiBuild browser route accepts reads and
-`POST /tibuild/api/v2/devbuilds` without a matching Bearer header. The shared
-Gateway SecurityPolicy calls authzd after OIDC, then forwards traffic to
-TiBuild on port 80. TiBuild verifies the browser ID token and validates the
-build inputs. The registry evaluates
-registered browser reads against `capability:tibuild.devbuild.read` in
-`observe` mode and records would-deny decisions. The create POST enforces
-`capability:tibuild.devbuild.create`.
-The browser `/tibuild` SecurityPolicy is OIDC-only: it has no JWT provider and
-no `passThroughAuthHeader`, so a non-canonical `Authorization` header cannot
-skip the OIDC login. Bearer clients must use the machine route below.
+`/web`. The old `/ee/api/tibuild/v2/*` alias stays removed.
 
-Cluster-local callers in the namespaces allowed by NetworkPolicy can also
-create builds on port 80 with a verified browser ID token. These direct
-requests do not pass through Gateway CSRF or authzd. Machine calls on the
-same port still use their existing credential and allowlist checks.
+## Refresh Build
+
+The same authorization contract applies to Dev, Hotfix, GSA and Refresh.
+On `prow.pingcap.net`, the Gateway preserves the path after removing
+`/tibuild`. The browser policy requires OIDC and CSRF on writes. A Bearer
+header selects the machine JWT policy even if the request carries cookies.
+Both policies call authzd in enforce mode for the following operations.
+
+| Method | External path | OpenFGA check |
+| --- | --- | --- |
+| GET, POST | `/tibuild/api/v2/builds/{scenario}` | `tibuild_scenario:<scenario>#access` |
+| GET | `/tibuild/api/v2/builds/{scenario}/{id}` | same |
+| POST | `/tibuild/api/v2/builds/{scenario}/{id}/rerun` | same |
+
+The isolated Service retains the name `tibuild-v2-browser-builds`. Only
+`eg-internal` Envoy pods can reach port 8081. TiBuild verifies the forwarded
+credentials and checks the stored scenario and human rerun owner. Port 80
+accepts build operations only from allowlisted TokenReview identities. Each
+listed Kubernetes service account can read, create and rerun in **all four**
+scenarios, including Refresh. Review both chatops and delivery accounts
+before enabling the new image. Remove any account that should not have that
+access or move it to a scoped Gateway identity before cutover.
+
+### Grant migration
+
+1. Export the current model ID, reviewed grant snapshot, routes and image
+   digests. Inventory actual Dev, GSA and Hotfix callers, including the
+   previous observed reads. Keep existing grants during the rollback window.
+2. Publish the model from [ee-apps #1210](https://github.com/PingCAP-QE/ee-apps/pull/1210)
+   to the same store. Pin the new ID through `AUTHZD_OPENFGA_MODEL_ID` in
+   `authzd-config`. Restart authzd and verify every replica uses that ID.
+   Publishing the model alone does not change the pinned ID.
+3. In the private snapshot use `tibuild_scenario:dev`, `:gsa`, `:hotfix` and
+   `:refresh` with the full object type on each entry. Keep existing GSA and
+   Hotfix browser grants. Grant Dev to the Workspace team once. Its four
+   browser checks use the stable subject and verified request-scoped team
+   membership. Do not persist individual memberships. Keep email checks
+   for GSA, Hotfix and Refresh. Use stable Google subjects for machines.
+
+   | Principal | Relation |
+   | --- | --- |
+   | `team:google-workspace/pingcap.com#member` (Dev only) | `browser_builder` |
+   | `user:google/email/<lowercase-email>` | `browser_builder` |
+   | `workload:google/sub/<service-account-sub>` | `machine_builder` |
+
+   Each grant covers reads and writes. Do not convert read-only access or
+   observed traffic automatically. Leave Refresh empty until validation.
+   The Gateway machine email allowlist remains an admission check shared
+   with privileged APIs during migration. A listed address alone grants no
+   build access. Retire that check only after verifying equivalent identity
+   restrictions and OpenFGA coverage on every shared route.
+4. Assign the following `machine_builder` tuples to the verified Google
+   subjects for the two clients. The identity names below refer to the
+   existing service accounts in `machine-access.yaml`. Preserve unrelated
+   grants, including those for artifact operations.
+
+   | Google service account | Scenario objects | Compatibility object |
+   | --- | --- | --- |
+   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa` | `tibuild_legacy:devbuilds` |
+   | `tcms-tibuild-client` | `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
+
+   Neither receives Refresh. The compatibility grant allows machine GET and
+   POST on `/api/v2/devbuilds` and GET on `/api/v2/devbuilds/{id}`. It is
+   independent of the new scenario URLs and includes Dev, Hotfix and GSA
+   through the legacy parameters. In particular TiRelease can toggle
+   `isHotfix` and TCMS can query `hotfix=true`. Revoke this grant after
+   migrating each client. The legacy API excludes Refresh and rerun.
+   Browser clients must use scenario URLs. Product metadata at
+   `/api/v2/devbuilds/capabilities` retains its existing read policy.
+   Generate the five tuples offline from ee-ops with the verified Google
+   `sub` values as strings. Merge this array into the private snapshot,
+   replacing only the two clients’ build grants. Never use the fragment as
+   a complete snapshot.
+
+   ```sh
+   jq -n --arg tirelease "$TIRELEASE_SUB" --arg tcms "$TCMS_SUB" \
+     -f scripts/tibuild_machine_grants.jq
+   ```
+
+5. Review a complete snapshot for both object types. Run the following
+   from ee-apps/authzd at #1210 or later with the deployment's store settings. Check every
+   deletion before applying the same command without `--dry-run`.
+
+   ```sh
+   go run ./cmd/tuple-sync --source file --snapshot "$REVIEWED_SNAPSHOT" \
+     --object-type tibuild_scenario,tibuild_legacy --relation browser_builder,machine_builder --dry-run
+   ```
+
+   Before resuming traffic, verify both clients can read and create via the
+   old API. Test each scenario URL against the matrix above, including denials.
+   Verify a legacy-only identity cannot call scenario URLs and a scenario-only
+   identity cannot use the old API.
+
+### TiBuild event compatibility
+
+The GCP listener requires a verified body with an explicit
+`tibuild.scenario`. Before cutover confirm every producer uses the unified
+`net.pingcap.tibuild.devbuild.*` types, including for reruns. PR events
+allow Dev, Hotfix and GSA. Tag creation and ordinary pushes allow Dev and
+Hotfix. Only the dedicated Refresh group accepts a Refresh branch push.
+The legacy HTTP endpoints use the same producer as the scenario API.
+Each group rejects registry overrides and supplies `extensions.scenario`
+from the signed body. Refresh also rejects builder image overrides.
+The GSA PR group selects only `fake-github-gsa`. Ordinary PRs select only
+`fake-github-pr`.
+
+An HTTP 202 can still indicate a filtered event. If reverting to a producer
+that omits the scenario or emits legacy event types, restore Trigger-level
+checks first, then the compatible listener, then the sender. Never point
+the simplified triggers at a listener with a shared PR selector. Keep
+signature verification enabled.
+
+### Deployment and rollback
+
+1. Prepare the model and grants above before GitOps reconciliation. Coordinate
+   the cutover in a maintenance window. Old pods reject the new Gateway routes
+   and new pods reject direct Google credentials on port 80. Pause machine
+   submissions and browser build operations until routes and pods agree.
+2. Sync [ee-ops #3347](https://github.com/PingCAP-QE/ee-ops/pull/3347).
+   Verify registry convergence on both replicas, the closed NetworkPolicy
+   on 8081, accepted HTTPRoutes and SecurityPolicies, and the signed listener.
+   Check that `eg-internal` is the only ingress to the isolated port.
+3. Before merging the CI change, verify the live `ee-cd/tibuild` EventListener
+   and its running pods have converged on all five exclusive selectors and
+   the scenario overlay. The new triggers depend on this listener.
+   Sync [ci #5765](https://github.com/PingCAP-QE/ci/pull/5765) and verify
+   the listener selects `type=tibuild-refresh` after HMAC verification.
+   Deploy TiBuild from ee-apps #1208 with `-gateway-build-addr=:8081`,
+   verify the Ent scenario migration, then deploy Portal. Hold the new
+   TiBuild image until triggers are ready because internal callers can
+   submit immediately. Resume clients after testing the existing scenarios.
+4. Test granted and denied identities on all four operations in staging.
+   Check wrong-scenario IDs, non-owner reruns, invalid Bearer plus valid
+   cookies, duplicate cookies, foreign Origin, direct browser tokens and
+   unlisted Kubernetes accounts. Verify legacy clients and watch 403/503
+   rates. Only then sync reviewed Refresh grants and verify an authorized
+   branch build reaches the official pipeline. A listener 202 can still
+   mean a branch was filtered by Tekton.
+5. To roll back, pause submissions including cluster workloads, revoke
+   Refresh tuples and drain in-flight work. Restore Portal, TiBuild and
+   the previous Gateway routes and registry together. Restore Trigger-level
+   checks before rolling back the EventListener. Restore the prior model
+   pin last, after removing tuples that require the new relation. Verify prior grants and resume traffic.
+   Keep build records. Revoking Gateway grants alone cannot stop K8s callers.
 
 ## Machine requests
 
 TiBuild also has a `machine-access.yaml` route on the **same URL** with an
-additional `Authorization: Bearer ...` header match on the exact create POST.
-Both create rules match the same path and method. Gateway API header match
+additional `Authorization: Bearer ...` header match on the scenario prefix.
+The legacy create POST has a separate exact machine match. Gateway API header match
 precedence selects the Bearer rule when it matches. The machine route has a
 separate JWT-only SecurityPolicy with `optional: false`, Google's issuer/JWKS and the API
 audience `prow.pingcap.net`. This route deliberately has no CSRF policy: clients
@@ -71,31 +201,18 @@ bash scripts/check_gcp_route_csrf.sh
 Render the affected Kustomize packages and validate SecurityPolicies against the
 pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 
-- DevBuild creation with a browser session rejects foreign, absent and null
-  origins. Verify matching Origin and the Referer fallback. DevBuild rerun
-  still requires machine credentials.
+- Browser creation and scenario reruns reject foreign, absent and null
+  origins. Verify matching Origin and the Referer fallback. Confirm the old
+  rerun path is denied even with machine credentials.
 - Valid machine JWTs reach the create API without Origin. A matching Bearer
   header with an invalid or expired JWT is rejected, even with browser cookies.
 - Adding a dummy Bearer header cannot bypass CSRF/authentication. Matching Origin
   cannot make invalid JWT authentication succeed.
 - Dashboard GET, the Portal, and OIDC GET callbacks/login still work.
 
-Stage the authzd credential mode and registry and verify both replicas before
-applying the browser external-authorization policy. Sync the Gateway route,
-SecurityPolicy and NetworkPolicy before updating to the TiBuild image that
-accepts browser creates on port 80.
-
-In staging, verify that a Pod from an allowed namespace can authenticate
-with a valid browser ID token on the direct create path and that machine
-authentication on port 80 continues to work. Verify ingress remains limited to
-the reviewed namespaces. Apply the reviewed OpenFGA caller grants for
-`capability:tibuild.devbuild.create` and verify that only granted users can
-submit through the Gateway. Verify that browser reads with and without a read
-grant succeed, and review the observed would-deny decisions for accounts
-missing a grant before changing browser reads to enforce mode. Keep create
-enforcement in place throughout the rollout. An authzd transport failure
-returns 503 for both reads and creation. A would-deny result from a browser
-read check, including an OpenFGA evaluation error, is logged and allowed.
+Follow the grant migration and deployment sequence above. Verify both
+authzd replicas before opening traffic. An authorization transport failure
+returns 503. A denied grant must prevent forwarding on reads and writes.
 Do not trigger real builds or publishing operations as production security probes.
 After an authorized rollout, check all affected SecurityPolicies are Accepted,
 verify the live Envoy configuration selects the required-JWT routes ahead of the

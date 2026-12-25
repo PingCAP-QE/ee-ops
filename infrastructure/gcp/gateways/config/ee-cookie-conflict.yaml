@@ -128,17 +128,14 @@ spec:
         - method: POST
           path: {type: Exact, value: /tibuild/api/v2/devbuilds}
           headers: *IdToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/dev}
-          headers: *IdToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/gsa}
-          headers: *IdToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/hotfix}
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild/api/v2/devbuilds}
           headers: *IdToken
         - method: GET
-          path: {type: PathPrefix, value: /tibuild/api/v2/builds/gsa}
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
+          headers: *IdToken
+        - method: POST
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
           headers: *IdToken
       filters: &reject
         - type: ExtensionRef
@@ -162,17 +159,14 @@ spec:
         - method: POST
           path: {type: Exact, value: /tibuild/api/v2/devbuilds}
           headers: *AccessToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/dev}
-          headers: *AccessToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/gsa}
-          headers: *AccessToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/hotfix}
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild/api/v2/devbuilds}
           headers: *AccessToken
         - method: GET
-          path: {type: PathPrefix, value: /tibuild/api/v2/builds/gsa}
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
+          headers: *AccessToken
+        - method: POST
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
           headers: *AccessToken
       filters: *reject
     - matches:
@@ -191,17 +185,14 @@ spec:
         - method: POST
           path: {type: Exact, value: /tibuild/api/v2/devbuilds}
           headers: *RefreshToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/dev}
-          headers: *RefreshToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/gsa}
-          headers: *RefreshToken
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/hotfix}
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild/api/v2/devbuilds}
           headers: *RefreshToken
         - method: GET
-          path: {type: PathPrefix, value: /tibuild/api/v2/builds/gsa}
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
+          headers: *RefreshToken
+        - method: POST
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
           headers: *RefreshToken
       filters: *reject
     - matches:
@@ -220,17 +211,14 @@ spec:
         - method: POST
           path: {type: Exact, value: /tibuild/api/v2/devbuilds}
           headers: *OauthHMAC
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/dev}
-          headers: *OauthHMAC
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/gsa}
-          headers: *OauthHMAC
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/hotfix}
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild/api/v2/devbuilds}
           headers: *OauthHMAC
         - method: GET
-          path: {type: PathPrefix, value: /tibuild/api/v2/builds/gsa}
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
+          headers: *OauthHMAC
+        - method: POST
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
           headers: *OauthHMAC
       filters: *reject
     - matches:
@@ -249,17 +237,14 @@ spec:
         - method: POST
           path: {type: Exact, value: /tibuild/api/v2/devbuilds}
           headers: *OauthExpires
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/dev}
-          headers: *OauthExpires
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/gsa}
-          headers: *OauthExpires
-        - method: POST
-          path: {type: Exact, value: /tibuild/api/v2/builds/hotfix}
+        - method: GET
+          path: {type: PathPrefix, value: /tibuild/api/v2/devbuilds}
           headers: *OauthExpires
         - method: GET
-          path: {type: PathPrefix, value: /tibuild/api/v2/builds/gsa}
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
+          headers: *OauthExpires
+        - method: POST
+          path: {type: PathPrefix, value: /tibuild/api/v2/builds}
           headers: *OauthExpires
       filters: *reject
 ---

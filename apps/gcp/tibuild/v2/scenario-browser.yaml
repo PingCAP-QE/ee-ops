@@ -48,77 +48,38 @@ spec:
       namespace: infra
   hostnames: [prow.pingcap.net]
   rules:
-    - matches:
-        - method: POST
-          path:
-            type: Exact
-            value: /tibuild/api/v2/builds/dev
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/dev
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            remove: [Set-Cookie]
-      backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
-    - matches:
-        - method: POST
-          path:
-            type: Exact
-            value: /tibuild/api/v2/builds/gsa
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/gsa
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            remove: [Set-Cookie]
-      backendRefs:
-        - name: tibuild-v2-browser-builds
-          port: 8081
-    - matches:
-        - method: POST
-          path:
-            type: Exact
-            value: /tibuild/api/v2/builds/hotfix
-      filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/hotfix
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            remove: [Set-Cookie]
-      backendRefs:
-        - name: tibuild-v2-browser-builds
-          port: 8081
+    # authzd enumerates the allowed scenarios and operations under this prefix.
     - matches:
         - method: GET
           path:
             type: PathPrefix
-            value: /tibuild/api/v2/builds/gsa
+            value: /tibuild/api/v2/builds
       filters:
         - type: URLRewrite
           urlRewrite:
             path:
               type: ReplacePrefixMatch
-              replacePrefixMatch: /api/v2/builds/gsa
+              replacePrefixMatch: /api/v2/builds
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            remove: [Set-Cookie]
+      backendRefs:
+        - name: tibuild-v2-browser-builds
+          port: 8081
+    - matches:
+        - method: POST
+          path:
+            type: PathPrefix
+            value: /tibuild/api/v2/builds
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds
         - type: RequestHeaderModifier
           requestHeaderModifier:
             remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]

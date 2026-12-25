@@ -87,21 +87,6 @@
       ]
     },
     {
-      "id": "tibuild-devbuild-rerun",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-machine",
-      "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds/{id}/rerun",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
-        }
-      ]
-    },
-    {
       "id": "tibuild-devbuild-create",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",
@@ -111,8 +96,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -126,8 +111,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -141,8 +126,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -432,21 +417,6 @@
       ]
     },
     {
-      "id": "tibuild-devbuild-rerun-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-machine",
-      "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds/{id}/rerun",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
-        }
-      ]
-    },
-    {
       "id": "tibuild-devbuild-create-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
@@ -456,8 +426,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -471,8 +441,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -486,8 +456,8 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_legacy:devbuilds",
+          "relation": "access"
         }
       ]
     },
@@ -762,21 +732,6 @@
       ]
     },
     {
-      "id": "tibuild-browser-create",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
-        }
-      ]
-    },
-    {
       "id": "tibuild-browser-account-get",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-browser",
@@ -822,51 +777,6 @@
       ]
     },
     {
-      "id": "tibuild-browser-list-get",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-head",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-options",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
       "id": "tibuild-browser-capabilities-get",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-browser",
@@ -902,51 +812,6 @@
       "route": "tibuild-v2-browser",
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-get",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-head",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-options",
-      "host": "prow.tidb.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
       "mode": "observe",
       "checks": [
@@ -1047,21 +912,6 @@
       ]
     },
     {
-      "id": "tibuild-browser-create-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
-        }
-      ]
-    },
-    {
       "id": "tibuild-browser-account-get-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
@@ -1107,51 +957,6 @@
       ]
     },
     {
-      "id": "tibuild-browser-list-get-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-head-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-options-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/devbuilds",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
       "id": "tibuild-browser-capabilities-get-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
@@ -1187,51 +992,6 @@
       "route": "tibuild-v2-browser",
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-get-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-head-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-options-prow-pingcap-net",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/devbuilds/{id}",
       "priority": 100,
       "mode": "observe",
       "checks": [
@@ -1332,8 +1092,38 @@
       ]
     },
     {
-      "id": "tibuild-devbuild-create-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
+      "id": "tibuild-machine-list-dev",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/dev",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-dev",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/dev/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-dev",
+      "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",
       "method": "POST",
       "path": "/tibuild/api/v2/builds/dev",
@@ -1341,14 +1131,59 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-create-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
+      "id": "tibuild-machine-rerun-dev",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-gsa",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/gsa",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-gsa",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-gsa",
+      "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",
       "method": "POST",
       "path": "/tibuild/api/v2/builds/gsa",
@@ -1356,14 +1191,59 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-create-prow-pingcap-net-hotfix-scenario",
-      "host": "prow.pingcap.net",
+      "id": "tibuild-machine-rerun-gsa",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-hotfix",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/hotfix",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-hotfix",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-hotfix",
+      "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",
       "method": "POST",
       "path": "/tibuild/api/v2/builds/hotfix",
@@ -1371,13 +1251,103 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-get-prow-pingcap-net-dev-scenario",
+      "id": "tibuild-machine-rerun-hotfix",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-refresh",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-refresh",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-refresh",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-rerun-refresh",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-dev-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/dev",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-dev-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
       "method": "GET",
@@ -1386,58 +1356,43 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-get-prow-pingcap-net-gsa-scenario",
+      "id": "tibuild-machine-create-dev-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/gsa/{id}",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-devbuild-get-prow-pingcap-net-hotfix-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-machine",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/hotfix/{id}",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-devbuild-list-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-machine",
-      "method": "GET",
+      "method": "POST",
       "path": "/tibuild/api/v2/builds/dev",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-list-prow-pingcap-net-gsa-scenario",
+      "id": "tibuild-machine-rerun-dev-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-gsa-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
       "method": "GET",
@@ -1446,13 +1401,58 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-devbuild-list-prow-pingcap-net-hotfix-scenario",
+      "id": "tibuild-machine-get-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-rerun-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-hotfix-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
       "method": "GET",
@@ -1461,13 +1461,148 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-browser-create-prow-pingcap-net-dev-scenario",
+      "id": "tibuild-machine-get-hotfix-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-hotfix-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-rerun-hotfix-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-list-refresh-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-get-refresh-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/refresh/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-create-refresh-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-machine-rerun-refresh-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:refresh",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-dev-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/dev",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-get-dev-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/dev/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-create-dev-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "POST",
@@ -1476,13 +1611,60 @@
       "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.create",
-          "relation": "create"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
     {
-      "id": "tibuild-browser-create-prow-pingcap-net-gsa-scenario",
+      "id": "tibuild-browser-rerun-dev-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/gsa",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-get-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-create-gsa-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "POST",
@@ -1498,7 +1680,55 @@
       ]
     },
     {
-      "id": "tibuild-browser-create-prow-pingcap-net-hotfix-scenario",
+      "id": "tibuild-browser-rerun-gsa-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-list-hotfix-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/hotfix",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-get-hotfix-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "GET",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-create-hotfix-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "POST",
@@ -1514,278 +1744,82 @@
       ]
     },
     {
-      "id": "tibuild-browser-list-get-prow-pingcap-net-dev-scenario",
+      "id": "tibuild-browser-rerun-hotfix-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/dev",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-get-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/gsa",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "tibuild_scenario:gsa",
+          "object": "tibuild_scenario:hotfix",
           "relation": "access",
           "principal_source": "google_workspace_email"
         }
       ]
     },
     {
-      "id": "tibuild-browser-list-get-prow-pingcap-net-hotfix-scenario",
+      "id": "tibuild-browser-list-refresh-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "GET",
-      "path": "/tibuild/api/v2/builds/hotfix",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-head-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/dev",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-head-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/gsa",
+      "path": "/tibuild/api/v2/builds/refresh",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "tibuild_scenario:gsa",
+          "object": "tibuild_scenario:refresh",
           "relation": "access",
           "principal_source": "google_workspace_email"
         }
       ]
     },
     {
-      "id": "tibuild-browser-list-head-prow-pingcap-net-hotfix-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/hotfix",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-options-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/dev",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-options-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/gsa",
-      "priority": 100,
-      "mode": "enforce",
-      "checks": [
-        {
-          "object": "tibuild_scenario:gsa",
-          "relation": "access",
-          "principal_source": "google_workspace_email"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-list-options-prow-pingcap-net-hotfix-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/hotfix",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-get-prow-pingcap-net-dev-scenario",
+      "id": "tibuild-browser-get-refresh-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "GET",
-      "path": "/tibuild/api/v2/builds/dev/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-get-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "path": "/tibuild/api/v2/builds/refresh/{id}",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "tibuild_scenario:gsa",
+          "object": "tibuild_scenario:refresh",
           "relation": "access",
           "principal_source": "google_workspace_email"
         }
       ]
     },
     {
-      "id": "tibuild-browser-detail-get-prow-pingcap-net-hotfix-scenario",
+      "id": "tibuild-browser-create-refresh-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
-      "method": "GET",
-      "path": "/tibuild/api/v2/builds/hotfix/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-head-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/dev/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-head-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "tibuild_scenario:gsa",
+          "object": "tibuild_scenario:refresh",
           "relation": "access",
           "principal_source": "google_workspace_email"
         }
       ]
     },
     {
-      "id": "tibuild-browser-detail-head-prow-pingcap-net-hotfix-scenario",
+      "id": "tibuild-browser-rerun-refresh-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
-      "method": "HEAD",
-      "path": "/tibuild/api/v2/builds/hotfix/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-options-prow-pingcap-net-dev-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/dev/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-options-prow-pingcap-net-gsa-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/gsa/{id}",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/refresh/{id}/rerun",
       "priority": 100,
       "mode": "enforce",
       "checks": [
         {
-          "object": "tibuild_scenario:gsa",
+          "object": "tibuild_scenario:refresh",
           "relation": "access",
           "principal_source": "google_workspace_email"
-        }
-      ]
-    },
-    {
-      "id": "tibuild-browser-detail-options-prow-pingcap-net-hotfix-scenario",
-      "host": "prow.pingcap.net",
-      "route": "tibuild-v2-browser",
-      "method": "OPTIONS",
-      "path": "/tibuild/api/v2/builds/hotfix/{id}",
-      "priority": 100,
-      "mode": "observe",
-      "checks": [
-        {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
         }
       ]
     }
