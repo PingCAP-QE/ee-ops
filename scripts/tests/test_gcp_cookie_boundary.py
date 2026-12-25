@@ -104,7 +104,7 @@ class CookieBoundary(unittest.TestCase):
                     for scenario in ("dev", "gsa", "hotfix"):
                         matches.append({
                             "method": "POST",
-                            "path": {"type": "Exact", "value": f"/tibuild/api/v2/builds/{scenario}"},
+                            "path": {"type": "PathPrefix", "value": f"/tibuild/api/v2/builds/{scenario}"},
                             "headers": matches[0]["headers"],
                         })
                     matches.append({

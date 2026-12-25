@@ -48,17 +48,18 @@ spec:
       namespace: infra
   hostnames: [prow.pingcap.net]
   rules:
+    # authzd limits each POST prefix to create and /{id}/rerun.
     - matches:
         - method: POST
           path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/dev
       filters:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/dev
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/dev
         - type: RequestHeaderModifier
           requestHeaderModifier:
             remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
@@ -71,14 +72,14 @@ spec:
     - matches:
         - method: POST
           path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/gsa
       filters:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/gsa
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/gsa
         - type: RequestHeaderModifier
           requestHeaderModifier:
             remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
@@ -91,14 +92,14 @@ spec:
     - matches:
         - method: POST
           path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/hotfix
       filters:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/hotfix
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/hotfix
         - type: RequestHeaderModifier
           requestHeaderModifier:
             remove: [X-User-Id, X-User-Email, X-User-Name, Cookie]
@@ -128,7 +129,6 @@ spec:
       backendRefs:
         - name: tibuild-v2-browser-builds
           port: 8081
-    # authzd limits this POST prefix to create and /{id}/rerun.
     - matches:
         - method: GET
           path:

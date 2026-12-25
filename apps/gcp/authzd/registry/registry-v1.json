@@ -87,11 +87,41 @@
       ]
     },
     {
-      "id": "tibuild-devbuild-rerun",
+      "id": "tibuild-devbuild-rerun-dev-scenario",
       "host": "prow.tidb.net",
       "route": "tibuild-v2-machine",
       "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds/{id}/rerun",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-devbuild-rerun-gsa-scenario",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-devbuild-rerun-hotfix-scenario",
+      "host": "prow.tidb.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
       "priority": 100,
       "mode": "enforce",
       "checks": [
@@ -432,11 +462,41 @@
       ]
     },
     {
-      "id": "tibuild-devbuild-rerun-prow-pingcap-net",
+      "id": "tibuild-devbuild-rerun-dev-scenario-prow-pingcap-net",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-machine",
       "method": "POST",
-      "path": "/tibuild/api/v2/devbuilds/{id}/rerun",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-devbuild-rerun-gsa-scenario-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-devbuild-rerun-hotfix-scenario-prow-pingcap-net",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-machine",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
       "priority": 100,
       "mode": "enforce",
       "checks": [
@@ -1482,6 +1542,21 @@
       ]
     },
     {
+      "id": "tibuild-browser-rerun-prow-pingcap-net-dev-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/dev/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "capability:tibuild.devbuild.create",
+          "relation": "create"
+        }
+      ]
+    },
+    {
       "id": "tibuild-browser-create-prow-pingcap-net-gsa-scenario",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
@@ -1498,11 +1573,43 @@
       ]
     },
     {
+      "id": "tibuild-browser-rerun-prow-pingcap-net-gsa-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/gsa/{id}/rerun",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:gsa",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
       "id": "tibuild-browser-create-prow-pingcap-net-hotfix-scenario",
       "host": "prow.pingcap.net",
       "route": "tibuild-v2-browser",
       "method": "POST",
       "path": "/tibuild/api/v2/builds/hotfix",
+      "priority": 100,
+      "mode": "enforce",
+      "checks": [
+        {
+          "object": "tibuild_scenario:hotfix",
+          "relation": "access",
+          "principal_source": "google_workspace_email"
+        }
+      ]
+    },
+    {
+      "id": "tibuild-browser-rerun-prow-pingcap-net-hotfix-scenario",
+      "host": "prow.pingcap.net",
+      "route": "tibuild-v2-browser",
+      "method": "POST",
+      "path": "/tibuild/api/v2/builds/hotfix/{id}/rerun",
       "priority": 100,
       "mode": "enforce",
       "checks": [

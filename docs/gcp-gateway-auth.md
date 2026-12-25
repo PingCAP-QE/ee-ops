@@ -179,7 +179,7 @@ disabled checks. The low-frequency caller agreement is not a server-enforced lim
 - **`b8720cf0` privileged operations.** Done at the Gateway:
   `tibuild-v2` publish/hotfix/artifact/tidbcloud paths use the JWT-only policy
   (`privileged-access.yaml`). That policy calls `authzd` for the per-path
-  capability check. Browser writes cover build creation and [Refresh reruns](gcp-route-csrf.md#refresh-build).
+  capability check. Browser writes cover build creation and [scenario reruns](gcp-route-csrf.md#scenario-reruns).
   `chatops-lark` sender authorization and the token broker's fail-open policy
   are service-side checks and cannot be expressed by an HTTP SecurityPolicy.
 - **`615a8b6d` client-supplied identity.** `tibuild-v2` read `X-User-*` without
@@ -240,7 +240,7 @@ service code and is therefore the fallback, not the preferred design.
    `tibuild-v2-browser`. The registry observes the OpenFGA check for reads and
    enforces the create capability on the exact POST. With a matching Bearer
    header, the exact machine create route takes precedence. Scenario routes
-   additionally enforce restricted reads, creation and Refresh reruns.
+   additionally enforce restricted reads, creation and reruns.
    Other writes and the
    privileged prefixes (`/api/v2/publish|hotfix|artifact|tidbcloud`) use the
    JWT-only route.
@@ -248,7 +248,7 @@ service code and is therefore the fallback, not the preferred design.
    every rule. TiBuild verifies the forwarded OIDC ID token and uses the
    verified email as the creator. The Gateway forwards ordinary builds and
    machine requests to port 80. Authzd enforces browser GSA and Refresh access and
-   hotfix creation before the Gateway forwards them to the dedicated listener on
+   hotfix writes before the Gateway forwards them to the dedicated listener on
    port 8081. Calico enforces the NetworkPolicy restricting that port to the
    `eg-internal` Envoy pods. The UI reports refused or unavailable Gateway
    authorization after submission.

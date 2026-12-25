@@ -2,12 +2,13 @@
 # Self-test for check_authz_shadow_probe.sh.
 #
 # Runs the probe against a local stub that imitates the Gateway's behaviour, so
-# the assertions can be exercised without touching a cluster. Three scenarios:
+# the assertions can be exercised without touching a cluster. Four scenarios:
 #
 #   clean  - the Gateway rejects exactly as expected: the probe must pass.
 #   error  - one path answers 500: the probe must fail.
 #   accept - the Gateway accepts an unauthenticated read: the probe must fail.
 #
+# rerun  - a scenario rerun accepts an anonymous request: the probe must fail.
 # Run directly; it needs python3 and curl.
 set -euo pipefail
 
@@ -46,6 +47,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._reply(500)
         if mode == "accept" and path == "/tibuild/api/v2/devbuilds":
             return self._reply(200)
+        if mode == "rerun" and path == "/tibuild/api/v2/builds/refresh/000000/rerun":
+            return self._reply(202)
         if self.headers.get("Authorization"):
             return self._reply(401)
         if path.startswith("//tibuild"):
@@ -121,6 +124,11 @@ else
   echo "not ok $total - the 5xx case is not named in the output" >&2
   failures=$((failures + 1))
 fi
+stop_stub
+
+start_stub rerun
+expect nonzero "an accepted unauthenticated scenario rerun fails the probe" \
+  "$guard" --base-url "http://127.0.0.1:$stub_port"
 stop_stub
 
 start_stub accept

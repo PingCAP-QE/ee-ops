@@ -19,19 +19,17 @@ def load(path, kind):
 
 
 def check_route(route, scenario, method, backend, port, machine):
-    prefix = method == "GET" or scenario == "refresh"
     match, = route["matches"]
     assert match["method"] == method
-    assert match["path"] == {"type": "PathPrefix" if prefix else "Exact", "value": f"{PUBLIC}/{scenario}"}
+    assert match["path"] == {"type": "PathPrefix", "value": f"{PUBLIC}/{scenario}"}
     headers = [{"name": "Authorization", "type": "RegularExpression", "value": "^Bearer .+$"}] if machine else []
     assert match.get("headers", []) == headers
     assert route["backendRefs"] == [{"name": backend, "port": port}]
     expected_remove = {"Cookie"} if machine else {"X-User-Id", "X-User-Email", "X-User-Name", "Cookie"}
     filters = {f["type"]: f for f in route["filters"]}
     assert len(filters) == len(route["filters"]) == 3
-    rewrite = "replacePrefixMatch" if prefix else "replaceFullPath"
     assert filters["URLRewrite"]["urlRewrite"]["path"] == {
-        "type": rewrite[0].upper() + rewrite[1:], rewrite: f"{INTERNAL}/{scenario}",
+        "type": "ReplacePrefixMatch", "replacePrefixMatch": f"{INTERNAL}/{scenario}",
     }
     assert set(filters["RequestHeaderModifier"]["requestHeaderModifier"]["remove"]) == expected_remove
     assert filters["ResponseHeaderModifier"]["responseHeaderModifier"]["remove"] == ["Set-Cookie"]
@@ -77,6 +75,15 @@ def check():
     assert policy["csrf"] == {} and policy["extAuth"]["failOpen"] is False
     assert {target["name"] for target in policy["targetRefs"]} == {MACHINE_BACKEND, BROWSER_BACKEND}
     rules = json.loads((ROOT / "apps/gcp/authzd/registry/registry-v1.json").read_text())["routes"]
+    assert not any(rule["path"] == "/tibuild/api/v2/devbuilds/{id}/rerun" for rule in rules)
+    for host in ("prow.tidb.net", "prow.pingcap.net"):
+        machine_reruns = {r["path"]: r for r in rules if r["host"] == host
+                          and r["route"] == "tibuild-v2-machine" and r["path"].endswith("/rerun")}
+        assert set(machine_reruns) == {f"{PUBLIC}/{s}/{{id}}/rerun" for s in ("dev", "gsa", "hotfix")}
+        for rule in machine_reruns.values():
+            assert rule["method"] == "POST" and rule["mode"] == "enforce"
+            assert rule["checks"] == [{"object": "capability:tibuild.devbuild.create", "relation": "create"}]
+
     scenario_rules = {(rule["route"], rule["method"], rule["path"]): rule for rule in rules
                       if rule["host"] == "prow.pingcap.net" and rule["path"].startswith(PUBLIC + "/")}
     # The POST prefix also routes reruns. Grant only these four operations.
@@ -94,7 +101,7 @@ def check():
         }]
 
     for scenario in ("dev", "gsa", "hotfix"):
-        for method, suffix in [("POST", ""), ("GET", ""), ("GET", "/{id}")]:
+        for method, suffix in [("POST", ""), ("POST", "/{id}/rerun"), ("GET", ""), ("GET", "/{id}")]:
             path = f"{PUBLIC}/{scenario}{suffix}"
             relation = "create" if method == "POST" else "read"
             capability = {"object": f"capability:tibuild.devbuild.{relation}", "relation": relation}

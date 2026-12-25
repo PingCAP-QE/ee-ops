@@ -34,6 +34,25 @@ create builds on port 80 with a verified browser ID token. These direct
 requests do not pass through Gateway CSRF or authzd. Machine calls on the
 same port still use their existing credential and allowlist checks.
 
+## Scenario reruns
+
+Use `POST /tibuild/api/v2/builds/{scenario}/{id}/rerun`. Each POST prefix
+preserves the ID and suffix, and authzd registers only create and rerun for
+that prefix. Browser reruns require the same OIDC, CSRF and authorization
+checks as creation. TiBuild must match the stored scenario to the URL before
+dispatch. The old DevBuild rerun path has no registry entry.
+
+| Scenario | Browser check | Browser port | Machine check on port 80 |
+| --- | --- | --- | --- |
+| dev | `capability:tibuild.devbuild.create#create` | 80 | `capability:tibuild.devbuild.create#create` |
+| hotfix | `tibuild_scenario:hotfix#access` | 8081 | `capability:tibuild.devbuild.create#create` |
+| gsa | `tibuild_scenario:gsa#access` | 8081 | `capability:tibuild.devbuild.create#create` |
+| refresh | `tibuild_scenario:refresh#access` | 8081 | Denied |
+
+A matching Bearer header selects the machine policy even when browser cookies
+are present. Coordinate the Gateway and TiBuild changes before moving clients
+to the scenario URLs. There is no legacy rerun fallback.
+
 ## Refresh Build
 
 On `prow.pingcap.net`, the browser route for `/tibuild/api/v2/builds/refresh`
@@ -105,9 +124,9 @@ bash scripts/check_gcp_route_csrf.sh
 Render the affected Kustomize packages and validate SecurityPolicies against the
 pinned Envoy Gateway v1.9.3 CRD. In a non-production environment, verify:
 
-- DevBuild creation with a browser session rejects foreign, absent and null
-  origins. Verify matching Origin and the Referer fallback. Legacy DevBuild rerun
-  still requires machine credentials.
+- Browser creation and scenario reruns reject foreign, absent and null
+  origins. Verify matching Origin and the Referer fallback. Confirm the old
+  rerun path is denied even with machine credentials.
 - Valid machine JWTs reach the create API without Origin. A matching Bearer
   header with an invalid or expired JWT is rejected, even with browser cookies.
 - Adding a dummy Bearer header cannot bypass CSRF/authentication. Matching Origin

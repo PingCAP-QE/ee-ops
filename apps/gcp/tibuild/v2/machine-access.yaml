@@ -85,10 +85,10 @@ spec:
       backendRefs:
         - name: v2-tibuild-v2
           port: 80
-    # The path and method match the browser rule. Bearer selects machine auth.
+    # Match browser scenario prefixes for both creation and rerun. Bearer selects machine auth.
     - matches:
         - path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/dev
           method: POST
           headers:
@@ -99,8 +99,8 @@ spec:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/dev
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/dev
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
@@ -110,7 +110,7 @@ spec:
           port: 80
     - matches:
         - path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/gsa
           method: POST
           headers:
@@ -121,8 +121,8 @@ spec:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/gsa
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/gsa
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
@@ -132,7 +132,7 @@ spec:
           port: 80
     - matches:
         - path:
-            type: Exact
+            type: PathPrefix
             value: /tibuild/api/v2/builds/hotfix
           method: POST
           headers:
@@ -143,8 +143,8 @@ spec:
         - type: URLRewrite
           urlRewrite:
             path:
-              type: ReplaceFullPath
-              replaceFullPath: /api/v2/builds/hotfix
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /api/v2/builds/hotfix
         - type: RequestHeaderModifier
           requestHeaderModifier: {remove: [Cookie]}
         - type: ResponseHeaderModifier
