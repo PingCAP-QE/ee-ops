@@ -205,8 +205,8 @@ spec:
     # gRPC checks precede route header removal. Keep raw cookies out of authzd.
     headersToExtAuth: [authorization, x-request-id]
     failOpen: false
-    # Legacy machine paths require three sequential scenario checks.
-    timeout: 5s
+    # Scenario and legacy build operations each require a single OpenFGA check.
+    timeout: 2s
     statusOnError: 503
     contextExtensions:
       - name: identity_mode

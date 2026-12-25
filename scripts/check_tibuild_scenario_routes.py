@@ -83,7 +83,7 @@ def check():
             if mode == "machine":
                 for method, suffix in [("GET", ""), ("GET", "/{id}"), ("POST", "")]:
                     expected[host, route, method, "/tibuild/api/v2/devbuilds" + suffix] = [
-                        {"object": f"tibuild_scenario:{s}", "relation": "access"} for s in ("dev", "gsa", "hotfix")
+                        {"object": "tibuild_legacy:devbuilds", "relation": "access"}
                     ]
     for rule in rules:
         if rule["path"].startswith(PUBLIC + "/") or rule["path"] in (

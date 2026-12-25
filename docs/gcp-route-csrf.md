@@ -67,21 +67,47 @@ access or move it to a scoped Gateway identity before cutover.
    with privileged APIs during migration. A listed address alone grants no
    build access. Retire that check only after verifying equivalent identity
    restrictions and OpenFGA coverage on every shared route.
-4. Check TiRelease and TCMS before cutover. Their legacy machine URLs
-   `/api/v2/devbuilds` and `/api/v2/devbuilds/{id}` cannot express a scenario.
-   Authzd requires **all three** Dev, GSA and Hotfix grants on these paths.
-   If any grant is inappropriate, migrate that client to scenario paths first.
-   Legacy requests cannot access Refresh. Browser clients must switch to the
-   scenario URLs, including detail links. Product metadata at
-   `/api/v2/devbuilds/capabilities` is unchanged. The old rerun route is gone.
-5. Review a complete snapshot for both relations across all four objects.
-   Run the following from ee-apps/authzd with the deployment's store settings.
-   Check every deletion before applying the same command without `--dry-run`.
+4. Assign the following `machine_builder` tuples to the verified Google
+   subjects for the two clients. The identity names below refer to the
+   existing service accounts in `machine-access.yaml`. Preserve unrelated
+   grants, including those for artifact operations.
+
+   | Google service account | Scenario objects | Compatibility object |
+   | --- | --- | --- |
+   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa` | `tibuild_legacy:devbuilds` |
+   | `tcms-tibuild-client` | `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
+
+   Neither receives Refresh. The compatibility grant allows machine GET and
+   POST on `/api/v2/devbuilds` and GET on `/api/v2/devbuilds/{id}`. It is
+   independent of the new scenario URLs and includes Dev, Hotfix and GSA
+   through the legacy parameters. In particular TiRelease can toggle
+   `isHotfix` and TCMS can query `hotfix=true`. Revoke this grant after
+   migrating each client. The legacy API excludes Refresh and rerun.
+   Browser clients must use scenario URLs. Product metadata at
+   `/api/v2/devbuilds/capabilities` retains its existing read policy.
+   Generate the five tuples offline from ee-ops with the verified Google
+   `sub` values as strings. Merge this array into the private snapshot,
+   replacing only the two clients’ build grants. Never use the fragment as
+   a complete snapshot.
+
+   ```sh
+   jq -n --arg tirelease "$TIRELEASE_SUB" --arg tcms "$TCMS_SUB" \
+     -f scripts/tibuild_machine_grants.jq
+   ```
+
+5. Review a complete snapshot for both object types. Run the following
+   from ee-apps/authzd with the deployment's store settings. Check every
+   deletion before applying the same command without `--dry-run`.
 
    ```sh
    go run ./cmd/tuple-sync --source file --snapshot "$REVIEWED_SNAPSHOT" \
-     --object-type tibuild_scenario --relation browser_builder,machine_builder --dry-run
+     --object-type tibuild_scenario,tibuild_legacy --relation browser_builder,machine_builder --dry-run
    ```
+
+   Before resuming traffic, verify both clients can read and create via the
+   old API. Test each scenario URL against the matrix above, including denials.
+   Verify a legacy-only identity cannot call scenario URLs and a scenario-only
+   identity cannot use the old API.
 
 ### Deployment and rollback
 
