@@ -73,7 +73,7 @@ spec:
       - name: CI_DASHBOARD_VERSION
         value: "1.11.2"
       - name: COST_RESOURCE_SERVING_MODE
-        value: old
+        value: new
       - name: CI_DASHBOARD_LOG_LEVEL
         value: INFO
       - name: CI_DASHBOARD_OIDC_CLIENT_ID
