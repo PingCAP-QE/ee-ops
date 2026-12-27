@@ -324,13 +324,30 @@ spec:
         spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
+          # Release run 52068003963 publishes linux/amd64 only.
+          nodeSelector:
+            kubernetes.io/arch: amd64
+          volumes:
+            - name: loaded-base
+              configMap:
+                # Provision the immutable, reviewed evidence outside Git before rollout.
+                name: cost-insight-tencent-loaded-4efdc6bfe253a061
+                items:
+                  - key: evidence.json
+                    path: evidence.json
           containers:
             - name: sync-tencent-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.27-2.g041488a6@sha256:658b16c177b9270731798a81b0ee71d71ba7524f0ef66e9f503bc8e106bbaed1
               imagePullPolicy: Always
               command: [cost-insight]
               args: [sync-tencent-billing-summary, --daily-attribution]
+              volumeMounts:
+                - name: loaded-base
+                  mountPath: /etc/cost-insight/tencent-loaded-base
+                  readOnly: true
               env:
+                - name: COST_INSIGHT_TENCENT_LOADED_BASE_EVIDENCE
+                  value: /etc/cost-insight/tencent-loaded-base/evidence.json
                 - name: PYTHONUNBUFFERED
                   value: "1"
                 - name: COST_INSIGHT_LOG_LEVEL
