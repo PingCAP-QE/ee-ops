@@ -5,5 +5,4 @@ resources:
   - secret-jenkins-cache.yaml
   - secret-jenkins-artifact-s3.yaml
   - credential-codecov.yaml
-  - credential-github.yaml
   - credential-jenkins-artifact-s3-auth.yaml

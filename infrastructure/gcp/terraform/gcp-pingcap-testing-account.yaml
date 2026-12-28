@@ -10,7 +10,7 @@ metadata:
   name: gcp-pingcap-testing-account
 spec:
   # Generate plans from the controller state and apply only a reviewed plan ID.
-  approvePlan: "plan-main-2267c37f55"
+  approvePlan: "plan-main-f69af57603"
   interval: 1h
   retryInterval: 5m
   destroyResourcesOnDeletion: false
