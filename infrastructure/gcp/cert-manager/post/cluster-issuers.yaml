@@ -12,9 +12,8 @@ spec:
 # from cert-manager's cluster resource namespace, which is the namespace this
 # add-on is installed in.
 #
-# Anyone able to create a Certificate can request a certificate from this issuer,
-# so it is reserved for in-cluster service TLS; the trust anchor is only
-# distributed to consumers that a reviewed Bundle targets.
+# Keep leaf identities in sync with ../internal-ca-admission.yaml. Bundles
+# distribute the public trust anchor only to reviewed consumers.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
