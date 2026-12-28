@@ -133,6 +133,33 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      'egress': cls.broker_values['networkPolicy']['egress']},
         })
 
+    def test_dashboard_ingress(self):
+        # Keep this test offline. The setup overlay also fetches upstream releases.
+        setup = ROOT / 'apps/gcp/tekton/setup'
+        name = 'dashboard-networkpolicy.yaml'
+        self.assertIn(name, documents((setup / 'kustomization.yaml').read_text())[0]['resources'])
+        policy, = documents((setup / name).read_text())
+        self.assertEqual(policy['kind'], 'NetworkPolicy')
+        target = endpoint('tekton-pipelines', {
+            'app.kubernetes.io/name': 'dashboard',
+            'app.kubernetes.io/part-of': 'tekton-dashboard',
+        })
+        envoy = {'app.kubernetes.io/name': 'envoy',
+                 'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                 'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'}
+        api = {'app.kubernetes.io/name': 'tibuild-v2', 'app.kubernetes.io/instance': 'v2'}
+        worker = {**api, 'app.kubernetes.io/name': 'tibuild-v2-worker'}
+        for ns, labels, expected in (
+            ('infra', envoy, True), ('tibuild', api, True),
+            ('infra', {}, False), ('tibuild', worker, False),
+            ('ee-cd', api, False), ('ee-authz', {}, False),
+            ('tekton-pipelines', {}, False), ('default', envoy, False),
+        ):
+            with self.subTest(namespace=ns, labels=labels):
+                peer = endpoint(ns, labels)
+                self.assertEqual(allows([policy], 'Ingress', target, peer, 9097), expected)
+                self.assertFalse(allows([policy], 'Ingress', target, peer, 8080))
+
     def test_mac_builder_logs_ingress_only_allows_the_gke_api_proxy(self):
         operator = endpoint('mac-builder-operator', {
             'app.kubernetes.io/instance': 'mac-builder-operator',

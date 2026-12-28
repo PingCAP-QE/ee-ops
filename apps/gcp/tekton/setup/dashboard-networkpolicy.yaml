@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tekton-dashboard-ingress
+  namespace: tekton-pipelines
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dashboard
+      app.kubernetes.io/part-of: tekton-dashboard
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        # Browser requests pass through the OIDC-protected Gateway route.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-name: eg-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
+        # The TiBuild API reconciler queries PipelineRuns via the ClusterIP.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tibuild
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: v2
+              app.kubernetes.io/name: tibuild-v2
+      ports:
+        - port: 9097
+          protocol: TCP
