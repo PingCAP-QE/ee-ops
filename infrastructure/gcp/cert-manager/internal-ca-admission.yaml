@@ -32,6 +32,12 @@ spec:
       message: Only Flux may manage internal-ca Certificate specs.
     - expression: >-
         has(object.spec.dnsNames) && (
+          (variables.id == 'ee-authz/authzd-mtls' &&
+           object.spec.secretName == 'authzd-server-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['authzd-mtls.ee-authz.svc']) ||
+          (variables.id == 'ee-authz/eg-internal-authzd-client' &&
+           object.spec.secretName == 'eg-internal-authzd-client' && variables.cn == '' &&
+           object.spec.dnsNames == ['eg-internal-authzd-client.infra.svc']) ||
           (variables.id == 'github-token-broker/github-policy' &&
            object.spec.secretName == 'github-policy-tls' && variables.cn == '' &&
            object.spec.dnsNames == ['github-policy.github-token-broker.svc']) ||
@@ -53,9 +59,15 @@ spec:
     - expression: >-
         (!has(object.spec.isCA) || !object.spec.isCA) && !has(object.spec.nameConstraints) &&
         !has(object.spec.subject) && !has(object.spec.literalSubject) && !has(object.spec.uris) &&
-        !has(object.spec.ipAddresses) && !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
-        !has(object.spec.usages)
-      message: Require DNS-only leaves with the existing default key usages.
+        !has(object.spec.ipAddresses) && !has(object.spec.emailAddresses) && !has(object.spec.otherNames)
+      message: Require DNS-only leaves.
+    - expression: >-
+        variables.id == 'ee-authz/authzd-mtls' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'server auth'] :
+        variables.id == 'ee-authz/eg-internal-authzd-client' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'client auth'] :
+          !has(object.spec.usages)
+      message: Require the designated mTLS usage for each authzd leaf and default usages elsewhere.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -85,21 +97,34 @@ spec:
         (!has(object.spec.issuerRef.group) || object.spec.issuerRef.group in ['', 'cert-manager.io']) &&
         has(object.spec.issuerRef.kind) && object.spec.issuerRef.kind == 'ClusterIssuer' &&
         object.spec.issuerRef.name == 'internal-ca'
+  variables:
+    - name: owners
+      expression: >-
+        has(object.metadata.ownerReferences) ?
+          object.metadata.ownerReferences.filter(r,
+            r.apiVersion == 'cert-manager.io/v1' && r.kind == 'Certificate' && has(r.controller) && r.controller
+          ).map(r, request.namespace + '/' + r.name) : []
+    - name: id
+      expression: "size(variables.owners) == 1 ? variables.owners[0] : ''"
   validations:
     - expression: >-
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
       message: Only the cert-manager controller may submit internal-ca requests.
     - expression: >-
-        has(object.metadata.ownerReferences) && object.metadata.ownerReferences.exists(r,
-          r.apiVersion == 'cert-manager.io/v1' && r.kind == 'Certificate' &&
-          has(r.controller) && r.controller && request.namespace + '/' + r.name in [
-            'github-token-broker/github-policy', 'github-token-broker/github-token-broker-tls',
-            'infra/eg-internal-backend', 'tibuild/gsa-credential-tls', 'tibuild/gsa-management-tls'])
+        variables.id in [
+          'ee-authz/authzd-mtls', 'ee-authz/eg-internal-authzd-client',
+          'github-token-broker/github-policy', 'github-token-broker/github-token-broker-tls',
+          'infra/eg-internal-backend', 'tibuild/gsa-credential-tls', 'tibuild/gsa-management-tls']
       message: Require a reviewed internal-ca Certificate owner in this namespace.
     - expression: >-
-        (!has(object.spec.isCA) || !object.spec.isCA) &&
-        (!has(object.spec.usages) || object.spec.usages.all(u, u in ['digital signature', 'key encipherment']))
-      message: Only default leaf key usages are allowed for internal-ca requests.
+        variables.id == 'ee-authz/authzd-mtls' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'server auth'] :
+        variables.id == 'ee-authz/eg-internal-authzd-client' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'client auth'] :
+          (!has(object.spec.usages) || object.spec.usages.all(u, u in ['digital signature', 'key encipherment']))
+      message: Require the designated mTLS usage for each authzd request and default usages elsewhere.
+    - expression: "!has(object.spec.isCA) || !object.spec.isCA"
+      message: Only leaf certificate requests are allowed for internal-ca.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

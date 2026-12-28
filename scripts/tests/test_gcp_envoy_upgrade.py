@@ -43,6 +43,29 @@ class EnvoyUpgradeTest(unittest.TestCase):
                            "authzd-mtls.ee-authz.svc", "authzd-ca", "eg-internal-authzd-client"):
             self.assertIn(constraint, " ".join(rules))
 
+    def test_authzd_leaf_identities_and_usages(self):
+        base = "infrastructure/gcp/cert-manager"
+        leaves = {o["metadata"]["name"]: o["spec"] for o in guard.render(base + "/post")
+                  if o["kind"] == "Certificate" and o["metadata"].get("namespace") == "ee-authz"}
+        expected = {
+            "authzd-mtls": ("authzd-server-tls", "authzd-mtls.ee-authz.svc", "server auth"),
+            "eg-internal-authzd-client": ("eg-internal-authzd-client",
+                                          "eg-internal-authzd-client.infra.svc", "client auth"),
+        }
+        self.assertEqual(set(leaves), set(expected))
+        resources = guard.render(base)
+        post, = [o["spec"] for o in resources if o["metadata"]["name"] == "cert-manager-post"]
+        for name, (secret, dns, usage) in expected.items():
+            spec = leaves[name]
+            self.assertEqual(spec["issuerRef"], {"group": "cert-manager.io", "kind": "ClusterIssuer",
+                                                 "name": "internal-ca"})
+            self.assertEqual(spec["secretName"], secret)
+            self.assertEqual(spec["dnsNames"], [dns])
+            self.assertEqual(spec["usages"], ["digital signature", usage])
+            self.assertEqual(spec["privateKey"]["rotationPolicy"], "Always")
+            self.assertIn({"apiVersion": "cert-manager.io/v1", "kind": "Certificate",
+                           "name": name, "namespace": "ee-authz"}, post["healthChecks"])
+
     def test_git_base_reads_committed_release(self):
         self.assertIn(guard.versions("HEAD"), guard.STAGES)
 
