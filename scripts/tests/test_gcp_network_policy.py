@@ -418,6 +418,37 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
 
+    def test_authzd_dual_listeners(self):
+        docs = documents(subprocess.check_output(
+            ['kustomize', 'build', str(ROOT / 'apps/gcp/authzd')], text=True))
+        pod, = [d['spec']['template'] for d in docs if d and d['kind'] == 'Deployment']
+        container, = pod['spec']['containers']
+        ports = {p['name']: p['containerPort'] for p in container['ports']}
+        services = {d['metadata']['name']: d['spec'] for d in docs if d and d['kind'] == 'Service'}
+        self.assertEqual(set(services), {'authzd', 'authzd-mtls'})
+        for name, target in [('authzd', 9002), ('authzd-mtls', 9004)]:
+            service = services[name]
+            self.assertEqual(service['selector'], pod['metadata']['labels'])
+            port, = service['ports']
+            self.assertEqual((port['port'], ports[port['targetPort']]), (9002, target))
+
+        env = {e['name']: e.get('value') for e in container['env']}
+        self.assertEqual(env['AUTHZD_GRPC_MTLS_ADDR'], ':9004')
+        self.assertEqual(env['AUTHZD_GRPC_MTLS_CLIENT_DNS'], 'eg-internal-authzd-client.infra.svc')
+        volumes = {v['name']: v for v in pod['spec']['volumes']}
+        self.assertNotIn('eg-internal-authzd-client', json.dumps(pod['spec']['volumes']))
+        for key, volume, kind, field, source, filename in [
+            ('CERT_FILE', 'server-tls', 'secret', 'secretName', 'authzd-server-tls', 'tls.crt'),
+            ('KEY_FILE', 'server-tls', 'secret', 'secretName', 'authzd-server-tls', 'tls.key'),
+            ('CLIENT_CA_FILE', 'client-ca', 'configMap', 'name', 'authzd-ca', 'ca.crt'),
+        ]:
+            mount, = [m for m in container['volumeMounts'] if m['name'] == volume]
+            self.assertTrue(mount['readOnly'])
+            self.assertNotIn('subPath', mount)
+            self.assertEqual(volumes[volume][kind][field], source)
+            self.assertIn({'key': filename, 'path': filename}, volumes[volume][kind]['items'])
+            self.assertEqual(env['AUTHZD_GRPC_MTLS_' + key], mount['mountPath'] + '/' + filename)
+
     def test_authzd_service_grants(self):
         grants = documents((ROOT / 'apps/gcp/authzd/reference-grant.yaml').read_text())
         self.assertEqual({g['metadata']['name'] for g in grants},
@@ -442,6 +473,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         rules = self.rules
         for source, target, port in (
             (gateway, authzd, 9002),
+            (gateway, authzd, 9004),
             (collector, authzd, 9003),
             (authzd, proxy, 8080),
             (proxy, server, 8080),
@@ -456,7 +488,9 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         for source, target, port in (
             (gateway, authzd, 9003),
             (collector, authzd, 9002),
+            (collector, authzd, 9004),
             (wrong_owner, authzd, 9002),
+            (wrong_owner, authzd, 9004),
             (authzd, server, 8080),
             (proxy, server, 8081),
             (proxy, mysql, 3306),
