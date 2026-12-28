@@ -324,7 +324,7 @@ spec:
         spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
-          # Release run 52068003963 publishes linux/amd64 only.
+          # Release run 52304184805 publishes linux/amd64 only.
           nodeSelector:
             kubernetes.io/arch: amd64
           volumes:
@@ -337,7 +337,7 @@ spec:
                     path: evidence.json
           containers:
             - name: sync-tencent-billing-summary
-              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.27-2.g041488a6@sha256:658b16c177b9270731798a81b0ee71d71ba7524f0ef66e9f503bc8e106bbaed1
+              image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.27-12.g0c375617@sha256:d8eb2991a39a8dafea1626f8b72fbdd780719d3159bcd5397e7d03c18e900f2e
               imagePullPolicy: Always
               command: [cost-insight]
               args: [sync-tencent-billing-summary, --daily-attribution]
