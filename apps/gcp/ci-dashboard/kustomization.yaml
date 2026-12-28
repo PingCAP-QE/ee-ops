@@ -17,6 +17,7 @@ resources:
   - kafka-ca.yaml
   - pod-watcher.yaml
   - pod-watcher-rbac.yaml
+  - data-sync-rbac.yaml
 # Keep ci-dashboard app and worker/job images on the HelmRelease tag.
 # CronJobs, workers, and the pod watcher use a placeholder tag in source and are
 # rewritten during kustomize rendering, so releases only update release.yaml.
