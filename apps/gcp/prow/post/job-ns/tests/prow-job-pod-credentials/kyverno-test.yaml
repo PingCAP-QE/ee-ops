@@ -19,12 +19,14 @@ policies:
   - ../../restrict-prow-job-pod-credentials-org-ssh.yaml
   - ../../restrict-prow-job-pod-credentials-org-admin.yaml
   - ../../restrict-prow-job-pod-credentials-project.yaml
+userinfo: ../gcs-upload/user.yaml
 resources:
   - resource-presubmit-privileged-sa.yaml
   - resource-batch-org-secret-volume.yaml
   - resource-presubmit-org-secret-env.yaml
   - resource-presubmit-projected-ssh-key.yaml
   - resource-presubmit-clonerefs-ssh.yaml
+  - resource-clonerefs-invalid.yaml
   - resource-presubmit-decorator-gcs.yaml
   - resource-out-of-scope.yaml
 results:
@@ -119,6 +121,12 @@ results:
     resources: [prow-presubmit-clonerefs-ssh]
     kind: Pod
     result: pass
+
+  # A matching name alone must never grant SSH key access.
+  - policy: restrict-prow-job-pod-credentials-org-ssh
+    resources: [wrong-image, custom-command, wrong-mount, ssh-env, ssh-env-from, projected-key]
+    kind: Pod
+    result: fail
 
   # 6. `gcs-credentials` is injected by the decorator into every Pod, so an
   #    ordinary decorated presubmit must not be reported by any policy.

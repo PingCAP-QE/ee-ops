@@ -1,5 +1,5 @@
 # A presubmit that receives the bot SSH private key through a projected volume
-# (the shape `clonerefs` uses), instead of a plain secret volume.
+# instead of a plain secret volume.
 apiVersion: v1
 kind: Pod
 metadata:
