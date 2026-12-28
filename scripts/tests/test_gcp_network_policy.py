@@ -415,6 +415,15 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
 
+    def test_authzd_service_grants(self):
+        grants = documents((ROOT / 'apps/gcp/authzd/reference-grant.yaml').read_text())
+        self.assertEqual({g['metadata']['name'] for g in grants},
+                         {'authzd-extauth', 'authzd-gsa-catalog'})
+        for grant in grants:
+            with self.subTest(grant=grant['metadata']['name']):
+                self.assertEqual(grant['spec']['to'],
+                                 [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
+
     def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})
         proxy = endpoint('ee-authz', {'app': 'openfga-check'})
@@ -422,7 +431,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                                        'app.kubernetes.io/instance': 'openfga'})
         mysql = endpoint('ee-authz', {'app': 'openfga-mysql'})
         gateway = endpoint('infra', {'app.kubernetes.io/name': 'envoy',
-                                     'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'})
+                                     'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                                     'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'})
+        wrong_owner = endpoint('infra', {**gateway['labels'],
+                                         'gateway.envoyproxy.io/owning-gateway-namespace': 'other'})
         collector = endpoint('gmp-system', {'app.kubernetes.io/name': 'collector'})
         rules = self.rules
         for source, target, port in (
@@ -441,6 +453,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         for source, target, port in (
             (gateway, authzd, 9003),
             (collector, authzd, 9002),
+            (wrong_owner, authzd, 9002),
             (authzd, server, 8080),
             (proxy, server, 8081),
             (proxy, mysql, 3306),
