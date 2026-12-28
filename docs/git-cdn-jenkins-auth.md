@@ -10,8 +10,8 @@ flowchart LR
     P[Same CI pipeline in ci/pipelines]
     L[tipipeline prow.groovy]
     E[Jenkins global environment]
-    K[Kubernetes Credentials Provider]
-    A[Git URL and credential IDs]
+    K[GitHub token broker]
+    A[GitHub HTTPS URL]
     G[GCP Jenkins agent]
     T[Tencent Cloud Jenkins agent]
     W[internal-https Gateway\ngit-cdn-qcloud.pingcap.net]
@@ -20,26 +20,23 @@ flowchart LR
 
     P --> L
     E --> L
-    K -->|ExternalSecret-backed credentials| A
+    K -->|short-lived token on demand| L
     L --> A
     A --> G
     A --> T
-    G -->|direct SSH/HTTPS| H
+    G -->|direct HTTPS| H
     T -->|HTTPS URL rewrite| W
     W -->|TLS, internal-ca leaf| C
     C -->|anonymous public request| H
     C -->|BasicAuth after 401| H
 ```
 
-JCasC supplies only the global credential IDs and feature flags; it does not
-contain a copy of any GitHub credential. The SSH key comes from the Kubernetes
-Credentials Provider, and the HTTP credential is the broker token minted per
-checkout.
+JCasC supplies CDN and broker routing settings. The shared library normalizes
+GitHub remotes to HTTPS before fetching, even for legacy callers passing SSH IDs.
 
 ## Transport encryption
 
-The credential being forwarded to GitHub is a long-lived organization PAT, so
-the hop that carries it must be encrypted end to end:
+The private checkout path forwards short-lived installation tokens over TLS.
 
 | Hop | Transport |
 | --- | --- |
@@ -130,34 +127,16 @@ network. Tencent Cloud therefore uses `-qcloud`; a GCP instance would use
 explicit rewrites in `component.checkout*`, while the `url.*.insteadOf` entries
 above cover the shell `git` invocations inside the pipelines.
 
-GCP does not configure these rules (`GIT_CDN_ENABLED=false`). Its existing
-direct Git transport behavior is unchanged, while the same credential IDs are
-available for the shared CI library.
-
-The original `refs/pull/<number>/head` and `refs/pull/<number>/merge` refspecs
-are unchanged. URL rewriting affects the transport only.
+With the CDN disabled, Git fetches directly over HTTPS. Neither path
+changes pull request refspecs.
 
 ## Credential responsibilities
 
-| Credential | Jenkins ID | Use |
-| --- | --- | --- |
-| SSH private key | `github-sre-bot-ssh` | Direct GitHub SSH access when CDN routing is disabled |
-| GitHub API PAT | `github-bot-token` | Existing API operations |
-
-There is no HTTP transport credential. `GIT_HTTP_CREDENTIALS_ID` is unset, and
-the `github-bot-https` ExternalSecret is gone with it: a checkout that reaches a
-private repository authenticates through the broker, never with a static token
-handed to the cache.
-
-The SSH key is still created by the Kubernetes Credentials Provider from
-`pre/credential-github.yaml`; the shared library reads `GIT_SSH_CREDENTIALS_ID`
-from the Jenkins environment (a credential ID, not a secret value).
-
-Organizations in `GIT_BROKER_ORGS` plus the single repositories in
-`GIT_BROKER_REPOS` (`tidbcloud`, `pingcap-inc`, and `PingCAP-QE/tidb-test`) are
-the set that may use this cache at all: the broker mints a GitHub App
-installation token per repository, and the policy in the broker decides what may
-be minted.
+Public repositories use anonymous HTTPS. For private repositories, the
+shared library selects the broker using the original GitHub owner and
+repository against `GIT_BROKER_ORGS` and `GIT_BROKER_REPOS`. The broker
+authorizes each repository for the calling ServiceAccount. Recursive
+submodules require the broker. There is no SSH or PAT fallback.
 
 ## Cache and security requirements
 
@@ -180,17 +159,15 @@ endpoint without failing.
 
 ## Rollout and rollback
 
-The `ci` change is feature-gated by `GIT_CDN_ENABLED`. Without that variable,
-the existing checkout behavior remains unchanged.
-
-The rollout order is:
-
-1. Merge the `ci` shared library PR.
-2. Merge this `ee-ops` PR and allow Flux to reconcile the Jenkins instances.
-3. Validate a TiFlash job with recursive submodules in GCP and Tencent Cloud.
+1. Deploy the shared library and confirm both controllers load the new version.
+2. Verify an anonymous primary fetch and a broker-backed private dependency.
+   Check for successful submodules and no SSH agent activation.
+3. Drain builds using the previous library before removing the Tencent Jenkins
+   SSH ExternalSecret. Verify the alias disappears from both controllers.
+4. If the old library is needed again, restore the ExternalSecret first.
 
 Rollback is performed by setting `GIT_CDN_ENABLED=false` and removing the
-three Tencent rewrite entries. Jenkins then returns to direct SSH/HTTPS
+three Tencent rewrite entries. Jenkins then returns to direct HTTPS
 behavior without changing the CI pipeline files.
 
 Going back to the plaintext cache is deliberately not a one-line rollback any

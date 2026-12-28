@@ -59,7 +59,7 @@ current value is an Ed25519 key. The JSON object must keep the keys
 Consumers:
 
 - Tekton `ee-cd/github-ssh-secret` (both clusters)
-- Jenkins `github-bot-ssh` and `github-sre-bot-ssh`
+- GCP Jenkins beta only `github-bot-ssh` and `github-sre-bot-ssh`
 - Prow `prow-test-pods/github-ssh-secret`
 
 `prow-test-pods/github-ssh-secret` is managed by an `ExternalSecret` in
@@ -131,8 +131,8 @@ for item in \
 done
 ```
 
-TKE: same list without `prow/prow-github` and `prow-test-pods/github-ssh-secret`
-(Prow only runs on GCP).
+On TKE, omit all `jenkins/*` and Prow entries. Tencent Cloud Jenkins uses
+anonymous HTTPS and the GitHub token broker for GitHub checkout.
 
 ### 4. Restart consumers that cache the value at startup
 
