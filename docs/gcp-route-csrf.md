@@ -77,8 +77,15 @@ access or move it to a scoped Gateway identity before cutover.
 
    | Google service account | Scenario objects | Compatibility object |
    | --- | --- | --- |
-   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa` | `tibuild_legacy:devbuilds` |
+   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa`, `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
    | `tcms-tibuild-client` | `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
+
+   TiRelease creates and polls failpoint builds in Dev and reads historical
+   TICI builds there. Before deploying the TiRelease scenario client, sync
+   the Dev grant to OpenFGA and verify that its service account can read
+   an existing Dev build at `GET /tibuild/api/v2/builds/dev/{id}`.
+   If the previous five grants are in place, the dry run below should show
+   only the TiRelease Dev addition and no deletions.
 
    Neither receives Refresh. The compatibility grant allows machine GET and
    POST on `/api/v2/devbuilds` and GET on `/api/v2/devbuilds/{id}`. It is
@@ -88,7 +95,7 @@ access or move it to a scoped Gateway identity before cutover.
    migrating each client. The legacy API excludes Refresh and rerun.
    Browser clients must use scenario URLs. Product metadata at
    `/api/v2/devbuilds/capabilities` retains its existing read policy.
-   Generate the five tuples offline from ee-ops with the verified Google
+   Generate the six tuples offline from ee-ops with the verified Google
    `sub` values as strings. Merge this array into the private snapshot,
    replacing only the two clients’ build grants. Never use the fragment as
    a complete snapshot.

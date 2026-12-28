@@ -34,6 +34,26 @@ def check_route(route, api, method, machine):
     assert filters["ResponseHeaderModifier"]["responseHeaderModifier"]["remove"] == ["Set-Cookie"]
 
 
+def check_machine_grants():
+    # Synthetic Google subjects. Compare the entire fragment, including legacy grants.
+    tirelease, tcms = "111111111111111111111", "222222222222222222222"
+    grants = json.loads(subprocess.check_output([
+        "jq", "-n", "--arg", "tirelease", tirelease, "--arg", "tcms", tcms,
+        "-f", str(ROOT / "scripts/tibuild_machine_grants.jq"),
+    ]))
+    expected = {
+        tirelease: {
+            "tibuild_scenario:dev", "tibuild_scenario:hotfix", "tibuild_scenario:gsa", "tibuild_legacy:devbuilds",
+        },
+        tcms: {"tibuild_scenario:dev", "tibuild_legacy:devbuilds"},
+    }
+    assert len(grants) == sum(map(len, expected.values())), grants
+    for subject, objects in expected.items():
+        for obj in objects:
+            grant = {"user": f"workload:google/sub/{subject}", "relation": "machine_builder", "object": obj}
+            assert grant in grants, grant
+
+
 def check():
     path = TIBUILD / "scenario-browser.yaml"
     for machine, source in [(False, path), (True, TIBUILD / "machine-access.yaml")]:
@@ -95,4 +115,5 @@ def check():
 
 if __name__ == "__main__":
     check()
-    print("PASS: TiBuild scenario paths require authzd and a Gateway-only backend")
+    check_machine_grants()
+    print("PASS: TiBuild scenario routes and machine grants match the access policy")
