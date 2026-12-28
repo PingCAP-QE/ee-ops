@@ -77,12 +77,28 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
 
     def test_trust_manager_is_scoped_to_declared_consumers(self):
         values = load('infrastructure/gcp/cert-manager/release/trust-manager-release.yaml')['spec']['values']
-        self.assertEqual(values['app']['targetNamespaces'], ['arc-runners', 'github-token-broker', 'infra'])
+        self.assertEqual(values['app']['targetNamespaces'],
+                         ['arc-runners', 'github-token-broker', 'infra', 'ee-authz'])
         self.assertEqual(values['app']['trust']['namespace'], 'cert-manager')
-        self.assertTrue(values['secretTargets']['enabled'])
-        self.assertEqual(values['secretTargets']['authorizedSecrets'], ['internal-ca'])
+        self.assertEqual(values['secretTargets'], {'enabled': False})
         # The system trust package is unrelated to this private CA.
         self.assertFalse(values['defaultPackage']['enabled'])
+
+    def test_authzd_bundle_only_publishes_the_public_ca_in_ee_authz(self):
+        base = 'infrastructure/gcp/cert-manager'
+        self.assertIn('authzd-ca.yaml', load(f'{base}/post/kustomization.yaml')['resources'])
+        bundle = load(f'{base}/post/authzd-ca.yaml')
+        self.assertEqual(bundle['kind'], 'Bundle')
+        self.assertEqual(bundle['metadata'], {'name': 'authzd-ca'})
+        self.assertEqual(bundle['spec'], {
+            'sources': [{'secret': {'name': 'internal-ca', 'key': 'ca.crt'}}],
+            'target': {
+                'configMap': {'key': 'ca.crt'},
+                'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': 'ee-authz'}},
+            },
+        })
+        self.assertIn({'apiVersion': bundle['apiVersion'], 'kind': 'Bundle', 'name': 'authzd-ca'},
+                      load(f'{base}/post.yaml')['spec']['healthChecks'])
 
     def test_cert_manager_addons_are_pinned_and_ordered(self):
         cert_manager = load('infrastructure/gcp/cert-manager/release/release.yaml')['spec']
@@ -175,7 +191,10 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         for cloud in ('gcp', 'tencentcloud'):
             base = f'infrastructure/{cloud}/cert-manager'
             parent = load(f'{base}/kustomization.yaml')
-            self.assertEqual(parent['resources'], ['namespace.yaml', 'release.yaml', 'post.yaml'])
+            expected = ['namespace.yaml', 'release.yaml', 'post.yaml']
+            if cloud == 'gcp':
+                expected.append('internal-ca-admission.yaml')
+            self.assertEqual(parent['resources'], expected)
             # A kustomize namespace would rename Namespace/cert-manager and stamp
             # cluster-scoped custom resources.
             self.assertNotIn('namespace', parent)

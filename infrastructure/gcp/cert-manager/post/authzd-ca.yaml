@@ -1,0 +1,16 @@
+# Publish only the public trust anchor for the Envoy-to-authzd connection.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: authzd-ca
+spec:
+  sources:
+    - secret:
+        name: internal-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ee-authz

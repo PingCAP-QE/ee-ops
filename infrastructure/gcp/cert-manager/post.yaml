@@ -23,6 +23,9 @@ spec:
     - apiVersion: trust.cert-manager.io/v1alpha1
       kind: Bundle
       name: eg-internal-backend-ca
+    - apiVersion: trust.cert-manager.io/v1alpha1
+      kind: Bundle
+      name: authzd-ca
   healthCheckExprs:
     - apiVersion: trust.cert-manager.io/v1alpha1
       kind: Bundle
