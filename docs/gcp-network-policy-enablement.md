@@ -53,9 +53,12 @@ The management policy is unchanged. Recheck these ranges if the GatewayClass
 or load balancer topology changes. See
 [GKE Gateway firewall sources](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules#gateway).
 
-The GA offline-package Task uses the separate `dl.dl.svc` legacy Service.
-The delivery policies select dl-management and dl-public. The legacy app has
-a separate selector and ee-cd has no management exception.
+The GA offline-package Task downloads directly from Google Artifact Registry
+with ORAS ([ci#5772](https://github.com/PingCAP-QE/ci/pull/5772)). The legacy
+`dl` app accepts TCP 80 only from the Envoy Pods of `infra/eg-internal`,
+where OIDC protects `/dl`. The `dl-management` and `dl-public` delivery policies
+remain separate. Restore the Task's ingress exception before rolling back
+to a release Task that reads from `dl.dl.svc`.
 
 ## Address selection and Flux variables
 
