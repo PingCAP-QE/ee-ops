@@ -15,6 +15,34 @@ class EnvoyUpgradeTest(unittest.TestCase):
         cls.release = guard.release_spec()
         cls.apps = guard.policies()
 
+    def test_only_flux_can_manage_the_authzd_backend(self):
+        name = "gcp-envoy-backend"
+        resources = [o for o in guard.render("infrastructure/gcp")
+                     if o and o["metadata"]["name"] == name]
+        self.assertCountEqual([o["kind"] for o in resources],
+                              ["ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"])
+        for resource in resources:
+            self.assertNotIn("namespace", resource["metadata"])
+        specs = {o["kind"]: o["spec"] for o in resources}
+        self.assertEqual(specs["ValidatingAdmissionPolicyBinding"],
+                         {"policyName": name, "validationActions": ["Deny"]})
+        policy = specs["ValidatingAdmissionPolicy"]
+        self.assertEqual(policy["failurePolicy"], "Fail")
+        self.assertNotIn("matchConditions", policy)
+        self.assertEqual(policy["matchConstraints"], {"resourceRules": [{
+            "apiGroups": ["gateway.envoyproxy.io"], "apiVersions": ["*"],
+            "operations": ["CREATE", "UPDATE"], "resources": ["backends"],
+        }]})
+        # Exercise actual admission with server-side dry-runs before enabling Backend.
+        rules = [v["expression"] for v in policy["validations"]]
+        self.assertEqual(len(rules), 4)
+        for constraint in ("system:serviceaccount:flux-system:kustomize-controller",
+                           "request.namespace == 'ee-authz'", "object.metadata.name == 'authzd-mtls'",
+                           "object.spec.type == 'KubernetesService'", "kubernetesService.port == 9002",
+                           "kubernetesService.name == 'authzd-mtls'", "!object.spec.tls.insecureSkipVerify",
+                           "authzd-mtls.ee-authz.svc", "authzd-ca", "eg-internal-authzd-client"):
+            self.assertIn(constraint, " ".join(rules))
+
     def test_git_base_reads_committed_release(self):
         self.assertIn(guard.versions("HEAD"), guard.STAGES)
 

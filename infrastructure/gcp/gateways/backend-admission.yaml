@@ -1,0 +1,53 @@
+# Backend lets Envoy choose upstreams and present a client certificate. Reserve
+# the one reviewed destination for Flux. Leave status and deletion available.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-envoy-backend
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.envoyproxy.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["backends"]
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller' &&
+        request.namespace == 'ee-authz' && object.metadata.name == 'authzd-mtls'
+      message: Only Flux may manage the ee-authz/authzd-mtls Backend.
+    - expression: >-
+        object.spec.type == 'KubernetesService' && has(object.spec.kubernetesService) &&
+        object.spec.kubernetesService.name == 'authzd-mtls' &&
+        object.spec.kubernetesService.port == 9002 &&
+        !has(object.spec.endpoints) && !has(object.spec.appProtocols) && !has(object.spec.fallback)
+      message: Backend must target the authzd-mtls Service on TCP 9002.
+    - expression: >-
+        has(object.spec.tls) && object.spec.tls.sni == 'authzd-mtls.ee-authz.svc' &&
+        !object.spec.tls.insecureSkipVerify && object.spec.tls.alpnProtocols == ['h2'] &&
+        !has(object.spec.tls.autoSNIFromEndpointHostname) &&
+        !has(object.spec.tls.wellKnownCACertificates) && !has(object.spec.tls.fingerprints) &&
+        !has(object.spec.tls.ciphers) && !has(object.spec.tls.ecdhCurves) &&
+        !has(object.spec.tls.signatureAlgorithms) &&
+        !has(object.spec.tls.minVersion) && !has(object.spec.tls.maxVersion)
+      message: Require verified HTTP/2 TLS to authzd with the default TLS parameters.
+    - expression: >-
+        has(object.spec.tls) && has(object.spec.tls.caCertificateRefs) &&
+        size(object.spec.tls.caCertificateRefs) == 1 &&
+        object.spec.tls.caCertificateRefs.all(c,
+          c.group == '' && c.kind == 'ConfigMap' && c.name == 'authzd-ca') &&
+        has(object.spec.tls.clientCertificateRef) &&
+        object.spec.tls.clientCertificateRef.group == '' &&
+        object.spec.tls.clientCertificateRef.kind == 'Secret' &&
+        object.spec.tls.clientCertificateRef.name == 'eg-internal-authzd-client' &&
+        !has(object.spec.tls.clientCertificateRef.namespace)
+      message: Require the local authzd-ca ConfigMap and eg-internal-authzd-client Secret.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-envoy-backend
+spec:
+  policyName: gcp-envoy-backend
+  validationActions: [Deny]
