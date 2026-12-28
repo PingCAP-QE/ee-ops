@@ -75,7 +75,9 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -p test_gcp_pod_cleaners.py -v
       - name: Validate the deployment authz registry
         if: matrix.path == 'apps'
-        run: bash scripts/check_authz_registry.sh
+        run: |
+          bash scripts/check_authz_registry.sh
+          python3 scripts/tests/test_authz_registry_drift.py
       - name: Verify authorization policy coverage
         if: matrix.path == 'apps'
         # Blocking, not report-only: a route that reaches an application without a
