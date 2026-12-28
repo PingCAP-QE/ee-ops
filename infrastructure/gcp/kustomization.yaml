@@ -5,6 +5,7 @@ resources:
   - secret-generator
   - gateways
   - gateways/lua-admission.yaml
+  - gateways/backend-admission.yaml
   - kyverno
   - cert-manager
   - external-secrets
