@@ -18,10 +18,7 @@ spec:
       ports:
         - port: 9003
           protocol: TCP
-    # Envoy Gateway dataplane for the eg-internal Gateway. The ext_authz gRPC
-    # check arrives from these pods; without this rule fail-closed denies every
-    # request once cluster NetworkPolicy enforcement is on. Inert until a route
-    # attaches extAuth.
+    # Only the data plane of infra/eg-internal may send ext_authz checks.
     - from:
         - namespaceSelector:
             matchLabels:
@@ -30,6 +27,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: envoy
               gateway.envoyproxy.io/owning-gateway-name: eg-internal
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
       ports:
         - port: 9002
           protocol: TCP
