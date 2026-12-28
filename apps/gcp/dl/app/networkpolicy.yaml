@@ -19,13 +19,7 @@ spec:
             matchLabels:
               app.kubernetes.io/name: envoy
               gateway.envoyproxy.io/owning-gateway-name: eg-internal
-        # The GA release task fetches offline packages directly over the Service.
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ee-cd
-          podSelector:
-            matchLabels:
-              tekton.dev/task: pingcap-upload-offline-package
+              gateway.envoyproxy.io/owning-gateway-namespace: infra
       ports:
         - port: 80
           protocol: TCP

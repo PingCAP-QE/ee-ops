@@ -313,18 +313,20 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             self.assertFalse(allows(self.rules, 'Ingress', endpoint('ee-cd'),
                                     endpoint('ee-cd', {'tekton.dev/task': task}), 8080))
 
-    def test_legacy_dl_ingress_preserves_the_gateway_and_ga_release_task(self):
+    def test_legacy_dl_ingress_only_allows_the_internal_gateway(self):
         legacy = endpoint('dl', {'app.kubernetes.io/name': 'dl',
                                  'app.kubernetes.io/instance': 'dl'})
         gateway = {'app.kubernetes.io/name': 'envoy',
-                   'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal'}
+                   'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                   'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'}
         release_task = {'tekton.dev/task': 'pingcap-upload-offline-package'}
         for namespace, labels, port, expected in (
             ('infra', gateway, 80, True),
             ('infra', gateway, 8001, False),
             ('infra', {}, 80, False),
             ('infra', {**gateway, 'gateway.envoyproxy.io/owning-gateway-name': 'other'}, 80, False),
-            ('ee-cd', release_task, 80, True),
+            ('infra', {**gateway, 'gateway.envoyproxy.io/owning-gateway-namespace': 'other'}, 80, False),
+            ('ee-cd', release_task, 80, False),
             ('ee-cd', release_task, 8001, False),
             ('ee-cd', {'tekton.dev/task': 'pingcap-build-binaries-linux'}, 80, False),
             ('prow-test-pods', release_task, 80, False),
@@ -334,6 +336,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             with self.subTest(namespace=namespace, labels=labels, port=port):
                 self.assertEqual(allows(self.rules, 'Ingress', legacy,
                                         endpoint(namespace, labels), port), expected)
+        self.assertFalse(allows(self.rules, 'Ingress', legacy, endpoint('infra', gateway), 80, 'UDP'))
 
     def test_native_lb_reaches_only_public_data_and_health_ports(self):
         rules = self.rules
@@ -362,7 +365,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertFalse(allows(rules, 'Ingress', management, approval, 8001))
         self.assertFalse(allows(rules, 'Ingress', management, endpoint('ee-cd'), 80))
         self.assertFalse(allows(rules, 'Ingress', public, approval, 80))
-        # GA uploads call the distinct legacy Service, not management/public.
+        # GA uploads read directly from GAR and need neither delivery endpoint.
         upload = endpoint('ee-cd', {'tekton.dev/task': 'pingcap-upload-offline-package'})
         self.assertFalse(allows(rules, 'Ingress', management, upload, 80))
         self.assertFalse(allows(rules, 'Ingress', public, upload, 80))
