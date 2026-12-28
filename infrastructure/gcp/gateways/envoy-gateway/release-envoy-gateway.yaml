@@ -25,6 +25,9 @@ spec:
       enabled: false
     config:
       envoyGateway:
+        # gcp-envoy-backend admission restricts the controller-wide extension to authzd.
+        extensionApis:
+          enableBackend: true
         runtimeFlags:
           # Keep cookies readable by 1.39 proxies during rollout and rollback.
           disabled:
