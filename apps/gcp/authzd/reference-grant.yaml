@@ -1,7 +1,7 @@
 # Permits a SecurityPolicy in another namespace to use authzd as its ext_authz
 # backend. Envoy Gateway rejects a cross-namespace extAuth backendRef with
 # "not permitted by any ReferenceGrant" otherwise.
-# Scope each grant to the authzd Service in ee-authz.
+# Keep the original Service grants for clients still on plaintext.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -21,6 +21,7 @@ spec:
       kind: Service
       name: authzd
 ---
+# The apps/github-policy SecurityPolicy still uses the original Service.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -34,3 +35,19 @@ spec:
     - group: ""
       kind: Service
       name: authzd
+---
+# ReferenceGrant scopes the source by namespace and kind. Only the GSA
+# catalog policy selects this Backend during the canary.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: authzd-mtls-apps
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: apps
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls

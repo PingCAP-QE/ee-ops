@@ -1,0 +1,22 @@
+# Keep the client identity local to this upstream. The Service maps 9002 to
+# authzd's dedicated mTLS listener on 9004.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: authzd-mtls
+spec:
+  type: KubernetesService
+  kubernetesService:
+    name: authzd-mtls
+    port: 9002
+  tls:
+    sni: authzd-mtls.ee-authz.svc
+    alpnProtocols: [h2]
+    caCertificateRefs:
+      - group: ""
+        kind: ConfigMap
+        name: authzd-ca
+    clientCertificateRef:
+      group: ""
+      kind: Secret
+      name: eg-internal-authzd-client

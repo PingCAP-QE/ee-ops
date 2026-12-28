@@ -5,6 +5,7 @@ resources:
   - workload.yaml
   - external-secret.yaml
   - network.yaml
+  - backend.yaml
   - reference-grant.yaml
   - rbac.yaml
 configMapGenerator:
