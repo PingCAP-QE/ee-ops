@@ -449,14 +449,48 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             self.assertIn({'key': filename, 'path': filename}, volumes[volume][kind]['items'])
             self.assertEqual(env['AUTHZD_GRPC_MTLS_' + key], mount['mountPath'] + '/' + filename)
 
-    def test_authzd_service_grants(self):
-        grants = documents((ROOT / 'apps/gcp/authzd/reference-grant.yaml').read_text())
-        self.assertEqual({g['metadata']['name'] for g in grants},
-                         {'authzd-extauth', 'authzd-gsa-catalog'})
-        for grant in grants:
-            with self.subTest(grant=grant['metadata']['name']):
-                self.assertEqual(grant['spec']['to'],
-                                 [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
+    def test_authzd_canary(self):
+        docs = documents(subprocess.check_output(
+            ['kustomize', 'build', str(ROOT / 'apps/gcp')], text=True))
+        backend, = [o for o in docs if o and o['kind'] == 'Backend']
+        self.assertEqual(backend['metadata']['namespace'], 'ee-authz')
+        self.assertEqual(backend['metadata']['name'], 'authzd-mtls')
+        group = 'gateway.envoyproxy.io'
+        self.assertEqual(backend['spec'], {
+            'type': 'KubernetesService',
+            'kubernetesService': {'name': 'authzd-mtls', 'port': 9002},
+            'tls': {
+                'sni': 'authzd-mtls.ee-authz.svc', 'alpnProtocols': ['h2'],
+                'caCertificateRefs': [{'group': '', 'kind': 'ConfigMap', 'name': 'authzd-ca'}],
+                'clientCertificateRef': {'group': '', 'kind': 'Secret', 'name': 'eg-internal-authzd-client'},
+            },
+        })
+        grants = {o['metadata']['name']: o['spec'] for o in docs if o and
+                  o['kind'] == 'ReferenceGrant' and o['metadata']['namespace'] == 'ee-authz'}
+        ref = {'group': group, 'kind': 'Backend', 'name': 'authzd-mtls'}
+        self.assertEqual(grants.pop('authzd-mtls-apps'), {
+            'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': 'apps'}],
+            'to': [ref],
+        })
+        self.assertEqual(set(grants), {'authzd-extauth', 'authzd-gsa-catalog'})
+        for grant in grants.values():
+            self.assertEqual(grant['to'], [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
+
+        # A ReferenceGrant cannot select a source policy by name.
+        consumers = {(o['metadata']['namespace'], o['metadata']['name']): o['spec']['extAuth']
+                     for o in docs if o and o['kind'] == 'SecurityPolicy' and
+                     any(r.get('namespace') == 'ee-authz' for r in
+                         o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
+        canary = consumers.pop(('apps', 'gsa-advisory-forks'))
+        self.assertEqual(canary['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
+        self.assertIs(canary['failOpen'], False)
+        self.assertEqual(set(consumers), {
+            ('apps', 'github-policy'), ('github-token-broker', 'github-token-broker-authz'),
+            ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
+        })
+        for policy in consumers.values():
+            self.assertEqual(policy['grpc']['backendRefs'],
+                             [{'name': 'authzd', 'namespace': 'ee-authz', 'port': 9002}])
 
     def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})
