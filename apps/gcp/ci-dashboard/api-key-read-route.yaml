@@ -31,7 +31,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/trend
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -53,7 +53,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/composition
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -75,7 +75,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/distinct-case-counts
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -97,7 +97,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/case-flow-v2
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -119,7 +119,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/issue-weekly-rates
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -141,7 +141,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/top-cases
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -163,7 +163,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/top-jobs
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
@@ -185,7 +185,7 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /api/v1/flaky/period-comparison
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-CI-Dashboard-ID-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:

@@ -35,6 +35,12 @@ cookie_filters = [
     {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": ["Cookie"]}},
     {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
 ]
+# Machine requests must not forward a caller-supplied Google identity token.
+machine_filters = [
+    {"type": "RequestHeaderModifier", "requestHeaderModifier": {
+        "remove": ["Cookie", "X-CI-Dashboard-ID-Token"]}},
+    cookie_filters[1],
+]
 release = load("release.yaml")
 require("postRenderers" not in release["spec"], "review any Dashboard Helm postRenderers addition")
 require(release["spec"]["values"].get("httpRoute") == {
@@ -90,7 +96,7 @@ for filename, name, paths in (
                        "headers": [{"name": "X-CI-Dashboard-API-Key",
                                     "type": "RegularExpression", "value": ".*"}]}],
                    "filters": [{"type": "URLRewrite", "urlRewrite": {"path": {
-                       "type": "ReplaceFullPath", "replaceFullPath": path}}}, *cookie_filters],
+                       "type": "ReplaceFullPath", "replaceFullPath": path}}}, *machine_filters],
                    "backendRefs": [{"name": "ci-dashboard", "port": 80}]}
                   for path in paths],
     }, "retain the exact same-URL API-key GET/header/rewrite contract: " + name)
