@@ -349,7 +349,7 @@ spec:
     spec:
       # Failed checks already send the daily report; do not resend it or repeat BQ scans.
       backoffLimit: 0
-      activeDeadlineSeconds: 900
+      activeDeadlineSeconds: 3600
       template:
         metadata:
           labels:
@@ -367,6 +367,19 @@ spec:
                 - secretRef:
                     name: ci-dashboard-eq-prd-insight-db
               env:
+                # Missing Tencent credentials must fail only that source, not Pod startup.
+                - name: TENCENTCLOUD_SECRET_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: cost-insight-tencent-billing
+                      key: TENCENTCLOUD_SECRET_ID
+                      optional: true
+                - name: TENCENTCLOUD_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: cost-insight-tencent-billing
+                      key: TENCENTCLOUD_SECRET_KEY
+                      optional: true
                 - name: PYTHONUNBUFFERED
                   value: "1"
                 - name: CI_DASHBOARD_LOG_LEVEL
@@ -389,8 +402,6 @@ spec:
                   value: warehouse-f80fbbe8e8
                 - name: FRESHNESS_COST_BQ_LOCATION
                   value: us-west1
-                - name: FRESHNESS_COST_BQ_LOOKBACK_DAYS
-                  value: "14"
                 - name: FRESHNESS_COST_BQ_MAXIMUM_BYTES_BILLED
                   value: "2147483648"
                 - name: FRESHNESS_COST_BQ_TIMEOUT_SECONDS
