@@ -145,19 +145,6 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: authzd
-spec:
-  selector:
-    app: authzd
-  ports:
-    - name: grpc
-      port: 9002
-      targetPort: grpc
----
-# Keep existing SecurityPolicies on the plaintext authzd Service until canary.
-apiVersion: v1
-kind: Service
-metadata:
   name: authzd-mtls
 spec:
   selector:

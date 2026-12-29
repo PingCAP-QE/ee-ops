@@ -29,8 +29,6 @@ spec:
               gateway.envoyproxy.io/owning-gateway-name: eg-internal
               gateway.envoyproxy.io/owning-gateway-namespace: infra
       ports:
-        - port: 9002
-          protocol: TCP
         - port: 9004
           protocol: TCP
 ---
