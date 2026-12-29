@@ -4,9 +4,8 @@
 # repository narrowing and permission ceiling; this only adds the gateway-level
 # capability decision.
 #
-# The route is staged in observe: the registry rule is `observe`, so decisions are
-# recorded and nothing is refused until the caller principals are read. The
-# Authorization header is passed to authzd and kept for the broker's own review.
+# Envoy calls authzd over mTLS. It forwards the Authorization header to
+# authzd and retains it for the broker's independent TokenReview.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -30,6 +29,7 @@ spec:
         value: github-token-broker-gateway
     grpc:
       backendRefs:
-        - name: authzd
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: authzd-mtls
           namespace: ee-authz
-          port: 9002

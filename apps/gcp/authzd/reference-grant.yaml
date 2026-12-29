@@ -11,8 +11,7 @@ spec:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: tibuild
-    # The GitHub token broker's policy checks capability:github.token#invoke
-    # with the same authzd backend; its callers are ServiceAccount tokens.
+    # Retain the broker Service grant for rollback during the mTLS rollout.
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: github-token-broker
@@ -47,6 +46,20 @@ spec:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: apps
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: authzd-mtls-github-token-broker
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: github-token-broker
   to:
     - group: gateway.envoyproxy.io
       kind: Backend
