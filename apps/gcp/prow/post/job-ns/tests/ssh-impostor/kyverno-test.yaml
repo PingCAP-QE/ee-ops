@@ -1,0 +1,14 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: ssh-impostor
+policies:
+  - ../../restrict-prow-job-pod-credentials-org-ssh.yaml
+userinfo: ../gcs-impostor/user.yaml
+resources:
+  - ../prow-job-pod-credentials/resource-presubmit-clonerefs-ssh.yaml
+results:
+  - policy: restrict-prow-job-pod-credentials-org-ssh
+    resources: [prow-presubmit-clonerefs-ssh]
+    kind: Pod
+    result: fail

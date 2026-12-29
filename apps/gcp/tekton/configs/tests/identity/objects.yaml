@@ -370,3 +370,234 @@ spec:
   containers:
     - name: step
       image: busybox
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: deliver-linux
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: deliver-images
+      serviceAccountName: tibuild-publisher
+    - pipelineTaskName: deliver-binaries
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: deliver-mac
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-darwin-mac
+  taskRunSpecs:
+    - pipelineTaskName: deliver-binaries
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: mac-images
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-darwin-mac
+  taskRunSpecs:
+    - pipelineTaskName: deliver-images
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: wrong-pipeline
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-other
+  taskRunSpecs:
+    - pipelineTaskName: deliver-binaries
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: publisher-build
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: build-binaries
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: publisher-copy
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunSpecs:
+    - pipelineTaskName: copy-artifacts
+      serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: publisher-global
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-build-package-linux
+  taskRunTemplate:
+    serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: binaries
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-deliver-binaries
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: deliver-images
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-deliver-images
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: no-parent
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: pingcap-deliver-binaries
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: publisher-build-task
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-build-binaries-linux
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: notify-cloud
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: pingcap-notify-to-deliver-images-to-cloud-tidbx
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: notify-tcms
+  namespace: ee-cd
+spec:
+  taskRef:
+    name: pingcap-notify-to-update-tcms-tidbx
+  serviceAccountName: tibuild-publisher
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: deliver
+  namespace: ee-cd
+  labels:
+    tekton.dev/task: pingcap-deliver-binaries
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: tibuild-publisher
+  containers:
+    - name: step
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-task
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: tibuild-publisher
+  containers:
+    - name: step
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-task
+  namespace: ee-cd
+  labels:
+    tekton.dev/task: pingcap-build-binaries-linux
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: TaskRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  serviceAccountName: tibuild-publisher
+  containers:
+    - name: step
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-owner
+  namespace: ee-cd
+  labels:
+    tekton.dev/task: pingcap-deliver-images
+spec:
+  serviceAccountName: tibuild-publisher
+  containers:
+    - name: step
+      image: busybox

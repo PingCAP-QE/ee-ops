@@ -1,6 +1,7 @@
-"""Check the trusted ingress and authzd contract for TiBuild scenario paths."""
+"""Check the trusted ingress and authzd contract for TiBuild API paths."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -8,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TIBUILD = ROOT / "apps/gcp/tibuild/v2"
 PUBLIC = "/tibuild/api/v2/builds"
 GATEWAY_BACKEND = "tibuild-v2-browser-builds"
-MACHINE_BACKEND = "v2-tibuild-v2"
+BROWSER_ROUTE = "v2-tibuild-v2"
 
 
 def load(path, kind):
@@ -34,8 +35,53 @@ def check_route(route, api, method, machine):
     assert filters["ResponseHeaderModifier"]["responseHeaderModifier"]["remove"] == ["Set-Cookie"]
 
 
+def parse_yaml(text):
+    return json.loads(subprocess.check_output(["yq", "eval", "-j", ".", "-"], input=text, text=True))
+
+
+def check_listeners():
+    backend = {"name": GATEWAY_BACKEND, "port": 8081}
+    for name in ("machine-access", "privileged-access", "scenario-browser"):
+        route = load(TIBUILD / f"{name}.yaml", "HTTPRoute")
+        for rule in route["spec"]["rules"]:
+            assert rule["backendRefs"] == [backend], (name, rule)
+
+    # The chart would otherwise send every generic browser rule to service.port.
+    release = load(TIBUILD / "release.yaml", "HelmRelease")["spec"]
+    assert release["values"].get("service", {}).get("port", 80) == 80
+    patches = release["postRenderers"][0]["kustomize"]["patches"]
+    by_kind = {p["target"]["kind"]: parse_yaml(p["patch"]) for p in patches
+               if p["target"]["name"] == BROWSER_ROUTE}
+    # The Gateway address alone must enable the separate trust domains.
+    assert by_kind["Deployment"] == [
+        {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "-gateway-build-addr=:8081"},
+    ]
+    assert by_kind["HTTPRoute"] == [
+        {"op": "replace", "path": f"/spec/rules/{i}/backendRefs", "value": [dict(backend, weight=1)]}
+        for i, _ in enumerate(release["values"]["httpRoute"]["rules"])
+    ]
+    machine = load(TIBUILD / "machine-access.yaml", "SecurityPolicy")["spec"]
+    assert {r["name"] for r in machine["targetRefs"]} == {"tibuild-v2-machine", "tibuild-v2-privileged"}
+    assert machine["extAuth"]["failOpen"] is False
+
+    template = load(TIBUILD / "external-secret-config.yaml", "ExternalSecret")["spec"]["target"]["template"]
+    config = template["data"]["config.yaml"]
+    grants = parse_yaml(re.sub(r"\{\{[^}]+\}\}", "placeholder", config))["authorization"]
+    assert grants["mode"] == "enforce" and "allow_principals" not in grants
+    assert {sa: set(routes) for sa, routes in grants["allow_routes"].items()} == {
+        "serviceaccount:chatops-lark:chatops-lark": {
+            "POST /api/v2/builds/dev", "POST /api/v2/builds/hotfix", "POST /api/v2/hotfix/bump-tag-for-tidbx",
+        },
+        "serviceaccount:ee-cd:tibuild-publisher": {
+            "GET /api/v2/publish/units/{id}", "POST /api/v2/publish/tiup/delivery-by-rules",
+            "POST /api/v2/publish/images", "POST /api/v2/tidbcloud/sync-kernel-images",
+            "POST /api/v2/tidbcloud/tidbx-component-image-builds",
+        },
+    }
+
+
 def check_machine_grants():
-    # Synthetic Google subjects. Compare the entire fragment, including legacy grants.
+    # Synthetic Google subjects. TCMS migrated to Dev, TiRelease still needs legacy access.
     tirelease, tcms = "111111111111111111111", "222222222222222222222"
     grants = json.loads(subprocess.check_output([
         "jq", "-n", "--arg", "tirelease", tirelease, "--arg", "tcms", tcms,
@@ -45,7 +91,7 @@ def check_machine_grants():
         tirelease: {
             "tibuild_scenario:dev", "tibuild_scenario:hotfix", "tibuild_scenario:gsa", "tibuild_legacy:devbuilds",
         },
-        tcms: {"tibuild_scenario:dev", "tibuild_legacy:devbuilds"},
+        tcms: {"tibuild_scenario:dev"},
     }
     assert len(grants) == sum(map(len, expected.values())), grants
     for subject, objects in expected.items():
@@ -55,6 +101,7 @@ def check_machine_grants():
 
 
 def check():
+    check_listeners()
     path = TIBUILD / "scenario-browser.yaml"
     for machine, source in [(False, path), (True, TIBUILD / "machine-access.yaml")]:
         routes = load(source, "HTTPRoute")["spec"]["rules"]
@@ -86,7 +133,7 @@ def check():
 
     policy = load(TIBUILD / "security-policy.yaml", "SecurityPolicy")["spec"]
     assert policy["csrf"] == {} and policy["extAuth"]["failOpen"] is False
-    assert {target["name"] for target in policy["targetRefs"]} == {MACHINE_BACKEND, GATEWAY_BACKEND}
+    assert {target["name"] for target in policy["targetRefs"]} == {BROWSER_ROUTE, GATEWAY_BACKEND}
     rules = json.loads((ROOT / "apps/gcp/authzd/registry/registry-v1.json").read_text())["routes"]
     assert not any(rule["path"] == "/tibuild/api/v2/devbuilds/{id}/rerun" for rule in rules)
     expected = {}
@@ -105,8 +152,18 @@ def check():
                     expected[host, route, method, "/tibuild/api/v2/devbuilds" + suffix] = [
                         {"object": "tibuild_legacy:devbuilds", "relation": "access"}
                     ]
+    # Browser metadata uses the existing Workspace Dev grant. The separate
+    # machine read capability is not granted to browser users.
+    for host in ("prow.pingcap.net", "prow.tidb.net"):
+        for method in ("GET", "HEAD", "OPTIONS"):
+            for path in ("/api/v2/me", "/api/v2/devbuilds/capabilities", "/oauth2/callback", "/logout"):
+                expected[host, "tibuild-v2-browser", method, "/tibuild" + path] = [
+                    {"object": "tibuild_scenario:dev", "relation": "access"}
+                ]
     for rule in rules:
-        if rule["path"].startswith(PUBLIC + "/") or rule["path"] in (
+        if rule["route"] in ("tibuild-v2-machine", "tibuild-v2-browser"):
+            assert rule["mode"] == "enforce" and rule["checks"], rule["id"]
+        if rule["route"] == "tibuild-v2-browser" or rule["path"].startswith(PUBLIC + "/") or rule["path"] in (
                 "/tibuild/api/v2/devbuilds", "/tibuild/api/v2/devbuilds/{id}"):
             key = rule["host"], rule["route"], rule["method"], rule["path"]
             assert rule["mode"] == "enforce" and rule["checks"] == expected.pop(key), key

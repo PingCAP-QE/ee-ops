@@ -25,21 +25,23 @@ spec:
       automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
+        # The distroless nonroot user needs group read access to the TLS key.
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: authzd
-          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.20-28.gd38a1916@sha256:cd2dd0cc9f7d96919e7a28e726908f9ef994b90f18e3cb515859707fbaa3e825
+          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.27-14.gf6ac73b1@sha256:cf8d7b62b783e7e2ee679bb4513a3e49e19e6d8a07e8ab4127a5374bbd710793
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           ports:
-            - name: grpc
-              containerPort: 9002
             - name: metrics
               containerPort: 9003
+            - name: grpc-mtls
+              containerPort: 9004
           env:
             - name: AUTHZD_REGISTRY_PATH
               value: /etc/authzd/registry.json
@@ -47,6 +49,16 @@ spec:
               value: /etc/authzd/gsa-advisory-fork-resources.json
             - name: AUTHZD_OPENFGA_URL
               value: http://openfga-check:8080
+            - name: AUTHZD_GRPC_MTLS_ADDR
+              value: ":9004"
+            - name: AUTHZD_GRPC_MTLS_CERT_FILE
+              value: /var/run/authzd/server/tls.crt
+            - name: AUTHZD_GRPC_MTLS_KEY_FILE
+              value: /var/run/authzd/server/tls.key
+            - name: AUTHZD_GRPC_MTLS_CLIENT_CA_FILE
+              value: /var/run/authzd/trust/ca.crt
+            - name: AUTHZD_GRPC_MTLS_CLIENT_DNS
+              value: eg-internal-authzd-client.infra.svc
             - name: AUTHZD_PRIVATE_ADDR
               value: ":9003"
             # Enforcing. Accepted risk (2026-11-30): OpenFGA's store is TiDB Cloud
@@ -82,6 +94,13 @@ spec:
             - name: registry
               mountPath: /etc/authzd
               readOnly: true
+            # Project whole directories so rotations reach new handshakes.
+            - name: server-tls
+              mountPath: /var/run/authzd/server
+              readOnly: true
+            - name: client-ca
+              mountPath: /var/run/authzd/trust
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /readyz
@@ -97,6 +116,21 @@ spec:
             limits:
               memory: 128Mi
       volumes:
+        - name: server-tls
+          secret:
+            secretName: authzd-server-tls
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+        - name: client-ca
+          configMap:
+            name: authzd-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
         - name: registry
           configMap:
             name: authzd-registry
@@ -109,14 +143,14 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: authzd
+  name: authzd-mtls
 spec:
   selector:
     app: authzd
   ports:
-    - name: grpc
+    - name: grpc-mtls
       port: 9002
-      targetPort: grpc
+      targetPort: grpc-mtls
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

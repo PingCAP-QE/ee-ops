@@ -21,14 +21,22 @@ spec:
       ttlSecondsAfterFinished: 1209600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/part-of: cost-insight
             app.kubernetes.io/name: cost-insight-tencent-machine-daily
         spec:
           automountServiceAccountToken: false
           nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
             cloud.google.com/compute-class: ee-application
             kubernetes.io/arch: amd64
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true

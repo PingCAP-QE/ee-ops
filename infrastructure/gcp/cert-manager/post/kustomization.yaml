@@ -6,3 +6,5 @@ resources:
   - internal-ca.yaml
   - cluster-issuers.yaml
   - gateway-backend-tls.yaml
+  - authzd-ca.yaml
+  - authzd-certificates.yaml

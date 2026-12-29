@@ -82,16 +82,33 @@ PY
 python3 - "$tmp/live.json" "$registry" <<'PY'
 import json, sys
 
-live = json.load(open(sys.argv[1]))
-reviewed = json.load(open(sys.argv[2]))
+def load_registry(path, source):
+    with open(path) as stream:
+        doc = json.load(stream)
+    if not isinstance(doc, dict) or set(doc) != {"version", "routes"}:
+        sys.exit(f"not ok - {source}: expected only version and routes at top-level")
+    if not isinstance(doc["routes"], list):
+        sys.exit(f"not ok - {source}: expected a list of routes")
+
+    rules = {}
+    for index, rule in enumerate(doc["routes"]):
+        rule_id = rule.get("id") if isinstance(rule, dict) else None
+        if not isinstance(rule_id, str) or not rule_id.strip():
+            sys.exit(f"not ok - {source}: invalid rule id at routes[{index}]")
+        if rule_id in rules:
+            sys.exit(f"not ok - {source}: duplicate rule id {rule_id!r}")
+        rules[rule_id] = rule
+    return doc["version"], rules
+
+
+live_version, live_rules = load_registry(sys.argv[1], "served")
+reviewed_version, reviewed_rules = load_registry(sys.argv[2], "reviewed")
 
 problems = []
 
-if live.get("version") != reviewed.get("version"):
-    problems.append("version: live %r, reviewed %r" % (live.get("version"), reviewed.get("version")))
+if live_version != reviewed_version:
+    problems.append("version: live %r, reviewed %r" % (live_version, reviewed_version))
 
-live_rules = {r.get("id"): r for r in live.get("routes", [])}
-reviewed_rules = {r.get("id"): r for r in reviewed.get("routes", [])}
 
 for rule_id in sorted(set(live_rules) - set(reviewed_rules)):
     problems.append("rule %s: served but not reviewed" % rule_id)
@@ -100,7 +117,10 @@ for rule_id in sorted(set(reviewed_rules) - set(live_rules)):
 for rule_id in sorted(set(live_rules) & set(reviewed_rules)):
     served, wanted = live_rules[rule_id], reviewed_rules[rule_id]
     for field in sorted(set(served) | set(wanted)):
-        if served.get(field) != wanted.get(field):
+        if field not in served or field not in wanted:
+            missing = "served" if field not in served else "reviewed"
+            problems.append("rule %s: %s missing from %s" % (rule_id, field, missing))
+        elif served[field] != wanted[field]:
             problems.append(
                 "rule %s: %s served %r, reviewed %r"
                 % (rule_id, field, served.get(field), wanted.get(field))

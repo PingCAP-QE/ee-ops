@@ -328,3 +328,122 @@ spec:
   containers:
     - name: test
       image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/job: auto-trigger-ready-for-review
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-wrong-org
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: other
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/job: auto-trigger-ready-for-review
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-wrong-repo
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: other
+    prow.k8s.io/job: auto-trigger-ready-for-review
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-wrong-job
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/job: pull-e2e
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-wrong-type
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: postsubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/job: auto-trigger-ready-for-review
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-no-marker
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/job: auto-trigger-ready-for-review
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: review-unlabeled
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: ti-operator-ready-for-review
+  automountServiceAccountToken: true
+  containers:
+    - name: test
+      image: busybox

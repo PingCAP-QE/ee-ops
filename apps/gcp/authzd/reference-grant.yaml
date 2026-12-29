@@ -1,36 +1,44 @@
-# Permits a SecurityPolicy in another namespace to use authzd as its ext_authz
-# backend. Envoy Gateway rejects a cross-namespace extAuth backendRef with
-# "not permitted by any ReferenceGrant" otherwise.
-# Scope each grant to the authzd Service in ee-authz.
+# Both gsa-advisory-forks and github-policy use this Backend.
+# ReferenceGrant scopes the source by namespace and kind.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: authzd-extauth
-spec:
-  from:
-    - group: gateway.envoyproxy.io
-      kind: SecurityPolicy
-      namespace: tibuild
-    # The GitHub token broker's policy checks capability:github.token#invoke
-    # with the same authzd backend; its callers are ServiceAccount tokens.
-    - group: gateway.envoyproxy.io
-      kind: SecurityPolicy
-      namespace: github-token-broker
-  to:
-    - group: ""
-      kind: Service
-      name: authzd
----
-apiVersion: gateway.networking.k8s.io/v1beta1
-kind: ReferenceGrant
-metadata:
-  name: authzd-gsa-catalog
+  name: authzd-mtls-apps
 spec:
   from:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: apps
   to:
-    - group: ""
-      kind: Service
-      name: authzd
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: authzd-mtls-github-token-broker
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: github-token-broker
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls
+---
+# Both the browser and machine policies use this Backend.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: authzd-mtls-tibuild
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: tibuild
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls

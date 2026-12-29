@@ -29,7 +29,7 @@ spec:
               gateway.envoyproxy.io/owning-gateway-name: eg-internal
               gateway.envoyproxy.io/owning-gateway-namespace: infra
       ports:
-        - port: 9002
+        - port: 9004
           protocol: TCP
 ---
 apiVersion: monitoring.googleapis.com/v1

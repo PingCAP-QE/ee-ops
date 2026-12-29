@@ -29,22 +29,18 @@ spec:
     # package and its extra image are not needed.
     defaultPackage:
       enabled: false
-    # A Bundle source may only reference the trust namespace, and the internal
-    # CA Secret is written there by cert-manager. Enabling Secret sources is
-    # what grants trust-manager read access, so it is scoped as narrowly as the
-    # chart allows: only this one Secret name, and only the namespaces listed in
-    # app.targetNamespaces plus the trust namespace itself.
+    # Bundles publish only ConfigMaps. Secret targets would also grant Secret
+    # reads in every target namespace. The trust namespace has a separate
+    # read-only Role for sources such as the internal-ca Secret.
     secretTargets:
-      enabled: true
-      authorizedSecrets:
-        - internal-ca
+      enabled: false
     app:
       trust:
         namespace: cert-manager
-      # Keep trust-manager from writing targets outside the namespaces that
-      # actually verify the CA: the runners' GitInsight client and the broker's
-      # own gateway backend, plus the GKE-to-Envoy backend in infra.
+      # Each namespace gets a ConfigMap Role. Individual Bundle selectors
+      # limit delivery to the consumers of that trust anchor.
       targetNamespaces:
         - arc-runners
         - github-token-broker
         - infra
+        - ee-authz

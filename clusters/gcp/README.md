@@ -4,6 +4,13 @@
 
 ## Prepare
 
+### Trust distribution
+
+On a fresh cluster, ensure `arc-runners`, `github-token-broker`, `infra` and
+`ee-authz` exist before trust-manager installs its namespace Roles. The apps
+stage depends on infrastructure, so it cannot create missing target namespaces
+until the trust-manager release is healthy.
+
 ### Secrets
 
 Most application secrets are synced automatically by `external-secrets` from GCP

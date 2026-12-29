@@ -1,0 +1,44 @@
+# The server identity matches the SNI reserved by gcp-envoy-backend.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: authzd-mtls
+  namespace: ee-authz
+spec:
+  secretName: authzd-server-tls
+  dnsNames:
+    - authzd-mtls.ee-authz.svc
+  usages: [digital signature, server auth]
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# The client Secret belongs alongside the Envoy Backend. Only Envoy should
+# present this identity. Do not mount this key in the authzd workload.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eg-internal-authzd-client
+  namespace: ee-authz
+spec:
+  secretName: eg-internal-authzd-client
+  dnsNames:
+    - eg-internal-authzd-client.infra.svc
+  usages: [digital signature, client auth]
+  duration: 2160h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: internal-ca
+    kind: ClusterIssuer
+    group: cert-manager.io

@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-env
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: batch
+spec:
+  containers:
+    - name: test
+      image: busybox:1.36
+      env:
+        - name: KEY
+          valueFrom:
+            secretKeyRef: {name: github-ssh-secret, key: ssh-key}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-init-env-from
+  namespace: prow-test-pods
+spec:
+  initContainers:
+    - name: clonerefs
+      image: busybox:1.36
+      envFrom:
+        - secretRef: {name: github-ssh-secret}
+  containers:
+    - {name: test, image: busybox:1.36}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-debug-env
+  namespace: prow-test-pods
+spec:
+  containers:
+    - {name: test, image: busybox:1.36}
+  ephemeralContainers:
+    - name: debug
+      image: busybox:1.36
+      env:
+        - name: KEY
+          valueFrom:
+            secretKeyRef: {name: github-ssh-secret, key: ssh-key}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-pull
+  namespace: prow-test-pods
+spec:
+  imagePullSecrets:
+    - name: github-ssh-secret
+  containers:
+    - {name: test, image: busybox:1.36}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-volume
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: periodic
+spec:
+  containers:
+    - {name: test, image: busybox:1.36}
+  volumes:
+    - name: unused
+      secret: {secretName: github-ssh-secret}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ssh-csi
+  namespace: prow-test-pods
+spec:
+  containers:
+    - {name: test, image: busybox:1.36}
+  volumes:
+    - name: inline
+      csi:
+        driver: example.com
+        nodePublishSecretRef: {name: github-ssh-secret}

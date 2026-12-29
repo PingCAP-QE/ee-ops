@@ -1,0 +1,193 @@
+# Only the reviewed GitOps identities may obtain a leaf from the shared CA.
+# Match the issuer even when issuerRef.group is omitted. Leave /status and
+# deletion alone so controllers can report progress and clean up old revisions.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-internal-ca-certificate
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificates"]
+  matchConditions:
+    - name: internal-ca
+      expression: >-
+        (!has(object.spec.issuerRef.group) || object.spec.issuerRef.group in ['', 'cert-manager.io']) &&
+        has(object.spec.issuerRef.kind) && object.spec.issuerRef.kind == 'ClusterIssuer' &&
+        object.spec.issuerRef.name == 'internal-ca'
+  variables:
+    - name: id
+      expression: "request.namespace + '/' + object.metadata.name"
+    - name: cn
+      expression: "has(object.spec.commonName) ? object.spec.commonName : ''"
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller' ||
+        (request.operation == 'UPDATE' && oldObject.spec == object.spec &&
+         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager')
+      message: Only Flux may manage internal-ca Certificate specs.
+    - expression: >-
+        has(object.spec.dnsNames) && (
+          (variables.id == 'ee-authz/authzd-mtls' &&
+           object.spec.secretName == 'authzd-server-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['authzd-mtls.ee-authz.svc']) ||
+          (variables.id == 'ee-authz/eg-internal-authzd-client' &&
+           object.spec.secretName == 'eg-internal-authzd-client' && variables.cn == '' &&
+           object.spec.dnsNames == ['eg-internal-authzd-client.infra.svc']) ||
+          (variables.id == 'github-token-broker/github-policy' &&
+           object.spec.secretName == 'github-policy-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['github-policy.github-token-broker.svc']) ||
+          (variables.id == 'github-token-broker/github-token-broker-tls' &&
+           object.spec.secretName == 'github-token-broker-tls' &&
+           variables.cn == 'github-token-broker.github-token-broker.svc.cluster.local' &&
+           object.spec.dnsNames == ['github-token-broker.github-token-broker.svc.cluster.local',
+                                    'github-token-broker.github-token-broker.svc', 'github-token-broker']) ||
+          (variables.id == 'infra/eg-internal-backend' &&
+           object.spec.secretName == 'eg-internal-backend-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['eg-internal.infra.svc']) ||
+          (variables.id == 'tibuild/gsa-credential-tls' &&
+           object.spec.secretName == 'gsa-credential-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['gsa-onboarding.tibuild.svc', 'gsa-onboarding.tibuild.svc.cluster.local']) ||
+          (variables.id == 'tibuild/gsa-management-tls' &&
+           object.spec.secretName == 'gsa-management-tls' && variables.cn == '' &&
+           object.spec.dnsNames == ['gsa-management.tibuild.svc', 'gsa-management.tibuild.svc.cluster.local']))
+      message: Unreviewed internal-ca namespace, certificate, secret, common name or DNS names.
+    - expression: >-
+        (!has(object.spec.isCA) || !object.spec.isCA) && !has(object.spec.nameConstraints) &&
+        !has(object.spec.subject) && !has(object.spec.literalSubject) && !has(object.spec.uris) &&
+        !has(object.spec.ipAddresses) && !has(object.spec.emailAddresses) && !has(object.spec.otherNames)
+      message: Require DNS-only leaves.
+    - expression: >-
+        variables.id == 'ee-authz/authzd-mtls' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'server auth'] :
+        variables.id == 'ee-authz/eg-internal-authzd-client' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'client auth'] :
+          !has(object.spec.usages)
+      message: Require the designated mTLS usage for each authzd leaf and default usages elsewhere.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-internal-ca-certificate
+spec:
+  policyName: gcp-internal-ca-certificate
+  validationActions: [Deny]
+---
+# The CSR is opaque to CEL. Authenticate the controller that builds it from
+# the admitted Certificate. Owner references alone are not proof of identity.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-internal-ca-request
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificaterequests"]
+  matchConditions:
+    - name: internal-ca
+      expression: >-
+        (!has(object.spec.issuerRef.group) || object.spec.issuerRef.group in ['', 'cert-manager.io']) &&
+        has(object.spec.issuerRef.kind) && object.spec.issuerRef.kind == 'ClusterIssuer' &&
+        object.spec.issuerRef.name == 'internal-ca'
+  variables:
+    - name: owners
+      expression: >-
+        has(object.metadata.ownerReferences) ?
+          object.metadata.ownerReferences.filter(r,
+            r.apiVersion == 'cert-manager.io/v1' && r.kind == 'Certificate' && has(r.controller) && r.controller
+          ).map(r, request.namespace + '/' + r.name) : []
+    - name: id
+      expression: "size(variables.owners) == 1 ? variables.owners[0] : ''"
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+      message: Only the cert-manager controller may submit internal-ca requests.
+    - expression: >-
+        variables.id in [
+          'ee-authz/authzd-mtls', 'ee-authz/eg-internal-authzd-client',
+          'github-token-broker/github-policy', 'github-token-broker/github-token-broker-tls',
+          'infra/eg-internal-backend', 'tibuild/gsa-credential-tls', 'tibuild/gsa-management-tls']
+      message: Require a reviewed internal-ca Certificate owner in this namespace.
+    - expression: >-
+        variables.id == 'ee-authz/authzd-mtls' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'server auth'] :
+        variables.id == 'ee-authz/eg-internal-authzd-client' ?
+          has(object.spec.usages) && object.spec.usages == ['digital signature', 'client auth'] :
+          (!has(object.spec.usages) || object.spec.usages.all(u, u in ['digital signature', 'key encipherment']))
+      message: Require the designated mTLS usage for each authzd request and default usages elsewhere.
+    - expression: "!has(object.spec.isCA) || !object.spec.isCA"
+      message: Only leaf certificate requests are allowed for internal-ca.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-internal-ca-request
+spec:
+  policyName: gcp-internal-ca-request
+  validationActions: [Deny]
+---
+# ClusterIssuers resolve Secrets in cert-manager. Only Issuers in that
+# namespace share the same Secret scope. Leave other namespaces independent.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-internal-ca-issuer
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["clusterissuers", "issuers"]
+  matchConditions:
+    - name: shared-key
+      expression: >-
+        (request.resource.resource == 'clusterissuers' || request.namespace == 'cert-manager') &&
+        has(object.spec.ca) && object.spec.ca.secretName == 'internal-ca'
+  validations:
+    - expression: >-
+        request.resource.resource == 'clusterissuers' && object.metadata.name == 'internal-ca'
+      message: Only ClusterIssuer/internal-ca may use the shared CA signing Secret.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-internal-ca-issuer
+spec:
+  policyName: gcp-internal-ca-issuer
+  validationActions: [Deny]
+---
+# Keep the native Kubernetes CSR entry point closed even if the optional
+# cert-manager CSR controller is enabled later.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gcp-internal-ca-csr
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["certificatesigningrequests"]
+  validations:
+    - expression: "object.spec.signerName != 'clusterissuers.cert-manager.io/internal-ca'"
+      message: Native signing requests cannot use internal-ca.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gcp-internal-ca-csr
+spec:
+  policyName: gcp-internal-ca-csr
+  validationActions: [Deny]

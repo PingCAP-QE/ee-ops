@@ -86,8 +86,8 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
     $gsaPolicy.extAuth == {
       headersToExtAuth:["x-authzd-id-token","x-request-id"],failOpen:false,timeout:"2s",statusOnError:503,
       contextExtensions:[{name:"identity_mode",value:"browser"},{name:"route_id",value:"gsa-advisory-forks"}],
-      grpc:{backendRefs:[{name:"authzd",namespace:"ee-authz",port:9002}]}};
-    "GSA catalog requires Portal OIDC and fail-closed authzd") |
+      grpc:{backendRefs:[{group:"gateway.envoyproxy.io",kind:"Backend",name:"authzd-mtls",namespace:"ee-authz"}]}};
+    "GSA catalog requires Portal OIDC and fail-closed authzd over mTLS") |
   require([$registry[0].routes[] | select(.route=="gsa-advisory-forks")] == [{
       id:"gsa-advisory-forks-read",host:"prow.pingcap.net",route:"gsa-advisory-forks",method:"GET",
       path:"/gsa/api/v1/upstreams/{upstream}/advisory-forks",priority:100,mode:"enforce",

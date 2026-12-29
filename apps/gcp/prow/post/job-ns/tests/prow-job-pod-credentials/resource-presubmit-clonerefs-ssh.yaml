@@ -1,6 +1,4 @@
-# The shape decoration produces for `ssh_key_secrets`: the secret is a pod-level
-# volume, and only the `clonerefs` init container mounts it. The build container
-# gets the checkout through `code`, never the key. Must not be reported.
+# Reject the former controller-generated mount, including read-only access.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -12,20 +10,23 @@ metadata:
 spec:
   initContainers:
     - name: clonerefs
-      image: busybox:1.36
-      command: ["true"]
+      image: gcr.io/k8s-prow/clonerefs:v20230601-43eb1068e4
+      env:
+        - name: CLONEREFS_OPTIONS
+          value: '{}'
       volumeMounts:
         - name: ssh-keys-github-ssh-secret
-          mountPath: /ssh
+          mountPath: /secrets/ssh/github-ssh-secret
+          readOnly: true
         - name: code
-          mountPath: /workspace
+          mountPath: /home/prow/go
   containers:
     - name: test
       image: busybox:1.36
       command: ["true"]
       volumeMounts:
         - name: code
-          mountPath: /workspace
+          mountPath: /home/prow/go
   volumes:
     - name: ssh-keys-github-ssh-secret
       secret:

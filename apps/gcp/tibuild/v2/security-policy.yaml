@@ -1,10 +1,10 @@
 # Authentication for /tibuild on both Prow hostnames:
 # - Browser route: Google OIDC, CSRF and authzd. A shared policy keeps the
 #   existing OAuth session across the UI and the create POST. The registry
-#   enforces the scenario rules in authzd and keeps other reads in observe mode.
+#   enforces both metadata and scenario access in authzd.
 # - Machine route: Bearer clients select the more-specific route in
 #   machine-access.yaml, where a Google-issued ID token is required and
-#   allowlisted by service-account / domain claims. OIDC cookies cannot
+#   allowlisted by service-account claims. OIDC cookies cannot
 #   authenticate that route.
 #
 # This browser policy deliberately has no JWT provider and no
@@ -50,9 +50,10 @@ spec:
         value: tibuild-v2-browser
     grpc:
       backendRefs:
-        - name: authzd
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: authzd-mtls
           namespace: ee-authz
-          port: 9002
   oidc:
     provider:
       issuer: https://accounts.google.com

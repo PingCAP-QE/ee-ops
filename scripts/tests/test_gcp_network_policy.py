@@ -226,7 +226,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         ))
         for source in sources:
             with self.subTest(source=source):
-                self.assertTrue(allows(self.rules, 'Ingress', target, source, 80))
+                self.assertEqual(allows(self.rules, 'Ingress', target, source, 80), source is not envoy)
                 self.assertEqual(allows(self.rules, 'Ingress', target, source, 8081), source is envoy)
                 for port in (80, 8081):
                     for label in source['labels']:
@@ -418,14 +418,78 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
 
-    def test_authzd_service_grants(self):
-        grants = documents((ROOT / 'apps/gcp/authzd/reference-grant.yaml').read_text())
-        self.assertEqual({g['metadata']['name'] for g in grants},
-                         {'authzd-extauth', 'authzd-gsa-catalog'})
-        for grant in grants:
-            with self.subTest(grant=grant['metadata']['name']):
-                self.assertEqual(grant['spec']['to'],
-                                 [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
+    def test_authzd_mtls_only_service(self):
+        docs = documents(subprocess.check_output(
+            ['kustomize', 'build', str(ROOT / 'apps/gcp/authzd')], text=True))
+        pod, = [d['spec']['template'] for d in docs if d and d['kind'] == 'Deployment']
+        container, = pod['spec']['containers']
+        ports = {p['name']: p['containerPort'] for p in container['ports']}
+        self.assertNotIn(9002, ports.values())
+        services = {d['metadata']['name']: d['spec'] for d in docs if d and d['kind'] == 'Service'}
+        self.assertEqual(set(services), {'authzd-mtls'})
+        service = services['authzd-mtls']
+        self.assertEqual(service['selector'], pod['metadata']['labels'])
+        port, = service['ports']
+        self.assertEqual((port['port'], ports[port['targetPort']]), (9002, 9004))
+
+        env = {e['name']: e.get('value') for e in container['env']}
+        self.assertEqual(env['AUTHZD_GRPC_MTLS_ADDR'], ':9004')
+        self.assertEqual(env['AUTHZD_GRPC_MTLS_CLIENT_DNS'], 'eg-internal-authzd-client.infra.svc')
+        volumes = {v['name']: v for v in pod['spec']['volumes']}
+        self.assertNotIn('eg-internal-authzd-client', json.dumps(pod['spec']['volumes']))
+        for key, volume, kind, field, source, filename in [
+            ('CERT_FILE', 'server-tls', 'secret', 'secretName', 'authzd-server-tls', 'tls.crt'),
+            ('KEY_FILE', 'server-tls', 'secret', 'secretName', 'authzd-server-tls', 'tls.key'),
+            ('CLIENT_CA_FILE', 'client-ca', 'configMap', 'name', 'authzd-ca', 'ca.crt'),
+        ]:
+            mount, = [m for m in container['volumeMounts'] if m['name'] == volume]
+            self.assertTrue(mount['readOnly'])
+            self.assertNotIn('subPath', mount)
+            self.assertEqual(volumes[volume][kind][field], source)
+            self.assertIn({'key': filename, 'path': filename}, volumes[volume][kind]['items'])
+            self.assertEqual(env['AUTHZD_GRPC_MTLS_' + key], mount['mountPath'] + '/' + filename)
+
+    def test_authzd_mtls_consumers(self):
+        docs = documents(subprocess.check_output(
+            ['kustomize', 'build', str(ROOT / 'apps/gcp')], text=True))
+        backend, = [o for o in docs if o and o['kind'] == 'Backend']
+        self.assertEqual(backend['metadata']['namespace'], 'ee-authz')
+        self.assertEqual(backend['metadata']['name'], 'authzd-mtls')
+        group = 'gateway.envoyproxy.io'
+        self.assertEqual(backend['spec'], {
+            'type': 'KubernetesService',
+            'kubernetesService': {'name': 'authzd-mtls', 'port': 9002},
+            'tls': {
+                'sni': 'authzd-mtls.ee-authz.svc', 'alpnProtocols': ['h2'],
+                'caCertificateRefs': [{'group': '', 'kind': 'ConfigMap', 'name': 'authzd-ca'}],
+                'clientCertificateRef': {'group': '', 'kind': 'Secret', 'name': 'eg-internal-authzd-client'},
+            },
+        })
+        grants = {o['metadata']['name']: o['spec'] for o in docs if o and
+                  o['kind'] == 'ReferenceGrant' and o['metadata']['namespace'] == 'ee-authz'}
+        ref = {'group': group, 'kind': 'Backend', 'name': 'authzd-mtls'}
+        for namespace in ('apps', 'github-token-broker', 'tibuild'):
+            with self.subTest(namespace=namespace):
+                self.assertEqual(grants.pop('authzd-mtls-' + namespace), {
+                    'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': namespace}],
+                    'to': [ref],
+                })
+        self.assertEqual(grants, {})
+
+        # A ReferenceGrant cannot select a source policy by name.
+        consumers = {(o['metadata']['namespace'], o['metadata']['name']): o['spec']['extAuth']
+                     for o in docs if o and o['kind'] == 'SecurityPolicy' and
+                     any(r.get('namespace') == 'ee-authz' for r in
+                         o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
+        self.assertEqual(set(consumers), {
+            ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'),
+            ('github-token-broker', 'github-token-broker-authz'),
+            ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
+        })
+        for key, policy in consumers.items():
+            with self.subTest(policy=key):
+                self.assertEqual(policy['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
+                self.assertIs(policy['failOpen'], False)
 
     def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})
@@ -441,7 +505,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         collector = endpoint('gmp-system', {'app.kubernetes.io/name': 'collector'})
         rules = self.rules
         for source, target, port in (
-            (gateway, authzd, 9002),
+            (gateway, authzd, 9004),
             (collector, authzd, 9003),
             (authzd, proxy, 8080),
             (proxy, server, 8080),
@@ -454,9 +518,12 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 for peer in (endpoint(source['namespace']), endpoint('untrusted', source['labels'])):
                     self.assertFalse(allows(rules, 'Ingress', target, peer, port))
         for source, target, port in (
+            (gateway, authzd, 9002),
             (gateway, authzd, 9003),
             (collector, authzd, 9002),
+            (collector, authzd, 9004),
             (wrong_owner, authzd, 9002),
+            (wrong_owner, authzd, 9004),
             (authzd, server, 8080),
             (proxy, server, 8081),
             (proxy, mysql, 3306),

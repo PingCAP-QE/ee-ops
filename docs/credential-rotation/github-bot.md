@@ -60,12 +60,18 @@ Consumers:
 
 - Tekton `ee-cd/github-ssh-secret` (both clusters)
 - GCP Jenkins beta only `github-bot-ssh` and `github-sre-bot-ssh`
-- Prow `prow-test-pods/github-ssh-secret`
 
-`prow-test-pods/github-ssh-secret` is managed by an `ExternalSecret` in
-`apps/gcp/prow/post/job-ns/secrets/github-ssh-secret.yaml`. Prow's `clonerefs`
-runs `ssh-add` on every file in the mounted secret directory, so the target
-secret must contain private keys only, never `ssh-publickey`.
+Prow uses HTTPS for checkout. For private repositories, use the Token Broker.
+Keep the org SSH key out of `prow-test-pods`.
+
+### One-time cleanup of the legacy Prow copy
+
+The former ExternalSecret used `creationPolicy: Merge`, so pruning it leaves the
+target Secret behind. After `prow-post` reconciles, confirm the ExternalSecret
+is gone and the SSH policy denies the legacy clonerefs mount. Check that no
+active ProwJob or Pod references the key, then remove only the retained GCP
+copy in `prow-test-pods` and verify it stays absent. Keep the shared Secret
+Manager key and the Tekton and Jenkins copies in place.
 
 ## Rotation procedure
 
@@ -123,7 +129,7 @@ for item in \
   jenkins/github-bot-https jenkins/github-bot-token \
   jenkins/github-pr-diff-token jenkins/github-bot-ssh \
   jenkins/github-sre-bot-ssh \
-  prow-test-pods/github-ssh-secret tibuild/v2-config \
+  tibuild/v2-config \
   prow/prow-github; do
   ns=${item%%/*}; name=${item#*/}
   kubectl -n "$ns" annotate externalsecret "$name" \
@@ -150,8 +156,7 @@ new PipelineRun starts. None of them require a restart.
 
 - ESO reports `Ready=True` with a fresh `refreshTime`.
 - The token hash in `ee-cd/github` matches the new PAT.
-- The SSH fingerprint in `ee-cd/github-ssh-secret` and
-  `prow-test-pods/github-ssh-secret` matches the new key.
+- The SSH fingerprint in `ee-cd/github-ssh-secret` matches the new key.
 - Prow can trigger a small Jenkins job and a cherry-pick on a canary PR.
 - `tibuild-v2` can run a devbuild or hotfix without 401s.
 - A Tekton canary PipelineRun can clone/push through

@@ -25,7 +25,7 @@ timeout_seconds=5
 targets=(
   "openfga:8080"
   "openfga-check:8080"
-  "authzd:9002"
+  "authzd-mtls:9002"
 )
 
 usage() {
@@ -96,7 +96,7 @@ done
 
 echo "# $total checks, $failures failed"
 if [ "$failures" -ne 0 ]; then
-  echo "# Note: authzd:9002 is expected to become reachable from the Envoy dataplane after attachment;" >&2
-  echo "# this probe runs an unlabelled pod, which must never reach it." >&2
+  echo "# Note: authzd-mtls allows the internal Envoy dataplane." >&2
+  echo "# This probe runs an unlabelled pod, which must never reach it." >&2
 fi
 [ "$failures" -eq 0 ]

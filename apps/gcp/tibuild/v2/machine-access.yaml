@@ -38,8 +38,8 @@ spec:
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
+        - name: tibuild-v2-browser-builds
+          port: 8081
     - matches:
         - path:
             type: PathPrefix
@@ -59,8 +59,8 @@ spec:
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       backendRefs:
-        - name: v2-tibuild-v2
-          port: 80
+        - name: tibuild-v2-browser-builds
+          port: 8081
     # Legacy machine create is more specific than the generic write route.
     - matches:
         - path:
@@ -178,11 +178,8 @@ spec:
         audiences:
           - prow.tidb.net
           - prow.pingcap.net
-        # Publish the verified claims as request headers so the service can
-        # authorize the caller without parsing tokens itself. Envoy writes these
-        # from the claims it validated, and because `optional: false` rejects a
-        # request without a valid token, a client cannot smuggle its own value
-        # through on this route.
+        # Preserve verified claims for audit. TiBuild verifies the forwarded
+        # token independently and delegates route authorization to authzd.
         claimToHeaders:
           - claim: sub
             header: X-User-Id
@@ -215,9 +212,10 @@ spec:
         value: tibuild-v2-machine
     grpc:
       backendRefs:
-        - name: authzd
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: authzd-mtls
           namespace: ee-authz
-          port: 9002
   # A valid Google ID token for the audience is not an authorization: any
   # Google identity (any project's service account, any Workspace user) can
   # mint one, because the audience value is not a secret. Only the callers

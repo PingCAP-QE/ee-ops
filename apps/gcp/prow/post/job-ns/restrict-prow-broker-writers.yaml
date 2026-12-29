@@ -54,6 +54,17 @@ spec:
           'prow-collect-cse': 'periodic-collect-case-runs-cse'
         }
   validations:
+    # This presubmit mints a pull_requests:write token for pingcap/tidb-operator.
+    - expression: |
+        object.spec.?serviceAccountName.orValue('') != 'ti-operator-ready-for-review' ||
+        (request.userInfo.username == 'system:serviceaccount:prow:prow-pcm' &&
+         has(object.metadata.labels) &&
+         object.metadata.labels[?'created-by-prow'].orValue('') == 'true' &&
+         object.metadata.labels[?'prow.k8s.io/type'].orValue('') == 'presubmit' &&
+         object.metadata.labels[?'prow.k8s.io/refs.org'].orValue('') == 'pingcap' &&
+         object.metadata.labels[?'prow.k8s.io/refs.repo'].orValue('') == 'tidb-operator' &&
+         object.metadata.labels[?'prow.k8s.io/job'].orValue('') == 'auto-trigger-ready-for-review')
+      message: Only the Prow controller may use the review identity for the TiDB Operator ready-for-review presubmit.
     - expression: |
         !has(object.spec.serviceAccountName) ||
         !(object.spec.serviceAccountName in variables.periodics) ||

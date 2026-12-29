@@ -18,10 +18,19 @@ spec:
       activeDeadlineSeconds: 7200
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: cost-insight-public-billing-daily
             app.kubernetes.io/part-of: cost-insight
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           serviceAccountName: cost-insight-gcp-billing
           restartPolicy: Never
           containers:
