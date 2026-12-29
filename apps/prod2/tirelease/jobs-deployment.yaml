@@ -28,6 +28,9 @@ spec:
           args:
             - --config=/etc/config/config.yaml
             - --secret=/etc/secret-config
+          env:
+            - name: GODEBUG
+              value: "tlsmlkem=0"
           imagePullPolicy: Always
           resources:
             limits:
