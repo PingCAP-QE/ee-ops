@@ -93,3 +93,9 @@ kind: ServiceAccount
 metadata:
   name: prow-collect-cse
   namespace: prow-test-pods
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ti-operator-ready-for-review
+  namespace: prow-test-pods
