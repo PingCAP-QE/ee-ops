@@ -78,24 +78,10 @@ jobs:
         run: |
           bash scripts/check_authz_registry.sh
           python3 scripts/tests/test_authz_registry_drift.py
-      - name: Verify authorization policy coverage
+      - name: Verify authorization contracts and route coverage
         if: matrix.path == 'apps'
-        # Blocking, not report-only: a route that reaches an application without a
-        # SecurityPolicy is a gap, and the way out is an annotation on the route
-        # (authz.pingcap.net/exempt for "authorization does not apply here",
-        # authz.pingcap.net/pending for "not implemented yet, owner named").
-        run: bash scripts/check_authz_policy_coverage.sh
-      - name: Report authorization security-contract baseline
-        if: matrix.path == 'apps'
-        run: |
-          set +e
-          bash scripts/check_authz_security.sh
-          status=$?
-          set -e
-          if [ "$status" -gt 1 ]; then exit "$status"; fi
-          if [ "$status" -eq 1 ]; then
-            echo "::warning::Authorization security contracts are incomplete; report-only during inventory phase."
-          fi
+        # This checks both the policy contents and HTTPRoute coverage.
+        run: bash scripts/check_authz_security.sh
       - name: Self-test authorization inventory scripts
         if: matrix.path == 'apps'
         run: bash scripts/check_authz_inventory_test.sh

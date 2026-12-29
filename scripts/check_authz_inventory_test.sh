@@ -153,4 +153,62 @@ AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/authorization-security.log" 2>&1
 grep -q 'PASS: 1 static SecurityPolicy' "$tmp/authorization-security.log"
 grep -q 'Unmapped HTTPRoutes: 0' "$tmp/authorization-security.log"
 
+# A retired dashboard returning with only OIDC must fail even when all
+# HTTPRoutes have a policy. JWT validation alone is still authentication.
+cat >"$fixture/apps/tencentcloud/dashboard.yaml" <<'EOF'
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: tekton-dashboard-oidc
+  namespace: tekton-pipelines
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: tekton
+  oidc:
+    provider: {issuer: https://accounts.google.com}
+    clientIDRef: {name: tekton-dashboard-oidc}
+    clientSecret: {name: tekton-dashboard-oidc}
+EOF
+reject_browser_policy() {
+  local policy_file=$1 scenario=$2
+  if AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/browser.log" 2>&1; then
+    echo "FAIL: accepted $scenario in $policy_file" >&2
+    exit 1
+  fi
+  grep -Fq "FAIL: SecurityPolicy $policy_file (" "$tmp/browser.log"
+}
+dashboard="$fixture/apps/tencentcloud/dashboard.yaml"
+reject_browser_policy "$dashboard" "OIDC alone"
+cat >>"$dashboard" <<'EOF'
+  jwt:
+    optional: false
+    providers:
+      - name: google
+        issuer: https://accounts.google.com
+        audiences: [fixture]
+        remoteJWKS: {uri: https://www.googleapis.com/oauth2/v3/certs}
+EOF
+reject_browser_policy "$dashboard" "JWT without authorization"
+rm "$dashboard"
+
+# Only the approval API delegates authorization to the backend.
+approval_path=apps/gcp/dl-approval/app/security-policy.yaml
+approval="$fixture/$approval_path"
+mkdir -p "$(dirname "$approval")"
+cp "$repo_root/$approval_path" "$approval"
+AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/approval.log" 2>&1
+for field in dl-approval-oidc dl-approval-grants X-Approval-Id-Token; do
+  sed "s/$field/other/" "$repo_root/$approval_path" >"$approval"
+  reject_browser_policy "$approval" "changed approval policy field $field"
+done
+sed '/^spec:$/a\
+  targetSelectors: []
+' "$repo_root/$approval_path" >"$approval"
+reject_browser_policy "$approval" "approval policy with an extra target selector"
+cp "$repo_root/$approval_path" "$dashboard"
+rm "$approval"
+reject_browser_policy "$dashboard" "approval exception outside its owning file"
+
 echo "PASS: authorization inventory fixture cases"
