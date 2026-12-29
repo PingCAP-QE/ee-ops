@@ -11,7 +11,7 @@
 #   and notify the ops platform through the in-cluster Service. They cannot use
 #   the Gateway: they present `serviceaccount:ee-cd:tibuild-publisher` as a
 #   Kubernetes token, and the machine route only accepts a Google ID token.
-#   tibuild's `authorization.allow_principals` lists that same service account.
+#   tibuild's `authorization.allow_routes` scopes that account to four writes.
 # - `ee-portal`: removed on 2026-12-02 with the Portal deployment. It was the
 #   TiBuild pages' in-cluster proxy and judged requests with its own registry
 #   instead of this Gateway; if it is redeployed, re-add its namespace here and

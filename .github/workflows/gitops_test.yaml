@@ -118,6 +118,25 @@ jobs:
         run: |
           bash scripts/check_ci_dashboard_auth_config.sh
           python3 -m unittest discover -s scripts/tests -p test_ci_dashboard_auth_config.py -v
+      - name: Check Tekton identity coverage
+        if: matrix.path == 'apps'
+        run: |
+          set -o pipefail
+          cd apps/gcp/tekton/configs
+          accounts=$(kustomize build rbac | yq eval --no-doc 'select(.kind == "ServiceAccount") | .metadata.name' -)
+          test -n "$accounts"
+          for layer in pipeline task pod; do
+            policy="bind-tekton-$layer-identities"
+            protected=$(yq eval --no-doc -o=json -I=0 '.' identity-policies.yaml |
+              jq -r --arg policy "$policy" '
+                select(.metadata.name == $policy) | .spec |
+                (.variables[]? | select(.name == "protectedAccounts") | .expression),
+                (.matchConditions[]? | select(.name == "protected-account") | .expression),
+                (.validations[]? | select(.expression | contains("object.spec.serviceAccountName in [")) | .expression)')
+            for account in $accounts; do
+              grep -Fq "'$account'" <<<"$protected" || { echo "$account missing in $policy"; exit 1; }
+            done
+          done
       - name: Check Tekton build reader isolation
         if: matrix.path == 'apps'
         run: |

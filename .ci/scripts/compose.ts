@@ -168,6 +168,22 @@ function writeManifest(output: string, filename: string, content: string) {
   }
 }
 
+// The listener creates runs on behalf of the submitter. PR manifests may
+// only use the namespace default, including legacy and per-task overrides.
+function checkIdentity(value: unknown) {
+  if (value === null || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value)) {
+    if (
+      ["serviceAccount", "serviceAccountName", "taskServiceAccountName"]
+        .includes(key) &&
+      child !== "default" && child !== ""
+    ) {
+      throw new Error("PR manifests may only use the default service account");
+    }
+    checkIdentity(child);
+  }
+}
+
 export function main({
   input = DEFAULT_CI_MANIFEST_INPUT,
   output = DEFAULT_CI_MANIFEST_OUTPUT,
@@ -183,6 +199,7 @@ export function main({
   }
   pipelines.forEach((e) => {
     const ePipelineRun = yaml.parse(e.content) as pipelineRun;
+    checkIdentity(ePipelineRun.spec);
     const prefix = ePipelineRun?.metadata?.generateName;
     if (typeof prefix !== "string" || !/^[a-z0-9][a-z0-9.-]*$/.test(prefix)) {
       throw new Error("Invalid PipelineRun metadata.generateName");
