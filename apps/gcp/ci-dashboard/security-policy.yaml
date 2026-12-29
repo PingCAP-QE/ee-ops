@@ -1,4 +1,5 @@
-# Authentication for the CI dashboard on both Prow hostnames through Google OIDC.
+# Authorize only the ID token forwarded by OIDC. Keep the catch-all
+# route so writes are denied here instead of reaching another backend.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -27,3 +28,28 @@ spec:
       - openid
       - email
       - profile
+  jwt:
+    optional: false
+    providers:
+      - name: google-ci-dashboard
+        issuer: https://accounts.google.com
+        remoteJWKS:
+          uri: https://www.googleapis.com/oauth2/v3/certs
+        audiences:
+          - 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+        extractFrom:
+          headers:
+            - name: X-CI-Dashboard-ID-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: ci-dashboard-workspace-read
+        action: Allow
+        operation:
+          methods: [GET, HEAD]
+        principal:
+          jwt:
+            provider: google-ci-dashboard
+            claims:
+              - name: hd
+                values: [pingcap.com]

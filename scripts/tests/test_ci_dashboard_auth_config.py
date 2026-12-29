@@ -141,7 +141,16 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("release.yaml", "wildcard domain", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_HOSTED_DOMAINS").update(value="*")),
             ("security-policy.yaml", "wrong header", lambda d: d["spec"]["oidc"]["forwardIDToken"].update(header="X-Email")),
             ("security-policy.yaml", "passThrough", lambda d: d["spec"]["oidc"].update(passThroughAuthHeader=True)),
-            ("security-policy.yaml", "JWT browser", lambda d: d["spec"].update(jwt={"optional": True})),
+            ("security-policy.yaml", "optional JWT", lambda d: d["spec"]["jwt"].update(optional=True)),
+            ("security-policy.yaml", "fail open", lambda d: d["spec"]["jwt"].update(failOpen=True)),
+            ("security-policy.yaml", "extra issuer", lambda d: d["spec"]["jwt"]["providers"].append({})),
+            ("security-policy.yaml", "missing ID token source", lambda d: d["spec"]["jwt"]["providers"][0].pop("extractFrom")),
+            ("security-policy.yaml", "no authorization", lambda d: d["spec"].pop("authorization")),
+            ("security-policy.yaml", "default allow", lambda d: d["spec"]["authorization"].update(defaultAction="Allow")),
+            ("security-policy.yaml", "wrong Workspace", lambda d:
+                d["spec"]["authorization"]["rules"][0]["principal"]["jwt"]["claims"][0].update(values=["other.test"])),
+            ("security-policy.yaml", "allow writes", lambda d:
+                d["spec"]["authorization"]["rules"][0]["operation"]["methods"].extend(["POST", "PUT"])),
             ("security-policy.yaml", "no CSRF", lambda d: d["spec"].pop("csrf")),
             ("security-policy.yaml", "unencrypted session", lambda d: d["spec"]["oidc"].update(disableTokenEncryption=True)),
             ("security-policy.yaml", "wrong issuer", lambda d: d["spec"]["oidc"]["provider"].update(issuer="https://other.invalid")),

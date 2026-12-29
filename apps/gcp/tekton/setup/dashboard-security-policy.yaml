@@ -1,12 +1,7 @@
-# Google OIDC login for the Tekton Dashboard on both Prow hostnames.
-#
-# The pingcap.com domain restriction is enforced by the Google OAuth client:
-# it is an "Internal" Web application, so only PingCAP Workspace accounts can
-# complete the authorization. The client credentials are shared through the
-# GCP Secret Manager secret google-oauth2-client-ee-apps.
-#
-# The redirectURL is prefixed with the protected route's path (/tekton),
-# otherwise the OAuth2 callback would not match this HTTPRoute.
+# Keep the callback under the protected prefix and register its URL on
+# the internal google-oauth2-client-ee-apps OAuth client.
+# Authorize only the ID token forwarded by OIDC. Keep the catch-all
+# route so writes are denied here instead of reaching another backend.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -25,9 +20,36 @@ spec:
       name: tekton-dashboard-oidc
     clientSecret:
       name: tekton-dashboard-oidc
+    forwardIDToken:
+      header: X-Tekton-ID-Token
     redirectURL: "https://%REQ(:authority)%/tekton/oauth2/callback"
     logoutPath: /tekton/logout
     scopes:
       - openid
       - email
       - profile
+  jwt:
+    optional: false
+    providers:
+      - name: google-tekton
+        issuer: https://accounts.google.com
+        remoteJWKS:
+          uri: https://www.googleapis.com/oauth2/v3/certs
+        audiences:
+          - 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+        extractFrom:
+          headers:
+            - name: X-Tekton-ID-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: tekton-workspace-read
+        action: Allow
+        operation:
+          methods: [GET, HEAD]
+        principal:
+          jwt:
+            provider: google-tekton
+            claims:
+              - name: hd
+                values: [pingcap.com]

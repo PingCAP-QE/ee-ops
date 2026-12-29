@@ -144,8 +144,25 @@ require(oidc.get("disableTokenEncryption", False) is False,
 require(sorted(oidc.get("scopes", [])) == ["email", "openid", "profile"],
         "retain openid/email/profile scopes")
 require(policy.get("csrf") == {}, "retain enforcing CSRF without extra origins")
-require("jwt" not in policy and "passThroughAuthHeader" not in oidc,
-        "Dashboard browser policy must stay OIDC-only without passThroughAuthHeader")
+jwt = policy.get("jwt", {})
+require("passThroughAuthHeader" not in oidc and jwt.get("optional") is False
+        and jwt.get("failOpen", False) is False,
+        "Dashboard must require OIDC login and validation of the forwarded ID token")
+providers = jwt.get("providers", [])
+require(len(providers) == 1, "Dashboard requires exactly one JWT provider")
+provider = providers[0]
+require(provider.get("issuer") == oidc["provider"]["issuer"]
+        and provider.get("extractFrom") == {"headers": [{"name": oidc["forwardIDToken"]["header"]}]},
+        "Dashboard must validate the Google ID token sent to the backend")
+authorization = policy.get("authorization", {})
+rules = authorization.get("rules", [])
+require(authorization.get("defaultAction") == "Deny" and len(rules) == 1,
+        "Dashboard must deny by default and have a single read grant")
+grant = rules[0]
+require(grant.get("action") == "Allow" and grant.get("operation") == {"methods": ["GET", "HEAD"]}
+        and grant.get("principal") == {"jwt": {
+            "provider": provider["name"], "claims": [{"name": "hd", "values": ["pingcap.com"]}],
+        }}, "Dashboard only allows reads by verified pingcap.com Workspace users")
 require(policy.get("targetRefs") == [
     {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": name}
     for name in ("ci-dashboard", "ci-dashboard-flaky-read")
