@@ -195,9 +195,12 @@ class BrowserSessions(unittest.TestCase):
             (self.approval, "targetSelectors", []),
             (jwt_config, "optional", True),
             (provider, "audiences", ["another-client"]),
+            (provider, "issuer", "https://example.org"),
+            (provider, "remoteJWKS", {}),
             (provider, "extractFrom", {"headers": [{"name": "Authorization"}]}),
             (self.approval["authorization"], "defaultAction", "Allow"),
             (grant["principal"]["jwt"], "claims", []),
+            (grant["principal"]["jwt"]["claims"][0], "values", ["example.org"]),
             (grant["operation"], "methods", ["GET", "HEAD"]),
             (grant["operation"], "methods", ["GET", "HEAD", "POST", "DELETE"]),
         ):
