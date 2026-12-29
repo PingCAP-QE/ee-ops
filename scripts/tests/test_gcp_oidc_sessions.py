@@ -35,6 +35,7 @@ class BrowserSessions(unittest.TestCase):
         for target, key, bad in [
             (policy, "csrf", None),
             (policy["extAuth"], "failOpen", True),
+            (policy["extAuth"]["grpc"], "backendRefs", [{"name": "authzd", "namespace": "ee-authz", "port": 9002}]),
             (policy["extAuth"], "contextExtensions", []),
             (policy["oidc"], "forwardIDToken", {"header": "X-User-Email"}),
             (rule, "filters", []),

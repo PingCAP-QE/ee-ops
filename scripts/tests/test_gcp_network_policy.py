@@ -481,11 +481,13 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      for o in docs if o and o['kind'] == 'SecurityPolicy' and
                      any(r.get('namespace') == 'ee-authz' for r in
                          o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
-        canary = consumers.pop(('apps', 'gsa-advisory-forks'))
-        self.assertEqual(canary['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
-        self.assertIs(canary['failOpen'], False)
+        for name in ('gsa-advisory-forks', 'github-policy'):
+            with self.subTest(policy=name):
+                policy = consumers.pop(('apps', name))
+                self.assertEqual(policy['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
+                self.assertIs(policy['failOpen'], False)
         self.assertEqual(set(consumers), {
-            ('apps', 'github-policy'), ('github-token-broker', 'github-token-broker-authz'),
+            ('github-token-broker', 'github-token-broker-authz'),
             ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
         })
         for policy in consumers.values():
