@@ -34,6 +34,7 @@ spec:
   postRenderers:
     - kustomize:
         patches:
+          # This address also enables TokenReview and allow_routes on port 80.
           - target:
               group: apps
               version: v1
@@ -43,6 +44,23 @@ spec:
               - op: add
                 path: /spec/template/spec/containers/0/args/-
                 value: -gateway-build-addr=:8081
+          # The chart derives both the backend and the main listener from
+          # service.port. Override only the GET, HEAD and OPTIONS backends.
+          - target:
+              group: gateway.networking.k8s.io
+              version: v1
+              kind: HTTPRoute
+              name: v2-tibuild-v2
+            patch: |
+              - op: replace
+                path: /spec/rules/0/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
+              - op: replace
+                path: /spec/rules/1/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
+              - op: replace
+                path: /spec/rules/2/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
   values:
     replicaCount: 2
     # MySQL schema inspection can need a second read before HTTP starts.
@@ -72,7 +90,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/exp-tibuild-v2 versioning=semver
-      tag: v2026.12.27-13.g80ccba8c
+      tag: v2026.12.27-15.g45b9228c
     server:
       debug: false
       config:

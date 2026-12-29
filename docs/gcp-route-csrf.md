@@ -33,14 +33,30 @@ Both policies call authzd in enforce mode for the following operations.
 | GET | `/tibuild/api/v2/builds/{scenario}/{id}` | same |
 | POST | `/tibuild/api/v2/builds/{scenario}/{id}/rerun` | same |
 
-The isolated Service retains the name `tibuild-v2-browser-builds`. Only
-`eg-internal` Envoy pods can reach port 8081. TiBuild verifies the forwarded
-credentials and checks the stored scenario and human rerun owner. Port 80
-accepts build operations only from allowlisted TokenReview identities. Each
-listed Kubernetes service account can read, create and rerun in **all four**
-scenarios, including Refresh. Review both chatops and delivery accounts
-before enabling the new image. Remove any account that should not have that
-access or move it to a scoped Gateway identity before cutover.
+All browser, machine and privileged routes forward to the existing
+`tibuild-v2-browser-builds` Service on 8081. Only `eg-internal` Envoy pods
+can reach this port. authzd enforces the registry for every API request.
+TiBuild verifies forwarded credentials and checks the stored scenario and
+human rerun owner. Retired web paths return a static 404 at the Gateway.
+
+Setting `-gateway-build-addr=:8081` also isolates port 80. It requires
+TokenReview and an exact per-account
+`authorization.allow_routes` grant for each API call. ChatOps creates Dev
+and Hotfix builds and bumps TiDB X tags. The delivery account has four
+publish/notification writes and can poll an individual unit. Neither account
+can rerun a build. Kubelet health probes remain anonymous.
+
+GCP already sets the Gateway address. The new API image immediately
+enforces isolation, so an image-only upgrade would reject Gateway requests
+still reaching port 80. The previous image cannot serve every route on 8081.
+Pin the compatible image together with the new routes and grants. Pause
+submissions during reconciliation. Check the rendered configuration, both
+replicas, both NetworkPolicies and Gateway traffic before resuming. Roll back
+the image and configuration together.
+
+Browser metadata uses the existing Workspace grant on
+`tibuild_scenario:dev#access`. The machine capabilities endpoint still
+requires `capability:tibuild.devbuild.read#read`.
 
 ### Grant migration
 

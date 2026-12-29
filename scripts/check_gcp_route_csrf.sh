@@ -109,8 +109,8 @@ check_machine_policy() {
         .filters[0].urlRewrite.path.type == "ReplacePrefixMatch" and
         .filters[0].urlRewrite.path.replacePrefixMatch == "/" and
         (.backendRefs | length == 1) and
-        .backendRefs[0].name == "v2-tibuild-v2" and
-        .backendRefs[0].port == 80
+        .backendRefs[0].name == "tibuild-v2-browser-builds" and
+        .backendRefs[0].port == 8081
       )
     ] | length == 2)
   ' "$repo_root/$file" > /dev/null
@@ -381,13 +381,7 @@ check_browser_strips_identity_headers() {
 
 check_browser_strips_identity_headers apps/gcp/tibuild/v2/release.yaml
 
-# Keep direct access to the shared TiBuild port scoped to the reviewed
-# namespaces. infra is the Envoy data plane, tibuild
-# is the release itself, chatops-lark proxies through the in-cluster Service
-# (creating devbuilds and hotfix tags), and ee-cd runs the Tekton delivery
-# tasks that present a service-account token and therefore cannot use the
-# Gateway. ee-portal was removed on 2026-12-02 with its deployment; adding a
-# namespace here needs a reason it cannot use the Gateway.
+# Envoy may only reach 8081. Keep port 80 scoped to in-cluster workloads.
 check_tibuild_service_isolation() {
   local directory=apps/gcp/tibuild/v2
   local file=$directory/networkpolicy.yaml
@@ -408,7 +402,7 @@ check_tibuild_service_isolation() {
     (.spec.ingress | length == 1) and
     ([ .spec.ingress[0].from[]
        | .namespaceSelector.matchLabels."kubernetes.io/metadata.name" ] | join(",")
-     == "infra,tibuild,chatops-lark,ee-cd") and
+     == "tibuild,chatops-lark,ee-cd") and
     (.spec.ingress[0].ports | length == 1) and
     .spec.ingress[0].ports[0].port == 80 and
     .spec.ingress[0].ports[0].protocol == "TCP" and
