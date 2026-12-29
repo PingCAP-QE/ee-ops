@@ -21,6 +21,13 @@ spec:
         app.kubernetes.io/part-of: ci-dashboard
         ci-dashboard.pingcap.com/instance: jenkins-worker
     spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: pool-apps-public
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: apps-public
+          effect: NoSchedule
       serviceAccountName: ci-dashboard
       restartPolicy: Always
       containers:

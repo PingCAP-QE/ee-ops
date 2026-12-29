@@ -159,9 +159,10 @@ def check_github(policies, routes):
             "failOpen": False, "timeout": "2s", "statusOnError": 503,
             "contextExtensions": [{"name": "identity_mode", "value": "browser"},
                                   {"name": "route_id", "value": GITHUB[1]}],
-            "grpc": {"backendRefs": [{"name": "authzd", "namespace": "ee-authz", "port": 9002}]},
+            "grpc": {"backendRefs": [{"group": "gateway.envoyproxy.io", "kind": "Backend",
+                                      "name": "authzd-mtls", "namespace": "ee-authz"}]},
         },
-    }, "GitHub must authenticate via the Portal session and require authzd")
+    }, "GitHub must authenticate via the Portal session and require authzd over mTLS")
     require(routes.get(GITHUB) == {
         "parentRefs": routes[PORTAL]["parentRefs"], "hostnames": ["prow.pingcap.net"],
         "rules": [{

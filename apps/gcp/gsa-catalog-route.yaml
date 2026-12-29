@@ -65,6 +65,7 @@ spec:
         value: gsa-advisory-forks
     grpc:
       backendRefs:
-        - name: authzd
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: authzd-mtls
           namespace: ee-authz
-          port: 9002

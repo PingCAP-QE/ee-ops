@@ -152,7 +152,23 @@ function composePipelineRun(run: pipelineRun, pr: prInfo): pipelineRun {
   return ret;
 }
 
-function main({
+// Replace the directory entry instead of following an existing output symlink.
+function writeManifest(output: string, filename: string, content: string) {
+  const target = path.resolve(output, filename);
+  if (path.dirname(target) !== path.resolve(output)) {
+    throw new Error("Manifest must be a direct child of the output directory");
+  }
+  const temp = path.join(output, `.compose-${crypto.randomUUID()}`);
+  Deno.writeTextFileSync(temp, content, { createNew: true });
+  try {
+    Deno.renameSync(temp, target);
+  } catch (error) {
+    Deno.removeSync(temp);
+    throw error;
+  }
+}
+
+export function main({
   input = DEFAULT_CI_MANIFEST_INPUT,
   output = DEFAULT_CI_MANIFEST_OUTPUT,
   gitUrl,
@@ -167,40 +183,38 @@ function main({
   }
   pipelines.forEach((e) => {
     const ePipelineRun = yaml.parse(e.content) as pipelineRun;
+    const prefix = ePipelineRun?.metadata?.generateName;
+    if (typeof prefix !== "string" || !/^[a-z0-9][a-z0-9.-]*$/.test(prefix)) {
+      throw new Error("Invalid PipelineRun metadata.generateName");
+    }
     const eTriggerTemplate = composeTriggerTemplate(ePipelineRun, pr);
     const eTrigger = composeTrigger(eTriggerTemplate.metadata.name, pr);
     const ePipelineOnceRun = composePipelineRun(ePipelineRun, pr);
     console.log(ePipelineOnceRun);
 
-    const triggerTemplateYamlPath = path.join(
+    Deno.mkdirSync(output, { recursive: true });
+    if (!Deno.lstatSync(output).isDirectory) {
+      throw new Error("Manifest output must be a directory, not a symlink");
+    }
+    writeManifest(
       output,
-      `${ePipelineRun.metadata.generateName}trigger-template.yaml`,
-    );
-    const triggerYamlPath = path.join(
-      output,
-      `${ePipelineRun.metadata.generateName}trigger.yaml`,
-    );
-    const pipelineRunOnceYamlPath = path.join(
-      output,
-      `${ePipelineRun.metadata.generateName}pipeline-run.yaml`,
-    );
-
-    Deno.mkdir(output, { recursive: true });
-    Deno.writeTextFileSync(
-      triggerTemplateYamlPath,
+      `${prefix}trigger-template.yaml`,
       yaml.stringify(eTriggerTemplate),
     );
-    Deno.writeTextFileSync(triggerYamlPath, yaml.stringify(eTrigger));
-    Deno.writeTextFileSync(
-      pipelineRunOnceYamlPath,
+    writeManifest(output, `${prefix}trigger.yaml`, yaml.stringify(eTrigger));
+    writeManifest(
+      output,
+      `${prefix}pipeline-run.yaml`,
       yaml.stringify(ePipelineOnceRun),
     );
   });
 }
 
-const cliArgs = flags.parse(Deno.args) as cliParams;
-main(cliArgs);
-console.log("~~~~~~~~~~~end~~~~~~~~~~~~~~");
+if (import.meta.main) {
+  const cliArgs = flags.parse(Deno.args) as cliParams;
+  main(cliArgs);
+  console.log("~~~~~~~~~~~end~~~~~~~~~~~~~~");
+}
 /**
  * FIXME: A bug in [octokit](https://github.com/octokit/octokit.j).
  * current I need call an `exit` at the end of deno script.

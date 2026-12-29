@@ -33,6 +33,8 @@ spec:
               value: "150"
             - name: GOMEMLIMIT
               value: "1200MiB"
+            - name: GODEBUG
+              value: "tlsmlkem=0"
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
