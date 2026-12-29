@@ -217,12 +217,16 @@ check_machine_ext_authz() {
     .spec.extAuth.failOpen == false and
     .spec.extAuth.statusOnError == 503 and
     (.spec.extAuth.grpc.backendRefs | length == 1) and
-    .spec.extAuth.grpc.backendRefs[0].name == "authzd" and
+    .spec.extAuth.grpc.backendRefs[0].group == "gateway.envoyproxy.io" and
+    .spec.extAuth.grpc.backendRefs[0].kind == "Backend" and
+    .spec.extAuth.grpc.backendRefs[0].name == "authzd-mtls" and
     .spec.extAuth.grpc.backendRefs[0].namespace == "ee-authz" and
-    (.spec.extAuth.grpc.backendRefs[0].port == 9002) and
+    (.spec.extAuth.grpc.backendRefs[0] | has("port") | not) and
     (.spec.extAuth.contextExtensions | length == 2) and
     .spec.extAuth.contextExtensions[0].name == "identity_mode" and
-    .spec.extAuth.contextExtensions[1].name == "route_id"
+    .spec.extAuth.contextExtensions[0].value == "machine" and
+    .spec.extAuth.contextExtensions[1].name == "route_id" and
+    .spec.extAuth.contextExtensions[1].value == "tibuild-v2-machine"
   ' "$repo_root/$file" > /dev/null; then
     echo "FAIL: $file must call authzd for every machine request and fail closed (failOpen: false, statusOnError: 503)" >&2
     return 1

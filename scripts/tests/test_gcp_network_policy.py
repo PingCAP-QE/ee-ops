@@ -449,7 +449,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             self.assertIn({'key': filename, 'path': filename}, volumes[volume][kind]['items'])
             self.assertEqual(env['AUTHZD_GRPC_MTLS_' + key], mount['mountPath'] + '/' + filename)
 
-    def test_authzd_canary(self):
+    def test_authzd_mtls_consumers(self):
         docs = documents(subprocess.check_output(
             ['kustomize', 'build', str(ROOT / 'apps/gcp')], text=True))
         backend, = [o for o in docs if o and o['kind'] == 'Backend']
@@ -483,19 +483,15 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      for o in docs if o and o['kind'] == 'SecurityPolicy' and
                      any(r.get('namespace') == 'ee-authz' for r in
                          o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
-        for key in (
+        self.assertEqual(set(consumers), {
             ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'),
             ('github-token-broker', 'github-token-broker-authz'),
-            ('tibuild', 'tibuild-v2-oidc'),
-        ):
+            ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
+        })
+        for key, policy in consumers.items():
             with self.subTest(policy=key):
-                policy = consumers.pop(key)
                 self.assertEqual(policy['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
                 self.assertIs(policy['failOpen'], False)
-        self.assertEqual(set(consumers), {('tibuild', 'tibuild-v2-machine-jwt')})
-        machine = consumers[('tibuild', 'tibuild-v2-machine-jwt')]
-        self.assertEqual(machine['grpc']['backendRefs'],
-                         [{'name': 'authzd', 'namespace': 'ee-authz', 'port': 9002}])
 
     def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})
