@@ -41,7 +41,16 @@ Linux and Darwin Mac, and `deliver-images` on Linux. Only the pipelines
 controller can start those local delivery TaskRuns under a PipelineRun.
 The listener also starts the two direct TiDB X notification TaskRuns.
 Build, copy, arbitrary direct runs and global account overrides must fail.
-The account needs its projected token to authenticate to TiBuild.
+The account authenticates to TiBuild with a projected token for audience
+`tibuild` mounted at `/var/run/secrets/tibuild/token`. The default Kubernetes
+API token is not a TiBuild credential.
+
+Before restricting the server audience, confirm that both
+`tekton-config-step-actions` and `tekton-config-tasks` have reconciled the
+caller migration and that earlier delivery and notification TaskRuns have
+finished. Verify the same projection and token path on ChatOps. On rollback,
+restore the server's dual-audience configuration and roll the API before
+reverting any callers.
 
 Deploy the TiBuild API with `authorization.allow_routes` support before
 applying the scoped grant. Check both delivery tasks and both notification

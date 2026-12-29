@@ -61,6 +61,13 @@ spec:
               - op: replace
                 path: /spec/rules/2/backendRefs
                 value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
+  # The TokenReview verifier reads audiences at startup. Use only the
+  # non-sensitive marker from the same Secret to trigger the API rollout.
+  valuesFrom:
+    - kind: Secret
+      name: v2-config
+      valuesKey: token-audience
+      targetPath: podAnnotations.tibuild-token-audience
   values:
     replicaCount: 2
     # MySQL schema inspection can need a second read before HTTP starts.

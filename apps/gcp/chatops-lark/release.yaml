@@ -46,8 +46,7 @@ spec:
       secretName: chatops-lark
       configFileSecretKey: config.yaml
     # A purpose-bound token for TiBuild, kept apart from the default mount the
-    # GitHub token broker reads. TiBuild accepts both audiences during the
-    # migration, so this can roll out before the apiserver audience is dropped.
+    # GitHub token broker reads. TiBuild accepts only the dedicated audience.
     volumes:
       - name: tibuild-token
         projected:

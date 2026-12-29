@@ -66,7 +66,15 @@ def check_listeners():
 
     template = load(TIBUILD / "external-secret-config.yaml", "ExternalSecret")["spec"]["target"]["template"]
     config = template["data"]["config.yaml"]
-    grants = parse_yaml(re.sub(r"\{\{[^}]+\}\}", "placeholder", config))["authorization"]
+    parsed = parse_yaml(re.sub(r"\{\{[^}]+\}\}", "placeholder", config))
+    service_account = parsed["identity"]["credentials"]["service_account"]
+    assert service_account == {"enabled": True, "audiences": ["tibuild"]}, service_account
+    assert template["data"]["token-audience"] == "tibuild"
+    assert {
+        "kind": "Secret", "name": release["values"]["server"]["config"]["secretName"],
+        "valuesKey": "token-audience", "targetPath": "podAnnotations.tibuild-token-audience",
+    } in release["valuesFrom"]
+    grants = parsed["authorization"]
     assert grants["mode"] == "enforce" and "allow_principals" not in grants
     assert {sa: set(routes) for sa, routes in grants["allow_routes"].items()} == {
         "serviceaccount:chatops-lark:chatops-lark": {
