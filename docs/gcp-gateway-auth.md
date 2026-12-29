@@ -109,7 +109,26 @@ The dl and Tekton routes remove the ID token before proxying. CI Dashboard
 still receives and validates its signed token and checks restricted pages.
 The more specific `/dl/grants` route retains its own approval and ownership
 checks. API keys and internal service calls keep their separate policies.
-When rotating the shared OAuth client, update the JWT audiences together.
+
+### OAuth client rotation and verification
+
+1. Inventory the shared client by searching for its current client ID and
+   `google-oauth2-client-ee-apps`. Register every existing callback on the
+   replacement client before switching. Include the CI Dashboard, Tekton and
+   download callbacks under `/dashboard`, `/tekton` and `/dl`.
+2. Coordinate the Secret Manager update with the JWT audiences, authzd
+   credentials and their CI checks. Keep the previous client available for
+   rollback. During reconciliation a mismatched audience will deny reads.
+3. Confirm the ExternalSecrets are synced, each policy is Accepted and the
+   Dashboard backend has reloaded its client ID. Sign in again and check
+   a download, a Tekton log and both Dashboard browser routes.
+
+In an isolated Gateway test, supply a signed test token at the OIDC output.
+Expect a missing, expired or malformed token to fail JWT validation. A valid
+token without the required hosted domain or a POST or PUT must be denied.
+If valid sessions fail, check issuer keys, audience and policy status. Restore
+the previous client and matching audiences together if needed. Keep JWT
+validation mandatory throughout.
 
 ## Public allowlist
 
