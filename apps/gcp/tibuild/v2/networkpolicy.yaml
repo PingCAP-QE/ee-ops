@@ -1,30 +1,8 @@
-# Port 80 accepts build operations only from allowlisted TokenReview callers.
-# Gateway build traffic uses the isolated listener in scenario-browser.yaml.
-# Other routes retain their own authentication policies. Reviewed consumers:
-# - `infra`: the `eg-internal` Envoy data plane (all Gateway routes).
-# - `tibuild`: the chart's own Pods, so the Helm test hook and any same-release
-#   caller keep working.
-# - `chatops-lark`: creates devbuilds and hotfixes through the in-cluster
-#   `v2-tibuild-v2.tibuild.svc` Service (see clusters/gcp/README.md).
-# - `ee-cd`: the Tekton delivery/release tasks (`PingCAP-QE/ci`
-#   `tekton/v1/tasks/delivery/*`) publish TiUP packages, record TCMS image tags
-#   and notify the ops platform through the in-cluster Service. They cannot use
-#   the Gateway: they present `serviceaccount:ee-cd:tibuild-publisher` as a
-#   Kubernetes token, and the machine route only accepts a Google ID token.
-#   tibuild's `authorization.allow_routes` scopes that account to four writes.
-# - `ee-portal`: removed on 2026-12-02 with the Portal deployment. It was the
-#   TiBuild pages' in-cluster proxy and judged requests with its own registry
-#   instead of this Gateway; if it is redeployed, re-add its namespace here and
-#   in apps/gcp/kustomization.yaml together.
-#
-# Keep namespaceSelector and podSelector in one peer so both must match.
-# Labels select network sources, not authenticated identities. TiBuild still
-# verifies credentials and checks its mutation allowlist. Review new delivery
-# Tasks together with the matching PingCAP-QE/ci change before rollout.
-#
-# Probes are unaffected: GKE Dataplane V2 always admits kubelet probe traffic to
-# the Pod regardless of NetworkPolicy.
-# (https://cloud.google.com/kubernetes-engine/docs/how-to/dataplane-v2)
+# The main listener accepts in-cluster clients only. The separate policy in
+# scenario-browser.yaml restricts 8081 to eg-internal. TokenReview and
+# per-account allow_routes grants apply even to clients admitted here.
+# Keep the release's own Pods, ChatOps and the reviewed Tekton tasks.
+# A peer must match both the namespace and the workload labels.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -41,13 +19,6 @@ spec:
     - Ingress
   ingress:
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: infra
-          podSelector:
-            matchLabels:
-              gateway.envoyproxy.io/owning-gateway-name: eg-internal
-              gateway.envoyproxy.io/owning-gateway-namespace: infra
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: tibuild

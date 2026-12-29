@@ -43,6 +43,26 @@ spec:
               - op: add
                 path: /spec/template/spec/containers/0/args/-
                 value: -gateway-build-addr=:8081
+              - op: add
+                path: /spec/template/spec/containers/0/args/-
+                value: -cluster-only
+          # The chart derives both the backend and the main listener from
+          # service.port. Override only the GET, HEAD and OPTIONS backends.
+          - target:
+              group: gateway.networking.k8s.io
+              version: v1
+              kind: HTTPRoute
+              name: v2-tibuild-v2
+            patch: |
+              - op: replace
+                path: /spec/rules/0/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
+              - op: replace
+                path: /spec/rules/1/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
+              - op: replace
+                path: /spec/rules/2/backendRefs
+                value: [{name: tibuild-v2-browser-builds, port: 8081, weight: 1}]
   values:
     replicaCount: 2
     # MySQL schema inspection can need a second read before HTTP starts.

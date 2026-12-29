@@ -1,7 +1,7 @@
 # The chatops-lark ServiceAccount is the in-cluster identity TiBuild accepts
-# (`authorization.allow_principals` in apps/gcp/tibuild/v2). A pod that can use
-# it can mutate TiBuild, and this cluster has no network policy (G1), so the
-# account itself has to be guarded.
+# (`authorization.allow_routes` in apps/gcp/tibuild/v2). A pod that can use
+# it can create builds and bump TiDB X tags. Guard the account in addition
+# to the TiBuild ingress policy.
 #
 # Both rules key on the request identity, not on a label or annotation - a
 # caller who can create the object can also write those. The identities were

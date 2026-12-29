@@ -33,14 +33,25 @@ Both policies call authzd in enforce mode for the following operations.
 | GET | `/tibuild/api/v2/builds/{scenario}/{id}` | same |
 | POST | `/tibuild/api/v2/builds/{scenario}/{id}/rerun` | same |
 
-The isolated Service retains the name `tibuild-v2-browser-builds`. Only
-`eg-internal` Envoy pods can reach port 8081. TiBuild verifies the forwarded
-credentials and checks the stored scenario and human rerun owner. Port 80
-accepts build operations only from allowlisted TokenReview identities. Each
-listed Kubernetes service account can read, create and rerun in **all four**
-scenarios, including Refresh. Review both chatops and delivery accounts
-before enabling the new image. Remove any account that should not have that
-access or move it to a scoped Gateway identity before cutover.
+All browser, machine and privileged routes forward to the existing
+`tibuild-v2-browser-builds` Service on 8081. Only `eg-internal` Envoy pods
+can reach this port. authzd enforces the registry for every API request.
+TiBuild verifies forwarded credentials and checks the stored scenario and
+human rerun owner. Retired web paths return a static 404 at the Gateway.
+
+On port 80, `-cluster-only` requires TokenReview and an exact per-account
+`authorization.allow_routes` grant for each API call. ChatOps creates Dev
+and Hotfix builds and bumps TiDB X tags. The delivery account has four
+publish/notification writes and can poll an individual unit. Neither account
+can rerun a build. Kubelet health probes remain anonymous.
+
+Before enabling `-cluster-only`, roll out the compatible API image with
+the existing flags. Confirm the browser metadata grant
+`capability:tibuild.devbuild.read#read`, the 8081 policy and the token
+audiences. Switch the Gateway routes, verify the scoped configuration, then
+close Gateway access to 80. Coordinate the changes during a maintenance
+window if reconciliations overlap. Roll back the routes, flags and grants
+before reverting the image.
 
 ### Grant migration
 

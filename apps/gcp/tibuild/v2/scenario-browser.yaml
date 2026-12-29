@@ -1,4 +1,5 @@
-# Authzd-gated browser operations reach the dedicated TiBuild listener.
+# Keep the existing Service name for both machine and browser Gateway
+# traffic. Only the HTTPRoute below is specific to browser builds.
 apiVersion: v1
 kind: Service
 metadata:
