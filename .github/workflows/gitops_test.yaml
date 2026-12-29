@@ -166,6 +166,9 @@ jobs:
       - name: Self-test authorization isolation check
         if: matrix.path == 'apps'
         run: bash scripts/check_authz_isolation_test.sh
+      - name: Verify TiUP API and worker repository roots
+        if: matrix.path == 'apps'
+        run: bash scripts/check_tiup_sources.sh
       - name: Verify TiBuild image_sync registry allowlists
         if: matrix.path == 'apps'
         run: bash scripts/check_tibuild_image_sync_regex.sh
