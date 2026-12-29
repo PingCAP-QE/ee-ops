@@ -21,10 +21,19 @@ spec:
       activeDeadlineSeconds: 7200
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: cost-insight-sync-alibaba-billing-summary
             app.kubernetes.io/part-of: cost-insight
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           # Direct warehouse Workload Identity; keep the existing database secret.
           serviceAccountName: cost-insight-gcp-billing
           restartPolicy: Never
@@ -174,6 +183,8 @@ spec:
       activeDeadlineSeconds: 14400
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: cost-insight-sync-aws-billing-summary
             app.kubernetes.io/part-of: cost-insight
@@ -181,7 +192,13 @@ spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
           nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
             kubernetes.io/arch: amd64
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           containers:
             - name: sync-aws-billing-summary
               # Release run 52260519049: linux/amd64.
@@ -239,12 +256,21 @@ spec:
       activeDeadlineSeconds: 14400
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: cost-insight-sync-aws-unmatched-resources
             app.kubernetes.io/part-of: cost-insight
         spec:
           serviceAccountName: ci-dashboard
           restartPolicy: Never
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           containers:
             - name: sync-aws-unmatched-resources
               image: ghcr.io/pingcap-qe/ee-apps/cost-insight-jobs:v2026.12.20-40.ge5593c48@sha256:a086437b245c7683033feb34da9eea0f604be0edceffdbcd11763d91987a0210
@@ -318,6 +344,8 @@ spec:
       activeDeadlineSeconds: 7200
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: cost-insight-sync-tencent-billing-summary
             app.kubernetes.io/part-of: cost-insight
@@ -326,7 +354,13 @@ spec:
           restartPolicy: Never
           # Release run 52304184805 publishes linux/amd64 only.
           nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
             kubernetes.io/arch: amd64
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           volumes:
             - name: loaded-base
               configMap:
