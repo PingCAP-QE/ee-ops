@@ -418,19 +418,18 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertEqual(allows(self.rules, 'Egress', sender,
                                         endpoint(namespace, ip=ip), port), expected)
 
-    def test_authzd_dual_listeners(self):
+    def test_authzd_mtls_only_service(self):
         docs = documents(subprocess.check_output(
             ['kustomize', 'build', str(ROOT / 'apps/gcp/authzd')], text=True))
         pod, = [d['spec']['template'] for d in docs if d and d['kind'] == 'Deployment']
         container, = pod['spec']['containers']
         ports = {p['name']: p['containerPort'] for p in container['ports']}
         services = {d['metadata']['name']: d['spec'] for d in docs if d and d['kind'] == 'Service'}
-        self.assertEqual(set(services), {'authzd', 'authzd-mtls'})
-        for name, target in [('authzd', 9002), ('authzd-mtls', 9004)]:
-            service = services[name]
-            self.assertEqual(service['selector'], pod['metadata']['labels'])
-            port, = service['ports']
-            self.assertEqual((port['port'], ports[port['targetPort']]), (9002, target))
+        self.assertEqual(set(services), {'authzd-mtls'})
+        service = services['authzd-mtls']
+        self.assertEqual(service['selector'], pod['metadata']['labels'])
+        port, = service['ports']
+        self.assertEqual((port['port'], ports[port['targetPort']]), (9002, 9004))
 
         env = {e['name']: e.get('value') for e in container['env']}
         self.assertEqual(env['AUTHZD_GRPC_MTLS_ADDR'], ':9004')
@@ -474,9 +473,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                     'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': namespace}],
                     'to': [ref],
                 })
-        self.assertEqual(set(grants), {'authzd-extauth', 'authzd-gsa-catalog'})
-        for grant in grants.values():
-            self.assertEqual(grant['to'], [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
+        self.assertEqual(grants, {})
 
         # A ReferenceGrant cannot select a source policy by name.
         consumers = {(o['metadata']['namespace'], o['metadata']['name']): o['spec']['extAuth']
@@ -507,7 +504,6 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         collector = endpoint('gmp-system', {'app.kubernetes.io/name': 'collector'})
         rules = self.rules
         for source, target, port in (
-            (gateway, authzd, 9002),
             (gateway, authzd, 9004),
             (collector, authzd, 9003),
             (authzd, proxy, 8080),
@@ -521,6 +517,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 for peer in (endpoint(source['namespace']), endpoint('untrusted', source['labels'])):
                     self.assertFalse(allows(rules, 'Ingress', target, peer, port))
         for source, target, port in (
+            (gateway, authzd, 9002),
             (gateway, authzd, 9003),
             (collector, authzd, 9002),
             (collector, authzd, 9004),
