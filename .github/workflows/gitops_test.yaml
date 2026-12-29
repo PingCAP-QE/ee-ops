@@ -127,7 +127,7 @@ jobs:
           test -n "$accounts"
           for layer in pipeline task pod; do
             policy="bind-tekton-$layer-identities"
-            protected=$(yq eval --no-doc -o=json -I=0 '.' identity-policies.yaml |
+            protected=$(yq eval --no-doc -j -I=0 '.' identity-policies.yaml |
               jq -r --arg policy "$policy" '
                 select(.metadata.name == $policy) | .spec |
                 (.variables[]? | select(.name == "protectedAccounts") | .expression),
