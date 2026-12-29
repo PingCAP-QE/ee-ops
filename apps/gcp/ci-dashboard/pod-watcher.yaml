@@ -18,6 +18,13 @@ spec:
         app.kubernetes.io/name: ci-dashboard-pod-watcher
         app.kubernetes.io/part-of: ci-dashboard
     spec:
+      nodeSelector:
+        cloud.google.com/gke-nodepool: pool-apps-public
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: apps-public
+          effect: NoSchedule
       serviceAccountName: ci-dashboard
       restartPolicy: Always
       terminationGracePeriodSeconds: 30
