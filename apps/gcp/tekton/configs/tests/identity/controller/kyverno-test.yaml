@@ -32,3 +32,23 @@ results:
     kind: Pod
     resources: [old-collect-pod, reader-secret, env-secret]
     result: fail
+  - policy: bind-tekton-pipeline-identities
+    kind: PipelineRun
+    resources: [deliver-linux, deliver-mac, mac-images, wrong-pipeline, publisher-build, publisher-copy, publisher-global]
+    result: fail
+  - policy: bind-tekton-task-identities
+    kind: TaskRun
+    resources: [binaries, deliver-images]
+    result: pass
+  - policy: bind-tekton-task-identities
+    kind: TaskRun
+    resources: [no-parent, publisher-build-task, notify-cloud, notify-tcms]
+    result: fail
+  - policy: bind-tekton-pod-identities
+    kind: Pod
+    resources: [deliver]
+    result: pass
+  - policy: bind-tekton-pod-identities
+    kind: Pod
+    resources: [no-task, wrong-task, no-owner]
+    result: fail

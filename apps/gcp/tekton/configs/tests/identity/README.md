@@ -33,3 +33,16 @@ name stays protected so PipelineRuns, TaskRuns and Pods cannot select it
 even if the account is recreated.
 If verification fails, stop new runs and restore the last known templates
 before reverting policy or authorizing new accounts.
+
+## TiBuild publisher
+
+The build listener assigns `tibuild-publisher` to `deliver-binaries` on
+Linux and Darwin Mac, and `deliver-images` on Linux. Only the pipelines
+controller can start those local delivery TaskRuns under a PipelineRun.
+The listener also starts the two direct TiDB X notification TaskRuns.
+Build, copy, arbitrary direct runs and global account overrides must fail.
+The account needs its projected token to authenticate to TiBuild.
+
+Deploy the TiBuild API with `authorization.allow_routes` support before
+applying the scoped grant. Check both delivery tasks and both notification
+tasks against the four POST routes in the GCP TiBuild configuration.

@@ -4,9 +4,9 @@ import {
 } from "https://deno.land/std@0.147.0/testing/asserts.ts";
 import { main } from "./compose.ts";
 
-function compose(dir: string, generateName: unknown) {
+function compose(dir: string, generateName: unknown, spec = {}) {
   const input = dir + "/ci.yaml";
-  const content = JSON.stringify({ metadata: { generateName }, spec: {} });
+  const content = JSON.stringify({ metadata: { generateName }, spec });
   Deno.writeTextFileSync(input, JSON.stringify([{ content }]));
   main({
     input,
@@ -81,6 +81,37 @@ Deno.test("reject a symlink at the output directory", () => {
     Deno.symlinkSync(dir + "/outside", dir + "/tekton");
     assertThrows(() => compose(dir, "self-pipeline1-run-"), Error, "directory");
     assertEquals(Array.from(Deno.readDirSync(dir + "/outside")), []);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test("PR runs cannot select a publication account", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    const serviceAccountName = "tibuild-publisher";
+    for (
+      const spec of [
+        { serviceAccountName },
+        { taskRunTemplate: { serviceAccountName } },
+        {
+          taskRunSpecs: [{
+            pipelineTaskName: "deliver-images",
+            serviceAccountName,
+          }],
+        },
+        { taskRunSpecs: [{ taskServiceAccountName: serviceAccountName }] },
+      ]
+    ) {
+      assertThrows(
+        () => compose(dir, "test-", spec),
+        Error,
+        "default service account",
+      );
+    }
+    compose(dir, "test-", {
+      taskRunTemplate: { serviceAccountName: "default" },
+    });
   } finally {
     Deno.removeSync(dir, { recursive: true });
   }

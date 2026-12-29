@@ -226,7 +226,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         ))
         for source in sources:
             with self.subTest(source=source):
-                self.assertTrue(allows(self.rules, 'Ingress', target, source, 80))
+                self.assertEqual(allows(self.rules, 'Ingress', target, source, 80), source is not envoy)
                 self.assertEqual(allows(self.rules, 'Ingress', target, source, 8081), source is envoy)
                 for port in (80, 8081):
                     for label in source['labels']:

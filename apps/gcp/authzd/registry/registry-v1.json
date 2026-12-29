@@ -738,11 +738,11 @@
       "method": "GET",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -753,11 +753,11 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -768,11 +768,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -783,11 +783,11 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -798,11 +798,11 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -813,11 +813,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -828,11 +828,11 @@
       "method": "GET",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -843,11 +843,11 @@
       "method": "HEAD",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -858,11 +858,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -873,11 +873,11 @@
       "method": "GET",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -888,11 +888,11 @@
       "method": "HEAD",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -903,11 +903,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -918,11 +918,11 @@
       "method": "GET",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -933,11 +933,11 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -948,11 +948,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/me",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -963,11 +963,11 @@
       "method": "GET",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -978,11 +978,11 @@
       "method": "HEAD",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -993,11 +993,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/api/v2/devbuilds/capabilities",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1008,11 +1008,11 @@
       "method": "GET",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1023,11 +1023,11 @@
       "method": "HEAD",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1038,11 +1038,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/oauth2/callback",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1053,11 +1053,11 @@
       "method": "GET",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1068,11 +1068,11 @@
       "method": "HEAD",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
@@ -1083,11 +1083,11 @@
       "method": "OPTIONS",
       "path": "/tibuild/logout",
       "priority": 100,
-      "mode": "observe",
+      "mode": "enforce",
       "checks": [
         {
-          "object": "capability:tibuild.devbuild.read",
-          "relation": "read"
+          "object": "tibuild_scenario:dev",
+          "relation": "access"
         }
       ]
     },
