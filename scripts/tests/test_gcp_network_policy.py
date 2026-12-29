@@ -468,10 +468,12 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         grants = {o['metadata']['name']: o['spec'] for o in docs if o and
                   o['kind'] == 'ReferenceGrant' and o['metadata']['namespace'] == 'ee-authz'}
         ref = {'group': group, 'kind': 'Backend', 'name': 'authzd-mtls'}
-        self.assertEqual(grants.pop('authzd-mtls-apps'), {
-            'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': 'apps'}],
-            'to': [ref],
-        })
+        for namespace in ('apps', 'github-token-broker'):
+            with self.subTest(namespace=namespace):
+                self.assertEqual(grants.pop('authzd-mtls-' + namespace), {
+                    'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': namespace}],
+                    'to': [ref],
+                })
         self.assertEqual(set(grants), {'authzd-extauth', 'authzd-gsa-catalog'})
         for grant in grants.values():
             self.assertEqual(grant['to'], [{'group': '', 'kind': 'Service', 'name': 'authzd'}])
@@ -481,13 +483,15 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                      for o in docs if o and o['kind'] == 'SecurityPolicy' and
                      any(r.get('namespace') == 'ee-authz' for r in
                          o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
-        for name in ('gsa-advisory-forks', 'github-policy'):
-            with self.subTest(policy=name):
-                policy = consumers.pop(('apps', name))
+        for key in (
+            ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'),
+            ('github-token-broker', 'github-token-broker-authz'),
+        ):
+            with self.subTest(policy=key):
+                policy = consumers.pop(key)
                 self.assertEqual(policy['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
                 self.assertIs(policy['failOpen'], False)
         self.assertEqual(set(consumers), {
-            ('github-token-broker', 'github-token-broker-authz'),
             ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
         })
         for policy in consumers.values():
