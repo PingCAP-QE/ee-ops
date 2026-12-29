@@ -34,7 +34,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/github-token-broker
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/github-token-broker versioning=semver
-      tag: v2026.12.13-20-gb94acbab
+      tag: v2026.12.13-9-g78724cc7
     server:
       # Bind HTTP inside the Pod only. Chart 0.2.4 exposes HTTPS and probes it.
       address: "127.0.0.1:8080"
