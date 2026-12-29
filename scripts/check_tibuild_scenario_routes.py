@@ -52,9 +52,10 @@ def check_listeners():
     patches = release["postRenderers"][0]["kustomize"]["patches"]
     by_kind = {p["target"]["kind"]: parse_yaml(p["patch"]) for p in patches
                if p["target"]["name"] == BROWSER_ROUTE}
-    assert {p["value"] for p in by_kind["Deployment"] if p["path"].endswith("/args/-")} >= {
-        "-gateway-build-addr=:8081", "-cluster-only",
-    }
+    # The Gateway address alone must enable the separate trust domains.
+    assert by_kind["Deployment"] == [
+        {"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "-gateway-build-addr=:8081"},
+    ]
     assert by_kind["HTTPRoute"] == [
         {"op": "replace", "path": f"/spec/rules/{i}/backendRefs", "value": [dict(backend, weight=1)]}
         for i, _ in enumerate(release["values"]["httpRoute"]["rules"])

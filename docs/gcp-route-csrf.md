@@ -39,21 +39,24 @@ can reach this port. authzd enforces the registry for every API request.
 TiBuild verifies forwarded credentials and checks the stored scenario and
 human rerun owner. Retired web paths return a static 404 at the Gateway.
 
-On port 80, `-cluster-only` requires TokenReview and an exact per-account
+Setting `-gateway-build-addr=:8081` also isolates port 80. It requires
+TokenReview and an exact per-account
 `authorization.allow_routes` grant for each API call. ChatOps creates Dev
 and Hotfix builds and bumps TiDB X tags. The delivery account has four
 publish/notification writes and can poll an individual unit. Neither account
 can rerun a build. Kubelet health probes remain anonymous.
 
-Before enabling `-cluster-only`, roll out the compatible API image with
-the existing flags. Confirm that the Workspace team can access
-`tibuild_scenario:dev#access`. Browser metadata uses this existing grant,
-including the account and capabilities endpoints. The machine capabilities
-endpoint still requires `capability:tibuild.devbuild.read#read`.
-Verify the 8081 policy and the token audiences. Switch the Gateway routes, verify the scoped configuration, then
-close Gateway access to 80. Coordinate the changes during a maintenance
-window if reconciliations overlap. Roll back the routes, flags and grants
-before reverting the image.
+GCP already sets the Gateway address. The new API image immediately
+enforces isolation, so an image-only upgrade would reject Gateway requests
+still reaching port 80. The previous image cannot serve every route on 8081.
+Pin the compatible image together with the new routes and grants. Pause
+submissions during reconciliation. Check the rendered configuration, both
+replicas, both NetworkPolicies and Gateway traffic before resuming. Roll back
+the image and configuration together.
+
+Browser metadata uses the existing Workspace grant on
+`tibuild_scenario:dev#access`. The machine capabilities endpoint still
+requires `capability:tibuild.devbuild.read#read`.
 
 ### Grant migration
 

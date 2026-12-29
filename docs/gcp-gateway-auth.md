@@ -199,9 +199,9 @@ disabled checks. The low-frequency caller agreement is not a server-enforced lim
   authorization.
 - **`tibuild` in-service authorization.** On the isolated Gateway listener,
   TiBuild verifies the credential and preserves per-build ownership checks.
-  authzd enforces the operation grants. On the main listener,
-  `-cluster-only` requires a verified Kubernetes service account and a
-  matching route for reads and writes. See the
+  authzd enforces the operation grants. Setting `-gateway-build-addr`
+  also restricts the main listener to verified Kubernetes service accounts
+  with matching route grants for reads and writes. See the
   [listener and grant migration](gcp-route-csrf.md).
 - **`dl` KS3/OCI/GCS target scope.** The Gateway can require authentication, but
   bucket/registry allowlists remain in `dl` (and are already enforced for OCI
