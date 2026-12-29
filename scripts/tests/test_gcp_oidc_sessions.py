@@ -52,12 +52,21 @@ class BrowserSessions(unittest.TestCase):
                         sessions.check(self.docs, sessions.ACTIVE)
                     obj[key] = original
 
-    def test_authzd_cannot_silently_switch_to_observe(self):
+    def test_authzd_requires_exact_serving_container(self):
         containers = self.spec("authzd", "Deployment")["template"]["spec"]["containers"]
-        env = next(c["env"] for c in containers if c["name"] == "authzd")
-        next(e for e in env if e["name"] == "AUTHZD_DECISION_MODE")["value"] = "observe"
-        with self.assertRaisesRegex(ValueError, "authzd must enforce"):
+        next(c for c in containers if c["name"] == "authzd")["name"] = "authzd-sidecar"
+        with self.assertRaisesRegex(ValueError, "exactly one authzd container"):
             sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_authzd_requires_one_enforcing_mode(self):
+        containers = self.spec("authzd", "Deployment")["template"]["spec"]["containers"]
+        server = next(c for c in containers if c["name"] == "authzd")
+        mode = "AUTHZD_DECISION_MODE"
+        others = [e for e in server["env"] if e["name"] != mode]
+        for values in ([], ["enforce", "observe"], ["observe"], ["off"]):
+            server["env"] = others + [{"name": mode, "value": value} for value in values]
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, "authzd must"):
+                sessions.check(self.docs, sessions.ACTIVE)
 
     def test_tibuild_requires_browser_authorization(self):
         ext = self.build["extAuth"]

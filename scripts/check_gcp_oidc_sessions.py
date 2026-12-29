@@ -78,6 +78,7 @@ def check_member(policy, secret, member, names):
 
 
 def google_provider(name, header):
+    """Build the expected Google verifier for a single OIDC-forwarded header."""
     return {
         "name": name, "issuer": "https://accounts.google.com",
         "remoteJWKS": {"uri": "https://www.googleapis.com/oauth2/v3/certs"},
@@ -87,6 +88,7 @@ def google_provider(name, header):
 
 
 def check_workspace_read(spec, name, header, targets):
+    """Require the named routes to allow only verified Workspace reads."""
     oidc = spec.get("oidc", {})
     provider = google_provider("google-" + targets[0], header)
     require(spec.get("targetRefs") == [
@@ -111,13 +113,17 @@ def check_workspace_read(spec, name, header, targets):
 
 
 def check_build_authorization(spec, objects):
-    modes = [
-        env for obj in objects if obj["kind"] == "Deployment"
-        and obj["metadata"].get("namespace") == "ee-authz" and obj["metadata"]["name"] == "authzd"
-        for container in obj["spec"]["template"]["spec"]["containers"] if container["name"] == "authzd"
-        for env in container.get("env", []) if env["name"] == "AUTHZD_DECISION_MODE"
-    ]
-    require(modes == [{"name": "AUTHZD_DECISION_MODE", "value": "enforce"}],
+    """Check both the Gateway handoff and the mode of the serving authzd container."""
+    deployments = [obj for obj in objects if obj["kind"] == "Deployment"
+                   and obj["metadata"].get("namespace") == "ee-authz" and obj["metadata"]["name"] == "authzd"]
+    require(len(deployments) == 1, "expected exactly one ee-authz/authzd Deployment")
+    containers = deployments[0]["spec"]["template"]["spec"]["containers"]
+    servers = [c for c in containers if c["name"] == "authzd"]
+    require(len(servers) == 1, "expected exactly one authzd container in ee-authz/authzd")
+    mode = "AUTHZD_DECISION_MODE"
+    modes = [env for env in servers[0].get("env", []) if env["name"] == mode]
+    require(len(modes) == 1, f"authzd must define {mode} exactly once")
+    require(modes[0] == {"name": mode, "value": "enforce"},
             "authzd must enforce decisions for TiBuild browser requests")
     # TiBuild has its own per-operation grants, including authorized writes.
     require(spec.get("extAuth") == {

@@ -172,14 +172,16 @@ spec:
     clientSecret: {name: tekton-dashboard-oidc}
 EOF
 reject_browser_policy() {
-  if AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/dashboard.log" 2>&1; then
-    echo "FAIL: dashboard without authorization passed the inventory check" >&2
+  local policy_file=$1 scenario=$2
+  if AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/browser.log" 2>&1; then
+    echo "FAIL: accepted $scenario in $policy_file" >&2
     exit 1
   fi
-  grep -q 'dashboard.yaml (tekton-dashboard-oidc)' "$tmp/dashboard.log"
+  grep -Fq "FAIL: SecurityPolicy $policy_file (" "$tmp/browser.log"
 }
-reject_browser_policy
-cat >>"$fixture/apps/tencentcloud/dashboard.yaml" <<'EOF'
+dashboard="$fixture/apps/tencentcloud/dashboard.yaml"
+reject_browser_policy "$dashboard" "OIDC alone"
+cat >>"$dashboard" <<'EOF'
   jwt:
     optional: false
     providers:
@@ -188,6 +190,25 @@ cat >>"$fixture/apps/tencentcloud/dashboard.yaml" <<'EOF'
         audiences: [fixture]
         remoteJWKS: {uri: https://www.googleapis.com/oauth2/v3/certs}
 EOF
-reject_browser_policy
+reject_browser_policy "$dashboard" "JWT without authorization"
+rm "$dashboard"
+
+# Only the approval API delegates authorization to the backend.
+approval_path=apps/gcp/dl-approval/app/security-policy.yaml
+approval="$fixture/$approval_path"
+mkdir -p "$(dirname "$approval")"
+cp "$repo_root/$approval_path" "$approval"
+AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/approval.log" 2>&1
+for field in dl-approval-oidc dl-approval-grants X-Approval-Id-Token; do
+  sed "s/$field/other/" "$repo_root/$approval_path" >"$approval"
+  reject_browser_policy "$approval" "changed approval policy field $field"
+done
+sed '/^spec:$/a\
+  targetSelectors: []
+' "$repo_root/$approval_path" >"$approval"
+reject_browser_policy "$approval" "approval policy with an extra target selector"
+cp "$repo_root/$approval_path" "$dashboard"
+rm "$approval"
+reject_browser_policy "$dashboard" "approval exception outside its owning file"
 
 echo "PASS: authorization inventory fixture cases"
