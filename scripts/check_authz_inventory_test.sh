@@ -153,4 +153,41 @@ AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/authorization-security.log" 2>&1
 grep -q 'PASS: 1 static SecurityPolicy' "$tmp/authorization-security.log"
 grep -q 'Unmapped HTTPRoutes: 0' "$tmp/authorization-security.log"
 
+# A retired dashboard returning with only OIDC must fail even when all
+# HTTPRoutes have a policy. JWT validation alone is still authentication.
+cat >"$fixture/apps/tencentcloud/dashboard.yaml" <<'EOF'
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: tekton-dashboard-oidc
+  namespace: tekton-pipelines
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: tekton
+  oidc:
+    provider: {issuer: https://accounts.google.com}
+    clientIDRef: {name: tekton-dashboard-oidc}
+    clientSecret: {name: tekton-dashboard-oidc}
+EOF
+reject_browser_policy() {
+  if AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/dashboard.log" 2>&1; then
+    echo "FAIL: dashboard without authorization passed the inventory check" >&2
+    exit 1
+  fi
+  grep -q 'dashboard.yaml (tekton-dashboard-oidc)' "$tmp/dashboard.log"
+}
+reject_browser_policy
+cat >>"$fixture/apps/tencentcloud/dashboard.yaml" <<'EOF'
+  jwt:
+    optional: false
+    providers:
+      - name: google
+        issuer: https://accounts.google.com
+        audiences: [fixture]
+        remoteJWKS: {uri: https://www.googleapis.com/oauth2/v3/certs}
+EOF
+reject_browser_policy
+
 echo "PASS: authorization inventory fixture cases"

@@ -28,6 +28,52 @@ class BrowserSessions(unittest.TestCase):
         for spec in (self.portal, self.gsa, self.build):
             spec["oidc"]["cookieNames"] = {"suffix": "ee-apps-v1"}
 
+    def test_workspace_read_only(self):
+        for _, name in sessions.WORKSPACE_READS:
+            policy = self.spec(name)
+            rule = policy["authorization"]["rules"][0]
+            provider = policy["jwt"]["providers"][0]
+            for obj, key, bad in (
+                (policy, "authorization", {}),
+                (policy, "targetRefs", policy["targetRefs"][:-1]),
+                (policy["oidc"], "forwardIDToken", {"header": "X-User-Email"}),
+                (policy["jwt"], "optional", True),
+                (provider, "audiences", ["another-client"]),
+                (provider, "extractFrom", {"headers": [{"name": "Authorization"}]}),
+                (policy["authorization"], "defaultAction", "Allow"),
+                (rule, "operation", {"methods": ["GET", "HEAD", "POST"]}),
+                (rule["principal"]["jwt"], "claims", []),
+                (rule["principal"]["jwt"]["claims"][0], "values", ["other.example"]),
+            ):
+                with self.subTest(policy=name, field=key):
+                    original = obj[key]
+                    obj[key] = bad
+                    with self.assertRaises(ValueError):
+                        sessions.check(self.docs, sessions.ACTIVE)
+                    obj[key] = original
+
+    def test_authzd_cannot_silently_switch_to_observe(self):
+        containers = self.spec("authzd", "Deployment")["template"]["spec"]["containers"]
+        env = next(c["env"] for c in containers if c["name"] == "authzd")
+        next(e for e in env if e["name"] == "AUTHZD_DECISION_MODE")["value"] = "observe"
+        with self.assertRaisesRegex(ValueError, "authzd must enforce"):
+            sessions.check(self.docs, sessions.ACTIVE)
+
+    def test_tibuild_requires_browser_authorization(self):
+        ext = self.build["extAuth"]
+        for obj, key, bad in (
+            (self.build, "extAuth", {}),
+            (ext, "failOpen", True),
+            (ext, "contextExtensions", []),
+            (ext["grpc"], "backendRefs", [{"name": "authzd", "port": 9002}]),
+        ):
+            with self.subTest(field=key):
+                original = obj[key]
+                obj[key] = bad
+                with self.assertRaises(ValueError):
+                    sessions.check(self.docs, sessions.ACTIVE)
+                obj[key] = original
+
     def test_github_route_requires_backend_authzd(self):
         route = self.spec("github-policy", "HTTPRoute")
         policy = self.spec("github-policy")

@@ -25,15 +25,19 @@ BUILD = ("tibuild", "tibuild-v2-oidc")
 APPROVAL = ("dl-approval", "dl-approval-oidc")
 GSA = ("tibuild", "gsa-management-oidc")
 MEMBERS = (PORTAL, BUILD, APPROVAL)
-INDEPENDENT = {("dl", "dl-oidc"), ("apps", "ci-dashboard-oidc"),
-               ("tekton-pipelines", "tekton-dashboard-oidc")}
+WORKSPACE_READS = {
+    ("dl", "dl-oidc"): ("X-DL-ID-Token", ["dl"]),
+    ("apps", "ci-dashboard-oidc"): ("X-CI-Dashboard-ID-Token", ["ci-dashboard", "ci-dashboard-flaky-read"]),
+    ("tekton-pipelines", "tekton-dashboard-oidc"): ("X-Tekton-ID-Token", ["tekton"]),
+}
 
 
 def rendered_objects():
     paths = ("apps/gcp", "apps/gcp/dl/app", "apps/gcp/dl-approval/app",
              "apps/gcp/dl-approval/prereq", "apps/gcp/tekton/setup")
     return [d for path in paths for d in render(path)
-            if d and d["kind"] in ("ExternalSecret", "SecurityPolicy", "HTTPRoute", "HelmRelease")]
+            if d and (d["kind"] in ("ExternalSecret", "SecurityPolicy", "HTTPRoute", "HelmRelease")
+                      or (d["kind"] == "Deployment" and d["metadata"]["name"] == "authzd"))]
 
 
 def require(condition, message):
@@ -73,6 +77,59 @@ def check_member(policy, secret, member, names):
     }, f"{ref}: unexpected OAuth client source")
 
 
+def google_provider(name, header):
+    return {
+        "name": name, "issuer": "https://accounts.google.com",
+        "remoteJWKS": {"uri": "https://www.googleapis.com/oauth2/v3/certs"},
+        "audiences": ["890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com"],
+        "extractFrom": {"headers": [{"name": header}]},
+    }
+
+
+def check_workspace_read(spec, name, header, targets):
+    oidc = spec.get("oidc", {})
+    provider = google_provider("google-" + targets[0], header)
+    require(spec.get("targetRefs") == [
+        {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": target}
+        for target in targets
+    ] and not ({"targetRef", "targetSelectors"} & spec.keys()), f"{name}: unexpected policy targets")
+    require(spec.get("csrf") == {} and "passThroughAuthHeader" not in oidc
+            and oidc.get("provider") == {"issuer": provider["issuer"]}
+            and oidc.get("clientIDRef") == oidc.get("clientSecret") == {"name": name}
+            and oidc.get("forwardIDToken") == {"header": header}
+            and spec.get("jwt") == {"optional": False, "providers": [provider]},
+            f"{name}: require the Google ID token from this OIDC session")
+    require(spec.get("authorization") == {
+        "defaultAction": "Deny",
+        "rules": [{
+            "name": targets[0] + "-workspace-read", "action": "Allow",
+            "operation": {"methods": ["GET", "HEAD"]},
+            "principal": {"jwt": {"provider": provider["name"],
+                                  "claims": [{"name": "hd", "values": ["pingcap.com"]}]}},
+        }],
+    }, f"{name}: only verified Workspace reads are allowed")
+
+
+def check_build_authorization(spec, objects):
+    modes = [
+        env for obj in objects if obj["kind"] == "Deployment"
+        and obj["metadata"].get("namespace") == "ee-authz" and obj["metadata"]["name"] == "authzd"
+        for container in obj["spec"]["template"]["spec"]["containers"] if container["name"] == "authzd"
+        for env in container.get("env", []) if env["name"] == "AUTHZD_DECISION_MODE"
+    ]
+    require(modes == [{"name": "AUTHZD_DECISION_MODE", "value": "enforce"}],
+            "authzd must enforce decisions for TiBuild browser requests")
+    # TiBuild has its own per-operation grants, including authorized writes.
+    require(spec.get("extAuth") == {
+        "headersToExtAuth": ["x-authzd-id-token", "x-request-id"],
+        "failOpen": False, "timeout": "2s", "statusOnError": 503,
+        "contextExtensions": [{"name": "identity_mode", "value": "browser"},
+                              {"name": "route_id", "value": "tibuild-v2-browser"}],
+        "grpc": {"backendRefs": [{"group": "gateway.envoyproxy.io", "kind": "Backend",
+                                  "name": "authzd-mtls", "namespace": "ee-authz"}]},
+    }, "TiBuild must authorize browser requests through authzd over mTLS")
+
+
 def check_gsa(policies, routes):
     # GSA uses the existing Portal callback and the TiBuild client in the
     # same namespace. Both are pinned separately by the member checks.
@@ -80,12 +137,7 @@ def check_gsa(policies, routes):
     expected_oidc = dict(policies[PORTAL]["oidc"], cookieNames=SHARED,
                          clientIDRef={"name": BUILD[1]}, clientSecret={"name": BUILD[1]},
                          forwardIDToken={"header": "X-Gsa-Id-Token"})
-    provider = {
-        "name": "google-gsa", "issuer": "https://accounts.google.com",
-        "remoteJWKS": {"uri": "https://www.googleapis.com/oauth2/v3/certs"},
-        "audiences": ["890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com"],
-        "extractFrom": {"headers": [{"name": "X-Gsa-Id-Token"}]},
-    }
+    provider = google_provider("google-gsa", "X-Gsa-Id-Token")
     require(spec == {
         "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute",
                         "name": "gsa-management"}],
@@ -206,7 +258,7 @@ def check(objects, stage):
                 secrets[target] = obj["spec"]
 
     browsers = {key for key, spec in policies.items() if "oidc" in spec}
-    expected = INDEPENDENT | set(MEMBERS)
+    expected = set(WORKSPACE_READS) | set(MEMBERS)
     if stage == "gsa":
         expected.update((GSA, GSA_CATALOG, GITHUB))
     else:
@@ -233,7 +285,9 @@ def check(objects, stage):
         check_github(policies, routes)
 
     # Nonmembers may neither join by suffix nor claim a reserved name explicitly.
-    for key in INDEPENDENT:
+    check_build_authorization(policies[BUILD], objects)
+    for key, (header, targets) in WORKSPACE_READS.items():
+        check_workspace_read(policies[key], key[1], header, targets)
         oidc = policies[key]["oidc"]
         require(isinstance(oidc, dict) and "cookieDomain" not in oidc, f"{key}: unexpected cookie domain")
         require("cookieNames" not in oidc, f"{key}: expected policy-scoped cookie names")
