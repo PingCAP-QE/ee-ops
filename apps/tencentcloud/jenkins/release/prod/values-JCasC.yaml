@@ -301,7 +301,7 @@ controller:
                   # and only over TLS (see GIT_CDN_URL above).
                   # Keep the count synchronized with every KEY_n/VALUE_n pair below.
                   - key: "GIT_CONFIG_COUNT"
-                    value: "3"
+                    value: "4"
                   - key: "GIT_CONFIG_KEY_0"
                     value: "url.https://git-cdn-qcloud.pingcap.net/.insteadOf"
                   - key: "GIT_CONFIG_VALUE_0"
@@ -314,6 +314,11 @@ controller:
                     value: "url.https://git-cdn-qcloud.pingcap.net/.insteadOf"
                   - key: "GIT_CONFIG_VALUE_2"
                     value: "ssh://git@github.com/"
+                  # Legacy TiFlash gitlinks must authenticate as pingcap/ticse.
+                  - key: "GIT_CONFIG_KEY_3"
+                    value: "url.https://git-cdn-qcloud.pingcap.net/pingcap/ticse.git.insteadOf"
+                  - key: "GIT_CONFIG_VALUE_3"
+                    value: "git@github.com:tidbcloud/cloud-storage-engine.git"
                   - key: "BAZELISK_BASE_URL"
                     value: "https://repo.huaweicloud.com/bazel"
                   - key: "_JENKINS_OCI_ARTIFACT_HOST_HUB"
