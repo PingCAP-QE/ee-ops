@@ -16,13 +16,11 @@ controller:
   # commented out, so the effective plugin set (and its versions) came from
   # whatever chart 5.x happened to default to — a chart bump then silently
   # changed plugins, e.g. configuration-as-code 2143 -> 2147 in 5.13.3.
-  # Values below are byte-identical to the chart 5.13.3 defaults, so pinning
-  # them changes no behaviour; the next chart bump now has to be an explicit
-  # edit. Note: `kubernetes` is the upstream plugin here, not the 4437 fork
-  # the gcp instances install by URL.
+  # Keep the TKE Kubernetes fork pinned across chart updates. It tracks
+  # agent reservations and marks retry attempts on replacement pods.
   # Ref: https://artifacthub.io/packages/helm/jenkinsci/jenkins?modal=values&path=controller.installPlugins
   installPlugins:
-    - kubernetes:4560.vc25b_83890c34
+    - kubernetes:4568.v451eb_61b_83ea_-fork.3:https://github.com/ti-community-infra/jenkins-kubernetes-plugin/releases/download/4568.v451eb_61b_83ea_-fork.3/kubernetes.hpi
     - workflow-aggregator:608.v67378e9d3db_1
     - git:5.11.0
     # Keep this at least at the chart's default (5.13.3 ships 2147) and never
