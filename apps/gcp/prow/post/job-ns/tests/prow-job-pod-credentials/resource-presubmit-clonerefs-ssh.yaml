@@ -1,6 +1,4 @@
-# The shape decoration produces for `ssh_key_secrets`: the secret is a pod-level
-# volume, and only the `clonerefs` init container mounts it. The build container
-# gets the checkout through `code`, never the key. Must not be reported.
+# Reject the former controller-generated mount, including read-only access.
 apiVersion: v1
 kind: Pod
 metadata:

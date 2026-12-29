@@ -2,12 +2,11 @@
 #
 # Four CEL `NamespacedValidatingPolicy` objects, evaluated per Pod:
 #   org-token  -- org bot PAT (`github-token`), denies (restored 2026-12-07)
-#   org-ssh    -- bot SSH key, denies any container other than `clonerefs`
-#                 mounting it
+#   org-ssh    -- bot SSH key, denied for every Pod in the namespace
 #   org-admin  -- privileged ServiceAccounts, Deny
 #   project    -- project-scoped Secrets, Deny
 # A result is reported per policy: fail = that check would deny, pass = evaluated
-# and allowed, skip = out of scope (not a PR-authored presubmit/batch Pod).
+# and allowed, skip = out of scope.
 # The enforcing action does not change what the validations evaluate, so these
 # expectations are the same before and after a tier is flipped to Deny.
 apiVersion: cli.kyverno.io/v1alpha1
@@ -26,7 +25,7 @@ resources:
   - resource-presubmit-org-secret-env.yaml
   - resource-presubmit-projected-ssh-key.yaml
   - resource-presubmit-clonerefs-ssh.yaml
-  - resource-clonerefs-invalid.yaml
+  - resource-ssh-references.yaml
   - resource-presubmit-decorator-gcs.yaml
   - resource-out-of-scope.yaml
 results:
@@ -103,12 +102,11 @@ results:
     kind: Pod
     result: pass
 
-  # 5. The shape decoration produces: the key is a pod-level volume mounted only
-  #    by `clonerefs`, which runs no pull-request code -> not an exposure.
+  # 5. Even the former controller-generated clonerefs mount is denied.
   - policy: restrict-prow-job-pod-credentials-org-ssh
     resources: [prow-presubmit-clonerefs-ssh]
     kind: Pod
-    result: pass
+    result: fail
   - policy: restrict-prow-job-pod-credentials-org-token
     resources: [prow-presubmit-clonerefs-ssh]
     kind: Pod
@@ -122,9 +120,9 @@ results:
     kind: Pod
     result: pass
 
-  # A matching name alone must never grant SSH key access.
+  # Cover other reference paths and Pods outside the PR label selector.
   - policy: restrict-prow-job-pod-credentials-org-ssh
-    resources: [wrong-image, custom-command, wrong-mount, ssh-env, ssh-env-from, projected-key]
+    resources: [ssh-env, ssh-init-env-from, ssh-debug-env, ssh-pull, ssh-volume, ssh-csi]
     kind: Pod
     result: fail
 
@@ -148,7 +146,7 @@ results:
     result: pass
 
   # 7. Same exposure, but a periodic Job is not PR-authored, and a hand-made Pod
-  #    has no `created-by-prow` label: both still subject to identity enforcement.
+  #    has no `created-by-prow` label. Neither references the SSH key.
   - policy: restrict-prow-job-pod-credentials-org-token
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod
@@ -156,7 +154,7 @@ results:
   - policy: restrict-prow-job-pod-credentials-org-ssh
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod
-    result: skip
+    result: pass
   - policy: restrict-prow-job-pod-credentials-org-admin
     resources: [prow-periodic-privileged, plain-pod-privileged]
     kind: Pod
