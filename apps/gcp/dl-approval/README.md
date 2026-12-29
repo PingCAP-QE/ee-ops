@@ -161,7 +161,11 @@ authorized domain for the consent screen.
 
 The `/dl/grants` policy shares the `ee-apps-v1` session with EE Portal and
 TiBuild only on `prow.pingcap.net`. Signing out through any member ends the
-session for all three. The parent download route stays independent. Keep
+session for all three. The parent download route stays independent.
+The gateway verifies the forwarded Google ID token against the shared client
+ID and requires the signed `hd=pingcap.com` claim for GET, HEAD and POST.
+Update the JWT audience together with the other browser policies on client
+rotation. POST is required for approval actions. Keep
 ID token validation, role checks, account matching and API CSRF
 checks in the service. Retain the duplicate cookie rejection route.
 

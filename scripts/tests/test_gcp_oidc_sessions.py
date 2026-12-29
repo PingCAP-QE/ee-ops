@@ -175,6 +175,9 @@ class BrowserSessions(unittest.TestCase):
     def test_approval_policy_and_route(self):
         self.withdraw_gsa()
         approval = self.approval["oidc"]
+        jwt = self.approval["jwt"]
+        provider = jwt["providers"][0]
+        grant = self.approval["authorization"]["rules"][0]
         route = self.spec("dl-approval-grants", "HTTPRoute")
         secret = self.spec("dl-approval-oidc", "ExternalSecret")
         for obj, key, value in (
@@ -188,6 +191,14 @@ class BrowserSessions(unittest.TestCase):
             (route, "hostnames", ["prow.tidb.net"]),
             (route["rules"][0], "matches", []),
             (self.approval, "targetRefs", []),
+            (self.approval, "targetSelectors", []),
+            (jwt, "optional", True),
+            (provider, "audiences", ["another-client"]),
+            (provider, "extractFrom", {"headers": [{"name": "Authorization"}]}),
+            (self.approval["authorization"], "defaultAction", "Allow"),
+            (grant["principal"]["jwt"], "claims", []),
+            (grant["operation"], "methods", ["GET", "HEAD"]),
+            (grant["operation"], "methods", ["GET", "HEAD", "POST", "DELETE"]),
         ):
             old = obj.copy()
             obj[key] = value
