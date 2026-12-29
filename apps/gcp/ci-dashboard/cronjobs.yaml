@@ -20,10 +20,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-sync-builds
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           restartPolicy: Never
           containers:
             - name: sync-builds
@@ -68,10 +77,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-sync-pr-events
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           restartPolicy: Never
           containers:
             - name: sync-pr-events
@@ -116,10 +134,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-refresh-build-derived
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           restartPolicy: Never
           containers:
             - name: refresh-build-derived
@@ -168,10 +195,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-sync-flaky-issues
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           restartPolicy: Never
           serviceAccountName: ci-dashboard
           containers:
@@ -225,10 +261,19 @@ spec:
       activeDeadlineSeconds: 1800
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-archive-error-logs
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           serviceAccountName: ci-dashboard
           restartPolicy: Never
           # A lost DNS response can consume the entire 5s MySQL connect
@@ -297,10 +342,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-analyze-errors
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           serviceAccountName: ci-dashboard
           restartPolicy: Never
           containers:
@@ -352,10 +406,19 @@ spec:
       activeDeadlineSeconds: 3600
       template:
         metadata:
+          annotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
           labels:
             app.kubernetes.io/name: ci-dashboard-data-freshness-check
             app.kubernetes.io/part-of: ci-dashboard
         spec:
+          nodeSelector:
+            cloud.google.com/gke-nodepool: pool-apps-public
+          tolerations:
+            - key: dedicated
+              operator: Equal
+              value: apps-public
+              effect: NoSchedule
           serviceAccountName: cost-insight-gcp-billing
           restartPolicy: Never
           containers:
