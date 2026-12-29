@@ -468,7 +468,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         grants = {o['metadata']['name']: o['spec'] for o in docs if o and
                   o['kind'] == 'ReferenceGrant' and o['metadata']['namespace'] == 'ee-authz'}
         ref = {'group': group, 'kind': 'Backend', 'name': 'authzd-mtls'}
-        for namespace in ('apps', 'github-token-broker'):
+        for namespace in ('apps', 'github-token-broker', 'tibuild'):
             with self.subTest(namespace=namespace):
                 self.assertEqual(grants.pop('authzd-mtls-' + namespace), {
                     'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': namespace}],
@@ -486,17 +486,16 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         for key in (
             ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'),
             ('github-token-broker', 'github-token-broker-authz'),
+            ('tibuild', 'tibuild-v2-oidc'),
         ):
             with self.subTest(policy=key):
                 policy = consumers.pop(key)
                 self.assertEqual(policy['grpc']['backendRefs'], [{**ref, 'namespace': 'ee-authz'}])
                 self.assertIs(policy['failOpen'], False)
-        self.assertEqual(set(consumers), {
-            ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
-        })
-        for policy in consumers.values():
-            self.assertEqual(policy['grpc']['backendRefs'],
-                             [{'name': 'authzd', 'namespace': 'ee-authz', 'port': 9002}])
+        self.assertEqual(set(consumers), {('tibuild', 'tibuild-v2-machine-jwt')})
+        machine = consumers[('tibuild', 'tibuild-v2-machine-jwt')]
+        self.assertEqual(machine['grpc']['backendRefs'],
+                         [{'name': 'authzd', 'namespace': 'ee-authz', 'port': 9002}])
 
     def test_ee_authz_ingress(self):
         authzd = endpoint('ee-authz', {'app': 'authzd'})

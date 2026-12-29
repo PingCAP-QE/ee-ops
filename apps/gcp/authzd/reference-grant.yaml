@@ -64,3 +64,18 @@ spec:
     - group: gateway.envoyproxy.io
       kind: Backend
       name: authzd-mtls
+---
+# Only the browser policy selects this Backend during the TiBuild rollout.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: authzd-mtls-tibuild
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: tibuild
+  to:
+    - group: gateway.envoyproxy.io
+      kind: Backend
+      name: authzd-mtls
