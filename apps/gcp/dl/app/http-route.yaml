@@ -28,7 +28,7 @@ spec:
               type: ReplacePrefixMatch
               replacePrefixMatch: /
         - type: RequestHeaderModifier
-          requestHeaderModifier: {remove: [Cookie]}
+          requestHeaderModifier: {remove: [Cookie, X-Authzd-Id-Token]}
         - type: ResponseHeaderModifier
           responseHeaderModifier: {remove: [Set-Cookie]}
       timeouts:

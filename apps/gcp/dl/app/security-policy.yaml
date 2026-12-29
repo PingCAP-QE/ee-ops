@@ -1,12 +1,8 @@
-# Google OIDC login for every path under /dl on both Prow hostnames.
-#
-# The pingcap.com domain restriction is enforced by the Google OAuth client:
-# it is an "Internal" Web application, so only PingCAP Workspace accounts can
-# complete the authorization. The client credentials are shared through the
-# GCP Secret Manager secret google-oauth2-client-ee-apps.
-#
-# The OAuth client must allow the /dl/oauth2/callback URI on both Prow
-# hostnames. The redirect host follows the request hostname below.
+# Keep the callback under the protected prefix and register its URL on
+# the internal google-oauth2-client-ee-apps OAuth client.
+# OIDC authenticates the session. authzd checks a separate OpenFGA read
+# grant for GET and HEAD. Keep every other method on this protected route
+# so authzd denies it instead of falling through to another backend.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -24,9 +20,31 @@ spec:
       name: dl-oidc
     clientSecret:
       name: dl-oidc
+    forwardIDToken:
+      header: X-Authzd-Id-Token
     redirectURL: "https://%REQ(:authority)%/dl/oauth2/callback"
     logoutPath: /dl/logout
     scopes:
       - openid
       - email
       - profile
+  extAuth:
+    headersToExtAuth: [x-authzd-id-token, x-request-id]
+    failOpen: false
+    timeout: 2s
+    statusOnError: 503
+    contextExtensions:
+      - name: identity_mode
+        value: browser
+      - name: route_id
+        value: dl-browser
+      # A trusted policy constant covers every descendant of this route.
+      # The actual URL and its rewrite are unchanged.
+      - name: upstream_path
+        value: /dl
+    grpc:
+      backendRefs:
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: authzd-mtls
+          namespace: ee-authz

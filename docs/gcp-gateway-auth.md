@@ -16,16 +16,16 @@ separately.
    browser traffic and Google ID tokens (JWT) for machine traffic in
    `SecurityPolicy`. Do not add OIDC/JWT validation middleware to each service.
    Dashboard retains independent Google and API-key verification in its backend;
-   the finite same-URL routing exception below is prepared, not yet activated.
+   see the finite same-URL routing exception below.
 2. **Authorization is layered.** The Gateway enforces route-level principal
    allowlists; the unified authorization service (`authzd` + OpenFGA,
-   `apps/gcp/authzd`) decides what a machine caller may do on a given path and
+   `apps/gcp/authzd`) decides what a browser or machine caller may do on a given path and
    capability; and the service enforces object-level ownership, tenant
    isolation and business roles that neither of the other two can see.
    Removing one layer must not leave the next one failing open.
 3. **Separate credential modes, never mixed.** A browser route is OIDC-only. A
    machine route is JWT-only and selected by an `Authorization: Bearer ...`
-   header match, except the narrow prepared Dashboard backend-API-key routes
+   header match, except the narrow Dashboard backend-API-key routes
    described below. Their Header match selects routing, not identity. Do not put
    optional JWT or `passThroughAuthHeader` on a browser route: a non-canonical
    Authorization header must not skip OIDC.
@@ -70,10 +70,10 @@ source registration is not evidence of production activation.
 | `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | All four build scenarios enforce `tibuild_scenario:<scenario>#access` on list, detail, create and rerun. Dev uses verified Workspace team membership. GSA, Hotfix and Refresh use verified email grants. |
 | `prow.pingcap.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then scenario access for builds and per-path checks for other APIs in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
 | `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Only selected workloads in `tibuild`, `chatops-lark` and `ee-cd` can reach 80. API calls require TokenReview and a per-account `allow_routes` entry. Only `eg-internal` Envoy pods can reach 8081. |
-| `prow.pingcap.net/dashboard/` | OIDC + CSRF, then backend Google ID-token validation | Existing browser/no-Key flow; browser route specs unchanged |
-| `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
-| `prow.pingcap.net/tekton` | OIDC + CSRF | Tekton Dashboard |
-| `prow.pingcap.net/dl` | Public allowlist | Public artifact downloads; target allowlist in `dl` |
+| `prow.pingcap.net/dashboard/` | OIDC + CSRF + authzd | `ci.dashboard.read` and independent backend ID-token validation |
+| `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | Backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs |
+| `prow.pingcap.net/tekton` | OIDC + CSRF + authzd | `tekton.dashboard.read`, read-only Dashboard |
+| `prow.pingcap.net/dl` | OIDC + CSRF + authzd | `dl.download.read` plus backend target allowlist |
 | `prow.pingcap.net/jenkins` | Public allowlist | Community read-only Jenkins |
 | `cla.pingcap.net/` | Public app auth | CLA signature flow |
 | `prow.tidb.net/*` catch-all | Public allowlist | GKE → Envoy forwarder; host/path routing only |
@@ -96,6 +96,31 @@ through a new NetworkPolicy grant.
 `authzd` itself is internal: it is reached only over gRPC from the `eg-internal`
 data plane (`apps/gcp/authzd/network.yaml`) and has no HTTP route.
 
+## Browser read grants
+
+Before merging a rollout, reconcile the three capabilities above in the private
+OpenFGA snapshot. Use one `caller` tuple per approved reader and capability,
+e.g. `user:google/sub/<verified-subject>` on `capability:dl.download.read`.
+The model derives `read` from `caller`. Keep the grants independent. Do not
+grant the whole Workspace or put the roster in Git. Without a grant the request
+is denied. Verify one intended reader and one unrelated user per capability.
+
+Each SecurityPolicy supplies a fixed route ID and an `upstream_path` equal to
+the external prefix. The latter is a trusted lookup key for nested paths,
+including rewritten URLs. Only GET and HEAD are registered. Keep the route
+catch-all so other methods reach a deny decision. Do not use this fallback
+for routes that need different grants for individual paths. The more specific
+`/dl/grants` route retains its own approval and ownership checks.
+
+The Gateway passes the Google ID token to authzd over mTLS. The dl and Tekton
+routes remove the token before forwarding. CI Dashboard uses a separate
+credential mode for its existing signed token header so the backend can
+also validate it. All three capabilities use the stable Google subject.
+After sync, wait for authzd replicas to load the new registry and credentials,
+then check each policy's Accepted condition and repeat the reader checks.
+Missing dependencies can temporarily deny reads. Restore the reviewed grants
+or repair the dependency before reopening access.
+
 ## Public allowlist
 
 These are intentionally reachable without Gateway authentication:
@@ -104,17 +129,16 @@ These are intentionally reachable without Gateway authentication:
 - `/config`, `/prowjobs.js`, `/tide-history.js` (upstream Prow parity; accepted
   risk, no credential values).
 - `/jenkins` (community read-only).
-- `/dl` downloads (target allowlist bounds what can be fetched).
 - `cla.pingcap.net` signature flow.
 - `eg-healthz`.
 
 Everything else needs OIDC or JWT, or a separately reviewed backend-authenticated
-exception. The two prepared Dashboard Key routes are such narrow exceptions, not
+exception. The two Dashboard Key routes are such narrow exceptions, not
 additions to this public allowlist.
 
 ## Dashboard exception: same-URL backend-authenticated reads
 
-**Phase C preparation, not production activation.** Phase A
+**Phase C rollout history.** Phase A
 [#3070](https://github.com/PingCAP-QE/ee-ops/pull/3070) and app-only Phase B
 [#3079](https://github.com/PingCAP-QE/ee-ops/pull/3079) are merged and deployed.
 Dashboard 1.10.5 (`v2026.12.6-27-g5872ba76`) already independently authenticates
