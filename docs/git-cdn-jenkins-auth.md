@@ -130,18 +130,6 @@ above cover the shell `git` invocations inside the pipelines.
 With the CDN disabled, Git fetches directly over HTTPS. Neither path
 changes pull request refspecs.
 
-### Legacy TiFlash submodules
-
-Both controllers map `git@github.com:tidbcloud/cloud-storage-engine.git`
-directly to the CDN URL for `pingcap/ticse.git`. Git uses the longest matching
-prefix once, so AskPass sees the new repository and checkout keeps the pinned
-commit. Keep the full SSH prefix including `.git` to limit prefix matches.
-Staging still uses the ordinary agent identity.
-
-Run `bash scripts/test_jenkins_git_urls.sh` offline. Once supported TiFlash
-refs no longer use this URL, remove the extra pair from both controllers,
-decrement each count and retire the legacy test case.
-
 ## Credential responsibilities
 
 Public repositories use anonymous HTTPS. For private repositories, the
