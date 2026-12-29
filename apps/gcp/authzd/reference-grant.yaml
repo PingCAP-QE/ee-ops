@@ -65,7 +65,7 @@ spec:
       kind: Backend
       name: authzd-mtls
 ---
-# Only the browser policy selects this Backend during the TiBuild rollout.
+# Both the browser and machine policies use this Backend.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
