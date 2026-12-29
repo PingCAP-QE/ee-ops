@@ -31,15 +31,13 @@ spec:
           type: RuntimeDefault
       containers:
         - name: authzd
-          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.27-10.g558a5d44@sha256:8707250d92d57a0fff7a088748ad2d5cb26680644843711aca4d0001e78eda98
+          image: ghcr.io/pingcap-qe/ee-apps/authzd:v2026.12.27-14.gf6ac73b1@sha256:cf8d7b62b783e7e2ee679bb4513a3e49e19e6d8a07e8ab4127a5374bbd710793
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           ports:
-            - name: grpc
-              containerPort: 9002
             - name: metrics
               containerPort: 9003
             - name: grpc-mtls
