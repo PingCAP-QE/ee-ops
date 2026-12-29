@@ -424,6 +424,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         pod, = [d['spec']['template'] for d in docs if d and d['kind'] == 'Deployment']
         container, = pod['spec']['containers']
         ports = {p['name']: p['containerPort'] for p in container['ports']}
+        self.assertNotIn(9002, ports.values())
         services = {d['metadata']['name']: d['spec'] for d in docs if d and d['kind'] == 'Service'}
         self.assertEqual(set(services), {'authzd-mtls'})
         service = services['authzd-mtls']
