@@ -53,7 +53,7 @@ controller:
     # but without outer `plugin` key.
     - artifact-manager-s3::https://github.com/wuhuizuo/artifact-manager-s3-plugin/releases/download/986.1-pingcap2/artifact-manager-s3-986.1-pingcap2.hpi
     - build-failure-analyzer::https://github.com/PingCAP-QE/build-failure-analyzer-plugin/releases/download/v2.4.2-jobname/build-failure-analyzer.hpi
-    - cdevents::https://github.com/dillon-zheng/cdevents-plugin/releases/download/cdevents-1-40-pingcap-2/cdevents-1-40-pingcap-2.hpi
+    - cdevents::https://github.com/ti-community-infra/cdevents-plugin/releases/download/1-63/cdevents.hpi
     - generic-webhook-trigger:2.4.2
     - google-login:109.v022b_cf87b_e5b_
     - http_request:1.25
