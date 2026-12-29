@@ -131,10 +131,18 @@ def check():
                     expected[host, route, method, "/tibuild/api/v2/devbuilds" + suffix] = [
                         {"object": "tibuild_legacy:devbuilds", "relation": "access"}
                     ]
+    # Browser metadata uses the existing Workspace Dev grant. The separate
+    # machine read capability is not granted to browser users.
+    for host in ("prow.pingcap.net", "prow.tidb.net"):
+        for method in ("GET", "HEAD", "OPTIONS"):
+            for path in ("/api/v2/me", "/api/v2/devbuilds/capabilities", "/oauth2/callback", "/logout"):
+                expected[host, "tibuild-v2-browser", method, "/tibuild" + path] = [
+                    {"object": "tibuild_scenario:dev", "relation": "access"}
+                ]
     for rule in rules:
         if rule["route"] in ("tibuild-v2-machine", "tibuild-v2-browser"):
             assert rule["mode"] == "enforce" and rule["checks"], rule["id"]
-        if rule["path"].startswith(PUBLIC + "/") or rule["path"] in (
+        if rule["route"] == "tibuild-v2-browser" or rule["path"].startswith(PUBLIC + "/") or rule["path"] in (
                 "/tibuild/api/v2/devbuilds", "/tibuild/api/v2/devbuilds/{id}"):
             key = rule["host"], rule["route"], rule["method"], rule["path"]
             assert rule["mode"] == "enforce" and rule["checks"] == expected.pop(key), key

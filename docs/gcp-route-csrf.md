@@ -46,9 +46,11 @@ publish/notification writes and can poll an individual unit. Neither account
 can rerun a build. Kubelet health probes remain anonymous.
 
 Before enabling `-cluster-only`, roll out the compatible API image with
-the existing flags. Confirm the browser metadata grant
-`capability:tibuild.devbuild.read#read`, the 8081 policy and the token
-audiences. Switch the Gateway routes, verify the scoped configuration, then
+the existing flags. Confirm that the Workspace team can access
+`tibuild_scenario:dev#access`. Browser metadata uses this existing grant,
+including the account and capabilities endpoints. The machine capabilities
+endpoint still requires `capability:tibuild.devbuild.read#read`.
+Verify the 8081 policy and the token audiences. Switch the Gateway routes, verify the scoped configuration, then
 close Gateway access to 80. Coordinate the changes during a maintenance
 window if reconciliations overlap. Roll back the routes, flags and grants
 before reverting the image.

@@ -69,7 +69,7 @@ source registration is not evidence of production activation.
 | `prow.pingcap.net/gsa-broker/api/v1` | Shared Google OIDC, JWT, Workspace and service authorization | GET only. Dedicated TLS port 9443. A verified pilot can read one pinned upstream. No credential issuance. |
 | `prow.pingcap.net/tibuild` (browser) | OIDC + CSRF + `authzd` | All four build scenarios enforce `tibuild_scenario:<scenario>#access` on list, detail, create and rerun. Dev uses verified Workspace team membership. GSA, Hotfix and Refresh use verified email grants. |
 | `prow.pingcap.net/tibuild` (`Authorization: Bearer`) | JWT + allowlist, then `authzd` | `tibuild-v2-machine-jwt`; service accounts only, then scenario access for builds and per-path checks for other APIs in OpenFGA (`apps/gcp/authzd/registry/`). `extAuth` fails closed (`failOpen: false`, 503 on error); a path the registry does not list is denied |
-| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Ingress to port 80 is limited to `infra`, `tibuild`, `chatops-lark`, and `ee-cd`. Direct builds require TokenReview and the principal allowlist for reads and writes. A separate policy admits only `eg-internal` Envoy pods to the Gateway build listener on port 8081. |
+| `tibuild/api` in-cluster (`v2-tibuild-v2.tibuild.svc`) | NetworkPolicy + service authz | Only selected workloads in `tibuild`, `chatops-lark` and `ee-cd` can reach 80. API calls require TokenReview and a per-account `allow_routes` entry. Only `eg-internal` Envoy pods can reach 8081. |
 | `prow.pingcap.net/dashboard/` | OIDC + CSRF, then backend Google ID-token validation | Existing browser/no-Key flow; browser route specs unchanged |
 | `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | **Prepared**, backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs, not yet activated |
 | `prow.pingcap.net/tekton` | OIDC + CSRF | Tekton Dashboard |
@@ -197,15 +197,12 @@ disabled checks. The low-frequency caller agreement is not a server-enforced lim
 - **`ci-dashboard` row-level authorization.** The Gateway verifies the user, but
   which repositories/jobs/spend rows a user may see is application
   authorization.
-- **`tibuild` in-service authorization.** The Gateway and `authzd` decide what a
-  machine caller may do on a path; the service keeps the per-build ownership
-  rule and the `authorization.mode` gate. Deployed modes are `enforce`
-  (`apps/gcp/tibuild/v2/external-secret-config.yaml` and
-  `apps/gcp/authzd/workload.yaml`), but an unset or misspelled mode used to be
-  read as "allow every mutation" (`PingCAP-QE/ee-apps` `tibuild/pkg/authz`).
-  That is being fixed to fail closed; until the fix ships, the configuration is
-  the only thing holding the ClusterIP path, because the NetworkPolicy above
-  does not filter yet.
+- **`tibuild` in-service authorization.** On the isolated Gateway listener,
+  TiBuild verifies the credential and preserves per-build ownership checks.
+  authzd enforces the operation grants. On the main listener,
+  `-cluster-only` requires a verified Kubernetes service account and a
+  matching route for reads and writes. See the
+  [listener and grant migration](gcp-route-csrf.md).
 - **`dl` KS3/OCI/GCS target scope.** The Gateway can require authentication, but
   bucket/registry allowlists remain in `dl` (and are already enforced for OCI
   and GCS).
@@ -238,7 +235,7 @@ service code and is therefore the fallback, not the preferred design.
 3. Browser builds share the OIDC session and CSRF policy. Bearer requests
    use the JWT policy. Both use authzd to enforce a scenario grant on every
    build operation. Other privileged APIs still require the machine route.
-4. The Gateway forwards authorized builds to the isolated listener on 8081.
+4. The Gateway forwards all authorized TiBuild API calls to port 8081.
    TiBuild verifies the credential and checks rerun ownership. Review the
    [grant migration and rollback procedure](gcp-route-csrf.md#refresh-build)
    before changing the model, registry or images.
