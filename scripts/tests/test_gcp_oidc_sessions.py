@@ -175,11 +175,12 @@ class BrowserSessions(unittest.TestCase):
     def test_approval_policy_and_route(self):
         self.withdraw_gsa()
         approval = self.approval["oidc"]
-        jwt = self.approval["jwt"]
-        provider = jwt["providers"][0]
+        jwt_config = self.approval["jwt"]
+        provider = jwt_config["providers"][0]
         grant = self.approval["authorization"]["rules"][0]
         route = self.spec("dl-approval-grants", "HTTPRoute")
         secret = self.spec("dl-approval-oidc", "ExternalSecret")
+        # Each subtest changes just one field and restores it before the next case.
         for obj, key, value in (
             (approval, "provider", {"issuer": "https://example.org"}),
             (approval, "forwardIDToken", {"header": "X-Authzd-Id-Token"}),
@@ -192,7 +193,7 @@ class BrowserSessions(unittest.TestCase):
             (route["rules"][0], "matches", []),
             (self.approval, "targetRefs", []),
             (self.approval, "targetSelectors", []),
-            (jwt, "optional", True),
+            (jwt_config, "optional", True),
             (provider, "audiences", ["another-client"]),
             (provider, "extractFrom", {"headers": [{"name": "Authorization"}]}),
             (self.approval["authorization"], "defaultAction", "Allow"),
@@ -202,7 +203,7 @@ class BrowserSessions(unittest.TestCase):
         ):
             old = obj.copy()
             obj[key] = value
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 sessions.check(self.docs, "delivery")
             obj.clear()
             obj.update(old)

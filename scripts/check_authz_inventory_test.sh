@@ -199,9 +199,9 @@ approval="$fixture/$approval_path"
 mkdir -p "$(dirname "$approval")"
 cp "$repo_root/$approval_path" "$approval"
 AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/approval.log" 2>&1
-yq 'del(.spec.authorization)' "$repo_root/$approval_path" >"$approval"
+"${YQ_BIN:-yq}" eval 'del(.spec.authorization)' "$repo_root/$approval_path" >"$approval"
 reject_browser_policy "$approval" "approval OIDC and JWT without authorization"
-yq 'del(.spec.jwt, .spec.authorization)' "$repo_root/$approval_path" >"$approval"
+"${YQ_BIN:-yq}" eval 'del(.spec.jwt) | del(.spec.authorization)' "$repo_root/$approval_path" >"$approval"
 reject_browser_policy "$approval" "approval OIDC alone"
 
 echo "PASS: authorization inventory fixture cases"
