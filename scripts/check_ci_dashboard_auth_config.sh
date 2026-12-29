@@ -144,8 +144,11 @@ require(oidc.get("disableTokenEncryption", False) is False,
 require(sorted(oidc.get("scopes", [])) == ["email", "openid", "profile"],
         "retain openid/email/profile scopes")
 require(policy.get("csrf") == {}, "retain enforcing CSRF without extra origins")
-require("jwt" not in policy and "passThroughAuthHeader" not in oidc,
-        "Dashboard browser policy must stay OIDC-only without passThroughAuthHeader")
+require("passThroughAuthHeader" not in oidc and policy.get("jwt", {}).get("optional") is False,
+        "Dashboard must require OIDC login and validation of the forwarded ID token")
+provider, = policy["jwt"]["providers"]
+require(provider.get("extractFrom") == {"headers": [{"name": "X-CI-Dashboard-ID-Token"}]},
+        "Dashboard must only extract the OIDC ID token sent to the backend")
 require(policy.get("targetRefs") == [
     {"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": name}
     for name in ("ci-dashboard", "ci-dashboard-flaky-read")

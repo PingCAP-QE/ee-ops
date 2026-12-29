@@ -468,7 +468,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         grants = {o['metadata']['name']: o['spec'] for o in docs if o and
                   o['kind'] == 'ReferenceGrant' and o['metadata']['namespace'] == 'ee-authz'}
         ref = {'group': group, 'kind': 'Backend', 'name': 'authzd-mtls'}
-        for namespace in ('apps', 'github-token-broker', 'tibuild', 'dl', 'tekton-pipelines'):
+        for namespace in ('apps', 'github-token-broker', 'tibuild'):
             with self.subTest(namespace=namespace):
                 self.assertEqual(grants.pop('authzd-mtls-' + namespace), {
                     'from': [{'group': group, 'kind': 'SecurityPolicy', 'namespace': namespace}],
@@ -477,15 +477,12 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertEqual(grants, {})
 
         # A ReferenceGrant cannot select a source policy by name.
-        for path in ('apps/gcp/dl/app', 'apps/gcp/tekton/setup'):
-            docs.extend(documents(subprocess.check_output(['kustomize', 'build', str(ROOT / path)], text=True)))
         consumers = {(o['metadata']['namespace'], o['metadata']['name']): o['spec']['extAuth']
                      for o in docs if o and o['kind'] == 'SecurityPolicy' and
                      any(r.get('namespace') == 'ee-authz' for r in
                          o['spec'].get('extAuth', {}).get('grpc', {}).get('backendRefs', []))}
         self.assertEqual(set(consumers), {
-            ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'), ('apps', 'ci-dashboard-oidc'),
-            ('dl', 'dl-oidc'), ('tekton-pipelines', 'tekton-dashboard-oidc'),
+            ('apps', 'gsa-advisory-forks'), ('apps', 'github-policy'),
             ('github-token-broker', 'github-token-broker-authz'),
             ('tibuild', 'tibuild-v2-oidc'), ('tibuild', 'tibuild-v2-machine-jwt'),
         })

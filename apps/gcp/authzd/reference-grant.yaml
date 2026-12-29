@@ -1,4 +1,4 @@
-# gsa-advisory-forks, github-policy and CI Dashboard share this Backend.
+# Both gsa-advisory-forks and github-policy use this Backend.
 # ReferenceGrant scopes the source by namespace and kind.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
@@ -38,34 +38,6 @@ spec:
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
       namespace: tibuild
-  to:
-    - group: gateway.envoyproxy.io
-      kind: Backend
-      name: authzd-mtls
----
-apiVersion: gateway.networking.k8s.io/v1beta1
-kind: ReferenceGrant
-metadata:
-  name: authzd-mtls-dl
-spec:
-  from:
-    - group: gateway.envoyproxy.io
-      kind: SecurityPolicy
-      namespace: dl
-  to:
-    - group: gateway.envoyproxy.io
-      kind: Backend
-      name: authzd-mtls
----
-apiVersion: gateway.networking.k8s.io/v1beta1
-kind: ReferenceGrant
-metadata:
-  name: authzd-mtls-tekton-pipelines
-spec:
-  from:
-    - group: gateway.envoyproxy.io
-      kind: SecurityPolicy
-      namespace: tekton-pipelines
   to:
     - group: gateway.envoyproxy.io
       kind: Backend

@@ -1,8 +1,7 @@
 # Keep the callback under the protected prefix and register its URL on
 # the internal google-oauth2-client-ee-apps OAuth client.
-# OIDC authenticates the session. authzd checks a separate OpenFGA read
-# grant for GET and HEAD. Keep every other method on this protected route
-# so authzd denies it instead of falling through to another backend.
+# Authorize only the ID token forwarded by OIDC. Keep the catch-all
+# route so writes are denied here instead of reaching another backend.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -22,30 +21,35 @@ spec:
     clientSecret:
       name: tekton-dashboard-oidc
     forwardIDToken:
-      header: X-Authzd-Id-Token
+      header: X-Tekton-ID-Token
     redirectURL: "https://%REQ(:authority)%/tekton/oauth2/callback"
     logoutPath: /tekton/logout
     scopes:
       - openid
       - email
       - profile
-  extAuth:
-    headersToExtAuth: [x-authzd-id-token, x-request-id]
-    failOpen: false
-    timeout: 2s
-    statusOnError: 503
-    contextExtensions:
-      - name: identity_mode
-        value: browser
-      - name: route_id
-        value: tekton-dashboard-browser
-      # A trusted policy constant covers every descendant of this route.
-      # The actual URL and its rewrite are unchanged.
-      - name: upstream_path
-        value: /tekton
-    grpc:
-      backendRefs:
-        - group: gateway.envoyproxy.io
-          kind: Backend
-          name: authzd-mtls
-          namespace: ee-authz
+  jwt:
+    optional: false
+    providers:
+      - name: google-tekton
+        issuer: https://accounts.google.com
+        remoteJWKS:
+          uri: https://www.googleapis.com/oauth2/v3/certs
+        audiences:
+          - 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+        extractFrom:
+          headers:
+            - name: X-Tekton-ID-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: tekton-workspace-read
+        action: Allow
+        operation:
+          methods: [GET, HEAD]
+        principal:
+          jwt:
+            provider: google-tekton
+            claims:
+              - name: hd
+                values: [pingcap.com]
