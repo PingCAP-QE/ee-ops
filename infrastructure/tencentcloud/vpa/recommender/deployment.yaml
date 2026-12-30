@@ -1,22 +1,23 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: jenkins-staging-vpa-recommender
+  namespace: infra
+  name: vpa-recommender-${VPA_ENV}
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: jenkins-staging-vpa-recommender
+      app.kubernetes.io/name: vpa-recommender-${VPA_ENV}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: jenkins-staging-vpa-recommender
+        app.kubernetes.io/name: vpa-recommender-${VPA_ENV}
     spec:
-      serviceAccountName: jenkins-staging-vpa-recommender
+      serviceAccountName: vpa-recommender-${VPA_ENV}
       imagePullSecrets:
-        - name: jenkins-staging-vpa-pull
+        - name: vpa-pull
       nodeSelector:
         compute-class: ee-application
       securityContext:
@@ -31,7 +32,10 @@ spec:
             - --vpa-object-namespace=jenkins
             - --feature-gates=InPlace=true
             - --leader-elect=false
-            - --recommender-name=jenkins-staging-vpa
+            - --recommender-name=${VPA_NAME}
+            - --recommender-interval=${VPA_INTERVAL}
+            - --target-cpu-percentile=${VPA_CPU_PERCENTILE}
+            - --cpu-histogram-decay-half-life=${VPA_CPU_HALF_LIFE}
           ports:
             - name: metrics
               containerPort: 8942
