@@ -6,3 +6,4 @@ resources:
   - pre.yaml
   - release.yaml
   - post.yaml
+  - staging-vpa.yaml

@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jenkins-staging-vpa-updater
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jenkins-staging-vpa-updater
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jenkins-staging-vpa-updater
+    spec:
+      serviceAccountName: jenkins-staging-vpa-updater
+      imagePullSecrets:
+        - name: jenkins-staging-vpa-pull
+      nodeSelector:
+        compute-class: ee-application
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: updater
+          image: cr.pingcap.net/infra/kubernetes/autoscaling/vpa-updater:1.8.1@sha256:b4a03d56131cc6f6c44cd91982b6db5961496f18b9bc24abe1c4b6160aefe04a
+          args:
+            - --vpa-object-namespace=jenkins
+            - --feature-gates=InPlace=true
+            - --leader-elect=false
+            # No webhook. Helm owns startup resources and this singleton has a zero-disruption PDB.
+            - --use-admission-controller-status=false
+            - --min-replicas=1
+            - --in-place-skip-disruption-budget=true
+            # Allow adjustments inside the recommendation interval after startup (upstream default 12h).
+            - --in-recommendation-bounds-eviction-lifetime-threshold=15m
+          ports:
+            - name: metrics
+              containerPort: 8943
+          readinessProbe:
+            httpGet:
+              path: /health-check
+              port: metrics
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health-check
+              port: metrics
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

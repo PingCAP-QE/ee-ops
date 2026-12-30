@@ -1,0 +1,25 @@
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: jenkins-staging-vpa
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: jenkins-staging
+  recommenders:
+    - name: jenkins-staging-vpa
+  updatePolicy:
+    updateMode: InPlace
+    minReplicas: 1
+  resourcePolicy:
+    containerPolicies:
+      # Preserve the Helm template's 1:2 request/limit ratio. Only CPU may change.
+      - containerName: jenkins
+        mode: Auto
+        controlledResources: [cpu]
+        controlledValues: RequestsAndLimits
+        minAllowed: {cpu: 500m}
+        maxAllowed: {cpu: "1"}
+      - containerName: "*"
+        mode: "Off"

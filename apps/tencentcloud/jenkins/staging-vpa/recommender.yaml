@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jenkins-staging-vpa-recommender
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jenkins-staging-vpa-recommender
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jenkins-staging-vpa-recommender
+    spec:
+      serviceAccountName: jenkins-staging-vpa-recommender
+      imagePullSecrets:
+        - name: jenkins-staging-vpa-pull
+      nodeSelector:
+        compute-class: ee-application
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: recommender
+          image: cr.pingcap.net/infra/kubernetes/autoscaling/vpa-recommender:1.8.1@sha256:edf874b830984d1df9d60f839874eba42de3465051922b929754edc42ea0f69b
+          args:
+            - --vpa-object-namespace=jenkins
+            - --feature-gates=InPlace=true
+            - --leader-elect=false
+            - --recommender-name=jenkins-staging-vpa
+          ports:
+            - name: metrics
+              containerPort: 8942
+          readinessProbe:
+            httpGet:
+              path: /health-check
+              port: metrics
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health-check
+              port: metrics
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
