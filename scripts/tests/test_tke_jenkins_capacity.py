@@ -34,11 +34,21 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(pool["spec"]["template"]["spec"]["expireAfter"], "Never")
         for env in ("prod", "staging"):
             cfg = load(f"apps/tencentcloud/jenkins/release/{env}/values-controller.yaml")["controller"]
-            self.assertEqual(cfg["updateStrategy"], {"type": "OnDelete"})
             self.assertEqual(cfg["nodeSelector"], {"compute-class": "ee-application"})
-            self.assertEqual(cfg["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
             self.assertTrue(cfg["podDisruptionBudget"]["enabled"])
             self.assertEqual(str(cfg["podDisruptionBudget"]["maxUnavailable"]), "0")
+
+    def test_only_staging_overrides_rollout(self):
+        for env in ("prod", "staging"):
+            release = load(f"apps/tencentcloud/jenkins/release/{env}/release.yaml")
+            controller = release["spec"]["values"]["controller"]
+            if env == "prod":
+                self.assertNotIn("updateStrategy", controller)
+                self.assertNotIn("podAnnotations", controller)
+                continue
+            self.assertEqual(controller["updateStrategy"], {"type": "OnDelete", "rollingUpdate": None})
+            self.assertEqual(controller["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
+            self.assertIsNone(controller["podAnnotations"]["karpenter.sh/do-not-evict"])
 
     def test_placement(self):
         self.check()
