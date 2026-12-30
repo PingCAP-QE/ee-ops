@@ -7,7 +7,7 @@ spec:
   refreshInterval: 1h
   secretStoreRef:
     kind: ClusterSecretStore
-    name: ee-gcp-sm
+    name: ee-gcp-sm-flux-system
   target:
     name: tencentcloud-terraform-creds
   data:

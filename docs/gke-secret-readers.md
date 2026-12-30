@@ -60,7 +60,12 @@ done < "$work/readers.tsv"
   ExternalSecret to report a fresh successful sync after the change. Verify
   critical consumers including Flux, Prow, Jenkins, GitHub token broker and
   gateway certificates.
-- For recovery restore the original store before restoring consumer references.
+- For recovery, take the original `css-ee-gcp-sm.yaml` and its Kustomization
+  entry from the revision before cutover. Restore them through Flux and wait
+  for the old store to be Ready. Revert the consumer changes, verify fresh
+  successful syncs, then remove only grants added for now-unused readers.
+  For each such binding use `gcloud secrets remove-iam-policy-binding` with the
+  exact same project, secret, role, member and condition as the added grant.
   Keep the bootstrap Secret until rollback is no longer needed. Then retire
   the GKE copy through an explicit credential review. Check the key IDs and
   remaining consumers before disabling any cloud key or project role. TKE

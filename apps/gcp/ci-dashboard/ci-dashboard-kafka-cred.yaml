@@ -9,7 +9,7 @@ metadata:
 spec:
   secretStoreRef:
     kind: ClusterSecretStore
-    name: ee-gcp-sm
+    name: ee-gcp-sm-apps
   target:
     name: ci-dashboard-kafka-cred
     creationPolicy: Owner

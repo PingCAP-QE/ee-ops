@@ -106,7 +106,7 @@ require(external["metadata"].get("namespace") == "apps"
         and external["spec"].get("target", {}).get("name") == "ci-dashboard-oidc",
         "retain the apps/ci-dashboard-oidc Secret target")
 require(external["spec"].get("secretStoreRef") == {
-    "name": "ee-gcp-sm", "kind": "ClusterSecretStore",
+    "name": "ee-gcp-sm-apps", "kind": "ClusterSecretStore",
 }, "retain the existing GCP Secret Manager store")
 extracts = external["spec"].get("dataFrom", [])
 require(len(extracts) == 1 and extracts[0].get("extract", {}).get("key")
@@ -174,7 +174,7 @@ require(api_external.get("apiVersion") == "external-secrets.io/v1"
         "API clients must have a separate apps ExternalSecret")
 require(api_external.get("spec") == {
     "refreshInterval": "1h",
-    "secretStoreRef": {"name": "ee-gcp-sm", "kind": "ClusterSecretStore"},
+    "secretStoreRef": {"name": "ee-gcp-sm-apps", "kind": "ClusterSecretStore"},
     "target": {"name": "ci-dashboard-api-clients", "creationPolicy": "Owner"},
     "dataFrom": [{"extract": {"key": "ci-dashboard-api-clients"}}],
 }, "API config must sync only the dedicated hash configuration, not OAuth/raw keys")

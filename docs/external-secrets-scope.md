@@ -1,17 +1,14 @@
-# External Secrets scope of `ClusterSecretStore/ee-gcp-sm`
+# External Secrets access by namespace
 
-`ee-gcp-sm` is a `ClusterSecretStore` backed by a single GCP Secret Manager
-service account. A store has one credential and no per-namespace or per-key
-ACL: any namespace that matches `spec.conditions[].namespaceSelector` can create
-an `ExternalSecret` against it and read **any** secret that service account can
-access. The only fine-grained control point is GCP IAM, which is why the
-namespace allowlist is a security boundary and not a convenience.
+On GKE each namespace uses its own `ee-gcp-sm-<namespace>` store and
+a dedicated Workload Identity reader in infra. Each reader needs secret-level
+access to the keys listed for that namespace. See the
+[reader rollout and IAM checks](gke-secret-readers.md). Access is shared by
+consumers within a namespace.
 
-This page records who is behind that boundary today, cluster by cluster, and how
-the namespaces are meant to be split into trust domains. It is the inventory
-step of the `ee-gcp-sm` scope reduction that closes Helix finding `4d4abbbe`;
-the store, service-account and IAM changes themselves land in follow-up pull
-requests.
+TKE and prod2 still use the shared `ee-gcp-sm` store with static credentials.
+The tables record requested keys. The cloud credential can read more than
+these keys until its IAM grants are narrowed.
 
 The prepared Dashboard `ci-dashboard-api-clients` consumer contains **only
 server-side hashes, UTC expiries and exact permissions**, not raw API keys.
@@ -30,7 +27,7 @@ path the way kustomize-controller does:
 - Flux `postBuild.substitute` variables (for example the `TEST_PODS_NAMESPACE`
   substitution that gives the Prow PR-job manifests their namespace).
 
-It then reads the allowlist from the rendered `ClusterSecretStore/ee-gcp-sm` and
+It then reads namespace restrictions from the rendered stores and
 joins it with the `ExternalSecret` objects that reference it. Paths applied by a
 source other than the in-repo `flux-system` GitRepository are not built, and a
 manifest that is reconciled twice is counted once.
@@ -49,20 +46,13 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 ## Reading the tables
 
-- **Allowlisted namespaces** — entries in the store's `namespaceSelector`.
-- **Consuming namespaces** — namespaces that actually render an `ExternalSecret`
-  against `ee-gcp-sm`. A consumer outside the allowlist would be rejected by the
-  store (`SyncFailed`); the script treats that as an error.
-- **Namespaces without consumers** — allowlisted but with nothing to pull. Each
-  of these is a namespace that can read the whole credential for no reason.
-- **Trust domain** — the store the namespace is planned to move to. `CORE` keeps
-  the existing `ee-gcp-sm`; `CI`, `JENKINS`, `JENKINS-AGENTS` and `APP` get their
-  own GCP service account on the GKE clusters. `JENKINS` is the controller
-  namespace only: the per-repo `jenkins-*` agent namespaces are the separate
-  `JENKINS-AGENTS` domain, whose identity and store come from the External
-  Secrets work in `pingcap-qe/ee-infra` rather than from this repository.
-  `unassigned` means the namespace is not part of the split yet and needs a
-  decision before the migration, not a guess.
+- **Allowlisted namespaces** are the union of the store namespace restrictions.
+- **Consuming namespaces** have at least one rendered ExternalSecret referencing
+  a tracked store. On GKE every reference must name that namespace's own store.
+- **Namespaces without consumers** are allowed to use a store but have no
+  matching consumer in the rendered tree.
+- **Trust domain** groups related consumers for reporting. Each GKE namespace
+  remains an independent authorization boundary.
 - **Counts** — the `ExternalSecrets` column counts objects, so the same
   ExternalSecret name in two namespaces counts twice. The secret column counts
   distinct GCP secret names, and one ExternalSecret may pull several, so the two
@@ -142,17 +132,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 ### Planned trust domains
 
-#### `gcp`
-
-| Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
-| :--- | :--- | :--- | ---: | ---: |
-| CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 14 | 13 |
-| CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 26 | 24 |
-| JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
-| JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
-| APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 21 | 27 |
-
-`JENKINS-AGENTS` is served by an identity and store owned by the External Secrets work in `pingcap-qe/ee-infra`; this repository does not create that store. `JENKINS` is the controller namespace only.
+`gcp` uses one `ee-gcp-sm-<namespace>` store per consumer namespace. The trust domain labels above do not confer shared access.
 
 #### `tencentcloud`
 
@@ -292,7 +272,7 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 
 ### ExternalSecrets using other stores
 
-Outside this inventory because they do not go through `ee-gcp-sm`:
+These consumers use stores outside the `ee-gcp-sm` inventory:
 
 - `gcp`: `SecretStore/gcp-sm-github-actions` × 8
 
@@ -300,10 +280,3 @@ Outside this inventory because they do not go through `ee-gcp-sm`:
 
 - Allowlists match consumption and every namespace has a trust domain.
 <!-- END GENERATED: eso-scope -->
-
-## Related
-
-- Helix finding `4d4abbbe` — the reported over-broad `ee-gcp-sm` scope this
-  inventory answers.
-- `pingcap-qe/ee-infra` — declarative GSA/IAM for the store credentials and the
-  secret-level bindings the migration will rely on.

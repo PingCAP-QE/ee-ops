@@ -71,7 +71,7 @@ def check_member(policy, secret, member, names):
             and not ({"targetRef", "targetSelectors"} & policy.keys()), f"{ref}: unexpected target or CSRF")
     require(secret == {
         "refreshInterval": "1h",
-        "secretStoreRef": {"name": "ee-gcp-sm", "kind": "ClusterSecretStore"},
+        "secretStoreRef": {"name": f"ee-gcp-sm-{member[0]}", "kind": "ClusterSecretStore"},
         "target": {"name": ref, "creationPolicy": "Owner"},
         "dataFrom": [{"extract": {"key": "google-oauth2-client-ee-apps"}}],
     }, f"{ref}: unexpected OAuth client source")

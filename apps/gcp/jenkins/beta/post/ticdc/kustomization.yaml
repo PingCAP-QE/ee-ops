@@ -4,3 +4,9 @@ namespace: jenkins-ticdc
 resources:
   - namespace.yaml
   - ../_base
+patches:
+  - target: {kind: ExternalSecret, name: ci-registry-auth}
+    patch: |-
+      - op: replace
+        path: /spec/secretStoreRef/name
+        value: ee-gcp-sm-jenkins-ticdc

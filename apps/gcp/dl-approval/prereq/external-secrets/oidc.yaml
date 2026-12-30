@@ -13,7 +13,7 @@ metadata:
 spec:
   refreshInterval: 1h
   secretStoreRef:
-    name: ee-gcp-sm
+    name: ee-gcp-sm-dl-approval
     kind: ClusterSecretStore
   target:
     name: dl-approval-oidc

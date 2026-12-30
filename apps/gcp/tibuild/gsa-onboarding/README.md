@@ -37,9 +37,8 @@ not add or alter registrations.
 | `gsa__onboarding__invitation_pat` | `gsa-invitations/token` |
 | `github__ti_security_bot__pat` | `gsa-source/token` |
 
-The existing `ClusterSecretStore/ee-gcp-sm` and its namespace allowlist are
-unchanged. This follows the current shared secret-management trust boundary;
-it does not create per-advisory or cross-workload isolation. Restrict ordinary
+The `ee-gcp-sm-tibuild` store is restricted to the tibuild namespace.
+Its reader is shared by workloads within that namespace. Restrict ordinary
 operator access to sensitive credentials and never put token values or real
 advisory registrations into this public repository.
 

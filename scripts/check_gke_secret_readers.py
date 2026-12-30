@@ -18,6 +18,8 @@ def readers(records, objects):
         name = obj["metadata"]["name"]
         if obj["kind"] == "ServiceAccount" and name.startswith("eso-"):
             accounts[name] = obj
+        if obj["kind"] == "ClusterSecretStore" and name == STORE:
+            raise ValueError("GKE must not expose the shared store")
         if obj["kind"] == "ClusterSecretStore" and name.startswith(STORE + "-"):
             stores[name] = obj["spec"]
 
@@ -27,8 +29,9 @@ def readers(records, objects):
         if row["cluster"] != "gcp" or row["store_kind"] != "ClusterSecretStore":
             continue
         ns = row["namespace"]
-        if row["store_name"] != STORE or row["find"] or not row["keys"]:
-            raise ValueError(f"{ns}/{row['name']}: expected explicit keys on {STORE}")
+        expected = STORE + "-" + ns
+        if row["store_name"] != expected or row["find"] or row["source_override"] or not row["keys"]:
+            raise ValueError(f"{ns}/{row['name']}: expected explicit keys on {expected}")
         namespaces.add(ns)
         for key in row["keys"]:
             if not re.fullmatch(r"[a-zA-Z0-9_-]+", key):

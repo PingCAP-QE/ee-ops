@@ -9,7 +9,7 @@ metadata:
 spec:
   secretStoreRef:
     kind: ClusterSecretStore
-    name: ee-gcp-sm
+    name: ee-gcp-sm-tibuild
   target:
     name: tibuild-v2-tidbcloud-config
     creationPolicy: Owner
