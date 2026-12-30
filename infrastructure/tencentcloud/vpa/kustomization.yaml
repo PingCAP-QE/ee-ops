@@ -5,3 +5,4 @@ resources:
   - common.yaml
   - updater.yaml
   - recommender-staging.yaml
+  - recommender-prod.yaml
