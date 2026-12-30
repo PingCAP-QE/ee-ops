@@ -23,7 +23,7 @@ spec:
   values:
     mountSecret: true
     secretFiles: false # We are in charge of managing it(the secret `zot-secret`)
-    # The config is rendered by External Secrets into the Secret `zot-mirror-allowlist`
+    # The config is rendered by External Secrets into the Secret `zot-mirror-config`
     # (see pre/external-secrets.yaml) and mounted below, so the chart must not
     # mount its own ConfigMap.
     mountConfig: false
@@ -31,7 +31,7 @@ spec:
     extraVolumes:
       - name: zot-config
         secret:
-          secretName: zot-mirror-allowlist
+          secretName: zot-mirror-config
     extraVolumeMounts:
       - name: zot-config
         mountPath: /etc/zot/config.json
