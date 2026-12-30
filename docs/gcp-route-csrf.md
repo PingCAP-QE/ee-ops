@@ -93,18 +93,28 @@ requires `capability:tibuild.devbuild.read#read`.
 
    | Google service account | Scenario objects | Compatibility object |
    | --- | --- | --- |
-   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa` | `tibuild_legacy:devbuilds` |
-   | `tcms-tibuild-client` | `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
+   | `tirelease-tibuild-client` | `tibuild_scenario:hotfix`, `tibuild_scenario:gsa`, `tibuild_scenario:dev` | `tibuild_legacy:devbuilds` |
+   | `tcms-tibuild-client` | `tibuild_scenario:dev` | None |
+
+   TiRelease creates and polls failpoint builds in Dev and reads historical
+   TICI builds there. Before deploying the TiRelease scenario client, sync
+   the Dev grant to OpenFGA and verify that its service account can read
+   an existing Dev build at `GET /tibuild/api/v2/builds/dev/{id}`.
 
    Neither receives Refresh. The compatibility grant allows machine GET and
    POST on `/api/v2/devbuilds` and GET on `/api/v2/devbuilds/{id}`. It is
    independent of the new scenario URLs and includes Dev, Hotfix and GSA
-   through the legacy parameters. In particular TiRelease can toggle
-   `isHotfix` and TCMS can query `hotfix=true`. Revoke this grant after
-   migrating each client. The legacy API excludes Refresh and rerun.
+   through the legacy parameters. Only TiRelease retains this grant until
+   it migrates. The legacy API excludes Refresh and rerun.
+
+   [TCMS #6857](https://github.com/PingCAP-QE/test-infra/pull/6857) uses
+   `/api/v2/builds/dev` for create, list and detail. Keep its Dev grant
+   and revoke its `tibuild_legacy:devbuilds` tuple. Restore that tuple
+   before rolling back to a TCMS client that uses the old API.
+
    Browser clients must use scenario URLs. Product metadata at
    `/api/v2/devbuilds/capabilities` retains its existing read policy.
-   Generate the five tuples offline from ee-ops with the verified Google
+   Generate the machine grants offline from ee-ops with the verified Google
    `sub` values as strings. Merge this array into the private snapshot,
    replacing only the two clients’ build grants. Never use the fragment as
    a complete snapshot.
@@ -123,8 +133,13 @@ requires `capability:tibuild.devbuild.read#read`.
      --object-type tibuild_scenario,tibuild_legacy --relation browser_builder,machine_builder --dry-run
    ```
 
-   Before resuming traffic, verify both clients can read and create via the
-   old API. Test each scenario URL against the matrix above, including denials.
+   When migrating both clients, expect one addition (TiRelease Dev) and
+   one deletion (TCMS legacy). If TCMS legacy access has already been
+   revoked, expect only the TiRelease addition. Check for unrelated changes.
+
+   Verify TCMS can list, read and create Dev builds and is denied on legacy
+   build routes. Verify TiRelease can still read and create via the old API.
+   Test each scenario URL against the matrix above, including denials.
    Verify a legacy-only identity cannot call scenario URLs and a scenario-only
    identity cannot use the old API.
 

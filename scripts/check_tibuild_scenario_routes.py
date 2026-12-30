@@ -80,6 +80,26 @@ def check_listeners():
     }
 
 
+def check_machine_grants():
+    # Synthetic Google subjects. TCMS migrated to Dev, TiRelease still needs legacy access.
+    tirelease, tcms = "111111111111111111111", "222222222222222222222"
+    grants = json.loads(subprocess.check_output([
+        "jq", "-n", "--arg", "tirelease", tirelease, "--arg", "tcms", tcms,
+        "-f", str(ROOT / "scripts/tibuild_machine_grants.jq"),
+    ]))
+    expected = {
+        tirelease: {
+            "tibuild_scenario:dev", "tibuild_scenario:hotfix", "tibuild_scenario:gsa", "tibuild_legacy:devbuilds",
+        },
+        tcms: {"tibuild_scenario:dev"},
+    }
+    assert len(grants) == sum(map(len, expected.values())), grants
+    for subject, objects in expected.items():
+        for obj in objects:
+            grant = {"user": f"workload:google/sub/{subject}", "relation": "machine_builder", "object": obj}
+            assert grant in grants, grant
+
+
 def check():
     check_listeners()
     path = TIBUILD / "scenario-browser.yaml"
@@ -152,4 +172,5 @@ def check():
 
 if __name__ == "__main__":
     check()
-    print("PASS: TiBuild API paths require authzd and a Gateway-only backend")
+    check_machine_grants()
+    print("PASS: TiBuild scenario routes and machine grants match the access policy")
