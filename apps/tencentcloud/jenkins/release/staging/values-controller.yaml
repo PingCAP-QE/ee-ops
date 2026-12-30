@@ -7,7 +7,6 @@ controller:
 
   nodeSelector:
     compute-class: ee-application
-    karpenter.sh/nodepool: ee-application
 
   podAnnotations:
     karpenter.sh/do-not-disrupt: "true"

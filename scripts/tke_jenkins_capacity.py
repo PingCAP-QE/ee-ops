@@ -5,8 +5,7 @@ import subprocess
 
 CONTEXT = "tke-pingcap-cicd"
 ZONE = "topology.com.tencent.cloud.csi.cbs/zone"
-POOL = "ee-application"
-SELECTOR = {"compute-class": POOL, "karpenter.sh/nodepool": POOL}
+SELECTOR = {"compute-class": "ee-application"}
 IMAGE = "docker.io/library/alpine@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659"
 
 
@@ -66,7 +65,7 @@ def verify(pod, node, claims, zone):
     require(not any(t["effect"] in ("NoSchedule", "NoExecute")
                     for t in node["spec"].get("taints", [])), "node tainted")
     require(all(node["metadata"]["labels"].get(k) == v
-                for k, v in {**SELECTOR, ZONE: zone}.items()), "wrong pool or zone")
+                for k, v in {**SELECTOR, ZONE: zone}.items()), "wrong compute class or zone")
     matches = [c for c in claims if c.get("status", {}).get("nodeName") == node["metadata"]["name"]]
     require(len(matches) == 1 and ready(matches[0]) and matches[0]["spec"].get("expireAfter") == "Never",
             "missing, expiring, deleting or unhealthy NodeClaim")

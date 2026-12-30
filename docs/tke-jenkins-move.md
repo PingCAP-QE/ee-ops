@@ -1,9 +1,11 @@
 # Moving a singleton TKE Jenkins controller
 
 Use one approved maintenance window per controller. Start with staging.
-The pool already uses `expireAfter: Never` for new claims. An old claim with
-a deletion timestamp cannot be repaired by changing the pool or by restarting
-the JVM. Keep its PDB, the existing drift hold and Karpenter finalizers intact.
+The controller and reservation select `compute-class: ee-application`.
+The reservation also selects the bound PVC's CBS zone. Check the actual
+NodeClaim for readiness and `expireAfter: Never` regardless of pool name.
+Changing the pool or restarting the JVM cannot undo a pending NodeClaim
+deletion. Keep the controller PDB, drift hold and Karpenter finalizers intact.
 The separate dashboard watcher has its own lifecycle.
 
 ## Before downtime

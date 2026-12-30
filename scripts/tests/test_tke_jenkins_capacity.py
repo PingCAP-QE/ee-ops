@@ -21,7 +21,7 @@ class CapacityTest(unittest.TestCase):
     def setUp(self):
         self.pod = healthy("reserve")
         self.node = healthy("landing")
-        self.node["metadata"]["labels"] = {**capacity.SELECTOR, capacity.ZONE: "here"}
+        self.node["metadata"]["labels"] = {"compute-class": "ee-application", capacity.ZONE: "here"}
         self.claim = healthy("claim")
         self.claim["status"]["nodeName"] = "landing"
         self.claim["spec"]["expireAfter"] = "Never"
@@ -35,7 +35,7 @@ class CapacityTest(unittest.TestCase):
         for env in ("prod", "staging"):
             cfg = load(f"apps/tencentcloud/jenkins/release/{env}/values-controller.yaml")["controller"]
             self.assertEqual(cfg["updateStrategy"], {"type": "OnDelete"})
-            self.assertEqual(cfg["nodeSelector"], capacity.SELECTOR)
+            self.assertEqual(cfg["nodeSelector"], {"compute-class": "ee-application"})
             self.assertEqual(cfg["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
             self.assertTrue(cfg["podDisruptionBudget"]["enabled"])
             self.assertEqual(str(cfg["podDisruptionBudget"]["maxUnavailable"]), "0")
@@ -49,6 +49,24 @@ class CapacityTest(unittest.TestCase):
             del obj["metadata"]["deletionTimestamp"]
         self.claim["spec"]["expireAfter"] = "168h"
         with self.assertRaises(SystemExit):
+            self.check()
+
+    def test_compute_class_is_independent_of_pool_name(self):
+        labels = self.node["metadata"]["labels"]
+        self.check()
+        labels["karpenter.sh/nodepool"] = "another-application-pool"
+        self.check()
+        labels["karpenter.sh/nodepool"] = "ee-application"
+        labels["compute-class"] = "ci-worker"
+        with self.assertRaises(SystemExit):
+            self.check()
+
+    def test_require_one_ready_non_expiring_claim(self):
+        for claims in ([], [self.claim, self.claim]):
+            with self.assertRaisesRegex(SystemExit, "NodeClaim"):
+                capacity.verify(self.pod, self.node, claims, "here")
+        self.claim["status"]["conditions"][0]["status"] = "False"
+        with self.assertRaisesRegex(SystemExit, "NodeClaim"):
             self.check()
 
     def test_reject_disruption_and_wrong_zone(self):
@@ -66,7 +84,7 @@ class CapacityTest(unittest.TestCase):
         pv = {"spec": {"nodeAffinity": {"required": {"nodeSelectorTerms": terms}}}}
         for name, cpu, mem in (("jenkins", "8", "16Gi"), ("jenkins-staging", "1", "4Gi")):
             spec = capacity.reserve(name, capacity.volume_zone(pv))["spec"]
-            self.assertEqual(spec["nodeSelector"][capacity.ZONE], "here")
+            self.assertEqual(spec["nodeSelector"], {"compute-class": "ee-application", capacity.ZONE: "here"})
             self.assertNotIn("volumes", spec)
             self.assertFalse(spec["automountServiceAccountToken"])
             self.assertEqual(spec["containers"][0]["resources"]["requests"], {"cpu": cpu, "memory": mem})
