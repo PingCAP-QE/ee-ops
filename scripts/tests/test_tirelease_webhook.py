@@ -20,10 +20,11 @@ class TiReleaseWebhookTest(unittest.TestCase):
         self.assertEqual(spec['hostnames'], [host])
         self.assertEqual(spec['parentRefs'], [
             {'kind': 'Gateway', 'name': 'external-https', 'namespace': 'infra'}])
-        rule, = spec['rules']
-        self.assertEqual(rule['backendRefs'], [{'name': 'tirelease-webhook', 'port': 80}])
-        self.assertNotIn('filters', rule)
-        self.assertEqual(rule['timeouts'], {'request': '60s'})
+        rules = spec['rules']
+        self.assertEqual(len(rules), 3)
+        for rule in rules:
+            self.assertEqual(rule['backendRefs'], [{'name': 'tirelease-webhook', 'port': 80}])
+            self.assertNotIn('filters', rule)
 
         github = {'X-Hub-Signature-256': '^sha256=[0-9a-fA-F]+$'}
         jira = {'Authorization': '(?i)^Bearer +[^[:space:],]+$'}
@@ -43,7 +44,17 @@ class TiReleaseWebhookTest(unittest.TestCase):
             ('POST', '/feishu/connector/table/records'): connector,
             ('GET', '/feishu/connector/meta.json'): {},
         }
-        self.assertCountEqual(rule['matches'], [
+        timeouts = {
+            '/webhook/feishu/connector/table/meta': '120s',
+            '/webhook/feishu/connector/table/records': '300s',
+        }
+        self.assertCountEqual(
+            [(rule['timeouts'], match['path']['value'])
+             for rule in rules for match in rule['matches']],
+            [({'request': timeouts.get('/webhook' + suffix, '60s')}, '/webhook' + suffix)
+             for _, suffix in expected])
+        matches = [match for rule in rules for match in rule['matches']]
+        self.assertCountEqual(matches, [
             {'method': method, 'path': {'type': 'Exact', 'value': '/webhook' + suffix},
              **({'headers': [{'name': k, 'type': 'RegularExpression', 'value': v}
                              for k, v in headers.items()]} if headers else {})}
