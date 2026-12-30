@@ -1,0 +1,46 @@
+# Native Tekton events have no shared signature. Match the controller, not
+# arbitrary TaskRuns. The Prow job labels are reserved at Pod admission.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudevents-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudevents-server
+      app.kubernetes.io/instance: cloudevents-server
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 80}
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tekton-pipelines
+          podSelector:
+            matchLabels:
+              app: tekton-pipelines-controller
+              app.kubernetes.io/part-of: tekton-pipelines
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: prow-test-pods
+          podSelector:
+            matchLabels:
+              created-by-prow: "true"
+              prow.k8s.io/type: periodic
+              prow.k8s.io/job: periodic-collect-case-runs-cse
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: prow-test-pods
+          podSelector:
+            matchLabels:
+              created-by-prow: "true"
+              prow.k8s.io/refs.org: tikv
+              prow.k8s.io/refs.repo: pd
+            matchExpressions:
+              - key: prow.k8s.io/type
+                operator: In
+                values: [presubmit, batch]
+              - key: prow.k8s.io/job
+                operator: In
+                values: [pull-unit-test-next-gen-1, pull-unit-test-next-gen-2, pull-unit-test-next-gen-3]

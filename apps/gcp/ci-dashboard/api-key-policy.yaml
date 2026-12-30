@@ -1,0 +1,23 @@
+# The header selects a machine route even when empty. Reject malformed keys
+# here. Dashboard still verifies the hash, expiry and per-client path grant.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: ci-dashboard-api-key
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ci-dashboard-key-read
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: ci-dashboard-key-pages
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: dashboard-key-read
+        action: Allow
+        operation:
+          methods: [GET]
+        cel: "size(request.headers['x-ci-dashboard-api-key']) == 43 && request.headers['x-ci-dashboard-api-key'].matches('^[A-Za-z0-9_-]+$')"

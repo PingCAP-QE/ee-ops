@@ -6,3 +6,4 @@ resources:
   - external-secret.yaml
   - kafka-ca.yaml
   - release.yaml
+  - networkpolicy.yaml

@@ -35,6 +35,8 @@ peers. Keep webhook HMAC and application authentication in place.
 | prow Pods | ee-cd, `eventlistener=github` | TCP 8080 egress | Other listeners, build Pods, other namespaces/ports |
 | ee-cd, Task `pingcap-deliver-images` | ee-cd, `eventlistener=notify` | TCP 8080 ingress | Same label in another namespace, other TaskRun Pods |
 | ee-cd, Task `pingcap-deliver-binaries` | ee-cd, `eventlistener=harbor` | TCP 8080 ingress | Other TaskRun Pods and other listener ports |
+| tekton-pipelines controller | cs, cloudevents-server | TCP 80 ingress | TaskRun Pods and other controllers |
+| Prow CSE collector and tikv/pd unit test shards 1–3 | cs, cloudevents-server | TCP 80 ingress | Other Prow jobs and other namespaces |
 | Internal Envoy gateway in infra | Prow tichi-web | TCP 3000 [#3186](https://github.com/PingCAP-QE/ee-ops/pull/3186) | Other infra callers and other Pod targets |
 | infra | dl-approval | TCP 8080 on the Pod behind Service port 80 [#3185](https://github.com/PingCAP-QE/ee-ops/pull/3185) | Health port 8081 |
 | Native GKE global LB proxies | dl-public | TCP 80 from `35.191.0.0/16`, `130.211.0.0/22` | dl-management, arbitrary client CIDRs, other ports |
@@ -44,6 +46,20 @@ The callback targets are defaults in ci's `tekton/v1/tasks/delivery/` Tasks,
 used by `tekton/v1/pipelines/pingcap-build-package-linux.yaml` without overriding
 the callback URLs. Dedicated callback policies retain ee-cd's default-deny
 for build Pods and do not open every EventListener to all TaskRuns.
+
+The two delivery listeners accept only the corresponding Task. Kyverno
+reserves their labels for controller-created `tibuild-publisher` Pods and
+prevents assigning the labels by patching another Pod. The GitHub and
+TiBuild listeners still verify HMAC.
+
+CloudEvents accepts unsigned HTTP from the native Tekton controller and the
+four reporting jobs. The Prow controller assigns the job labels at creation
+(including Tide batches for PD). Both NetworkPolicies and admission must
+remain enabled. This limits who can connect. It cannot attest individual
+payloads from a permitted job, including code under test, or isolate a
+compromised node. Keep the service internal. Before reactivating GKE Jenkins
+or adding a producer, verify its Pod identity and update the allowlist and
+negative tests. Check fresh connections and successful ingestion after sync.
 
 `dl-public` attaches to `infra/external-https`, whose live GatewayClass is
 `gke-l7-global-external-managed`. Traffic reaches the backend directly.

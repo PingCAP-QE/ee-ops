@@ -447,3 +447,19 @@ spec:
   containers:
     - name: test
       image: busybox
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pd-report
+  namespace: prow-test-pods
+  labels:
+    created-by-prow: "true"
+    prow.k8s.io/type: presubmit
+    prow.k8s.io/job: pull-unit-test-next-gen-1
+    prow.k8s.io/refs.org: tikv
+    prow.k8s.io/refs.repo: pd
+spec:
+  serviceAccountName: default
+  containers:
+    - {name: test, image: busybox}

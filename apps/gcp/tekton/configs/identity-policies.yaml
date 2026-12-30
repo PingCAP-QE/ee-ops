@@ -187,3 +187,36 @@ spec:
               e.valueFrom.secretKeyRef.name != 'image-release-cred')))
         )
       message: Keep the release secret on controller-created oci-writer pods.
+---
+# NetworkPolicy peers match Task labels. bind-tekton-pod-identities already
+# reserves the immutable publisher SA for controller-created TaskRun Pods.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: bind-delivery-senders
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ee-cd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: task
+      expression: "object.metadata.?labels.orValue({})[?'tekton.dev/task'].orValue('')"
+  validations:
+    - expression: |
+        !(variables.task in ['pingcap-deliver-binaries', 'pingcap-deliver-images']) ||
+        (object.spec.?serviceAccountName.orValue('') == 'tibuild-publisher' &&
+          (request.operation == 'CREATE' ||
+            variables.task == oldObject.metadata.?labels.orValue({})[?'tekton.dev/task'].orValue('')))
+      message: Only publisher Pods for the original delivery Task can send delivery callbacks.

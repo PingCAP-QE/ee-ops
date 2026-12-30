@@ -139,6 +139,9 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("release.yaml", "dev bypass", lambda d: d["spec"]["values"]["env"].append({"name": "CI_DASHBOARD_AUTH_DISABLED", "value": "true"})),
             ("release.yaml", "wrong client", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_CLIENT_ID")["valueFrom"]["secretKeyRef"].update(key="other")),
             ("release.yaml", "wildcard domain", lambda d: next(e for e in d["spec"]["values"]["env"] if e["name"] == "CI_DASHBOARD_OIDC_HOSTED_DOMAINS").update(value="*")),
+            ("api-key-policy.yaml", "accept malformed keys", lambda d:
+             d["spec"]["authorization"]["rules"][0].update(cel="true")),
+            ("api-key-policy.yaml", "missing key route", lambda d: d["spec"]["targetRefs"].pop()),
             ("security-policy.yaml", "wrong header", lambda d: d["spec"]["oidc"]["forwardIDToken"].update(header="X-Email")),
             ("security-policy.yaml", "passThrough", lambda d: d["spec"]["oidc"].update(passThroughAuthHeader=True)),
             ("security-policy.yaml", "optional JWT", lambda d: d["spec"]["jwt"].update(optional=True)),
@@ -187,8 +190,9 @@ class DashboardAuthConfigTest(unittest.TestCase):
             ("unapproved host", lambda d: d["spec"]["hostnames"].append("other.invalid")),
             ("wrong gateway", lambda d: d["spec"]["parentRefs"][0].update(name="other")),
             ("wrong backend", lambda d: d["spec"]["rules"][0]["backendRefs"][0].update(name="other")),
-            ("no exemption", lambda d: d["metadata"].pop("annotations")),
-            ("pending", lambda d: d["metadata"]["annotations"].update({"authz.pingcap.net/pending": "later"})),
+            ("policy exemption", lambda d: d["metadata"].update(
+                annotations={"authz.pingcap.net/exempt": "bypass"})),
+            ("pending", lambda d: d["metadata"].setdefault("annotations", {}).update({"authz.pingcap.net/pending": "later"})),
             ("wrong identity", lambda d: d["metadata"].update(name="renamed")),
         ]
         for route in ("api-key-read-route.yaml", "api-key-pages-route.yaml"):
@@ -228,7 +232,7 @@ class DashboardAuthConfigTest(unittest.TestCase):
             cases += [
                 ("HTTPRoute", name, "/spec/rules/0/matches/0/headers/0/value", ".+"),
                 ("HTTPRoute", name, "/spec/rules/0/matches/0/headers", []),
-                ("HTTPRoute", name, "/metadata/annotations", {}),
+                ("HTTPRoute", name, "/metadata/annotations", {"authz.pingcap.net/exempt": "bypass"}),
                 ("HTTPRoute", name, "/spec/hostnames/1", "other.invalid"),
             ]
         for kind, name, path, value in cases:

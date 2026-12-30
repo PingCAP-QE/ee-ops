@@ -680,3 +680,15 @@ spec:
     - { pipelineTaskName: deliver-binaries, serviceAccountName: tibuild-publisher }
     - { pipelineTaskName: deliver-images, serviceAccountName: tibuild-publisher }
     - { pipelineTaskName: ga-tag-oci-artifacts, serviceAccountName: tibuild-publisher }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fake-delivery
+  namespace: ee-cd
+  labels:
+    tekton.dev/task: pingcap-deliver-images
+spec:
+  serviceAccountName: default
+  containers:
+    - {name: step, image: busybox}
