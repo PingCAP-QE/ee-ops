@@ -43,16 +43,6 @@ controller:
     # (linux/amd64 61d70798..., linux/arm64 63d481b5...). Pinning the digest keeps
     # the runtime reproducible if the tag is ever repushed.
     tag: "2.580.3-jdk25@sha256:4d85f6cf5a8939647921564952d12a5a761f32a3bc520c2f4e5c3cafa7ea660f"
-  # Set the installer CPU independently so it cannot pin a scaled-down Pod
-  # to the controller's startup request. Keep the existing memory budget.
-  initContainerResources:
-    requests:
-      cpu: "500m"
-      memory: 4Gi
-    limits:
-      cpu: "2"
-      memory: 4Gi
-
   resources:
     requests:
       cpu: "1"

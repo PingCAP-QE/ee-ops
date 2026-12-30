@@ -20,21 +20,25 @@ class JenkinsInitTest(unittest.TestCase):
                    x["metadata"]["name"].startswith("jenkins-release-values-")]
         for name, env, cpu, request, limit in (
             ("jenkins-staging", "staging", "500m", "1", "2"),
-            ("jenkins", "prod", "1", "4", "8"),
+            ("jenkins", "prod", None, "4", "8"),
         ):
             hr, = [x["spec"] for x in objects if x["kind"] == "HelmRelease" and
                    x["metadata"]["name"] == name]
-            self.assertNotIn("initContainerResources", hr["values"]["controller"])
+            inline = hr["values"]["controller"]
             matches = []
             for ref in hr["valuesFrom"]:
                 self.assertEqual(ref["name"], secret["metadata"]["name"])
                 data = base64.b64decode(secret["data"][ref["valuesKey"]])
                 controller = yaml_json(data).get("controller", {})
-                if "initContainerResources" in controller:
+                self.assertNotIn("initContainerResources", controller)
+                if "resources" in controller:
                     matches.append((ref["valuesKey"], controller))
             (key, cfg), = matches
             self.assertEqual(key, env + "-values1.yaml")
-            init = cfg["initContainerResources"]
+            if env == "prod":
+                self.assertNotIn("initContainerResources", inline)
+                continue
+            init = inline["initContainerResources"]
             main = cfg["resources"]
             for field, main_cpu, init_cpu in (("requests", request, cpu), ("limits", limit, "2")):
                 self.assertEqual(main[field]["cpu"], main_cpu)
