@@ -1,0 +1,28 @@
+# The existing recommender can already create checkpoints. Restrict subsequent
+# writes to this VPA's status and the checkpoints for its two containers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-prod-vpa
+rules:
+  - apiGroups: [autoscaling.k8s.io]
+    resources: [verticalpodautoscalers/status]
+    resourceNames: [jenkins-prod-vpa]
+    verbs: [get, patch]
+  - apiGroups: [autoscaling.k8s.io]
+    resources: [verticalpodautoscalercheckpoints]
+    resourceNames: [jenkins-prod-vpa-jenkins, jenkins-prod-vpa-config-reload]
+    verbs: [patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-prod-vpa
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-prod-vpa
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-staging-vpa-recommender
+    namespace: jenkins

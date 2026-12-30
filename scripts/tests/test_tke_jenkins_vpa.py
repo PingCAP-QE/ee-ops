@@ -1,4 +1,4 @@
-"""Exercise the Flux entry point and the rendered staging VPA, including effective RBAC."""
+"""Check the Flux entry points, rendered Jenkins VPA policies and RBAC."""
 import hashlib
 import json
 from pathlib import Path
@@ -116,3 +116,47 @@ class StagingVPATest(unittest.TestCase):
                 keys = (NAME + "-jenkins", NAME + "-config-reload")
                 self.assertEqual(writes, {("verticalpodautoscalers/status", "patch", (NAME,)),
                                           (cp, "create", ()), (cp, "patch", keys), (cp, "delete", keys)})
+
+
+class ProductionVPATest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.name = "jenkins-prod-vpa"
+        cls.flux = render(ROOT)["Kustomization", cls.name]["spec"]
+        cls.resources = render(cls.flux["path"])
+        cls.staging = render(ROOT / "staging-vpa")
+
+    def test_reuse_recommender_without_a_production_writer(self):
+        self.assertEqual(self.flux["dependsOn"], [{"name": NAME}])
+        self.assertTrue(self.flux["prune"])
+        self.assertEqual(set(self.resources), {
+            ("VerticalPodAutoscaler", self.name),
+            ("Role", self.name), ("RoleBinding", self.name),
+        })
+        for obj in self.resources.values():
+            self.assertEqual(obj["metadata"]["namespace"], "jenkins")
+        policy = self.resources["VerticalPodAutoscaler", self.name]["spec"]
+        self.assertEqual(policy["targetRef"], {
+            "apiVersion": "apps/v1", "kind": "StatefulSet", "name": "jenkins"})
+        self.assertEqual(policy["recommenders"], [{"name": NAME}])
+        self.assertEqual(policy["updatePolicy"], {"updateMode": "Off"})
+        self.assertEqual(policy["resourcePolicy"]["containerPolicies"], [
+            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
+             "controlledValues": "RequestsOnly"},
+            {"containerName": "*", "mode": "Off"},
+        ])
+
+    def test_only_recommender_may_write_production_status_and_checkpoints(self):
+        binding = self.resources["RoleBinding", self.name]
+        pod = self.staging["Deployment", NAME + "-recommender"]["spec"]["template"]["spec"]
+        self.assertEqual(binding["roleRef"], {
+            "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": self.name})
+        self.assertEqual(binding["subjects"], [
+            {"kind": "ServiceAccount", "name": pod["serviceAccountName"], "namespace": "jenkins"}])
+        self.assertCountEqual(self.resources["Role", self.name]["rules"], [
+            {"apiGroups": ["autoscaling.k8s.io"], "resources": ["verticalpodautoscalers/status"],
+             "resourceNames": [self.name], "verbs": ["get", "patch"]},
+            {"apiGroups": ["autoscaling.k8s.io"], "resources": ["verticalpodautoscalercheckpoints"],
+             "resourceNames": [self.name + "-jenkins", self.name + "-config-reload"],
+             "verbs": ["patch", "delete"]},
+        ])

@@ -35,7 +35,7 @@ jobs:
           sh -n apps/tencentcloud/zot/config/merge-config.sh
           YQ_BINARY="$RUNNER_TEMP/yq-zot" \
             python3 -m unittest discover -s scripts/tests -p test_zot_yaml.py -v
-      - name: Check staging Jenkins VPA isolation
+      - name: Check Jenkins VPA isolation
         if: matrix.path == 'apps'
         run: python3 -m unittest discover -s scripts/tests -p test_tke_jenkins_vpa.py -v
       - name: Check TKE Jenkins installer resources

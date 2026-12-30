@@ -1,0 +1,16 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: jenkins-prod-vpa
+spec:
+  # Wait for the shared CRDs and named recommender before creating the policy.
+  dependsOn:
+    - name: jenkins-staging-vpa
+  interval: 5m
+  retryInterval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  path: ./apps/tencentcloud/jenkins/prod-vpa
+  prune: true

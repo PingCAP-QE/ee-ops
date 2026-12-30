@@ -1,0 +1,23 @@
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: jenkins-prod-vpa
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: jenkins
+  recommenders:
+    - name: jenkins-staging-vpa
+  # Collect uncapped CPU recommendations across peak and idle periods.
+  # Enabling writes requires a separate review of placement, limits and RBAC.
+  updatePolicy:
+    updateMode: "Off"
+  resourcePolicy:
+    containerPolicies:
+      - containerName: jenkins
+        mode: Auto
+        controlledResources: [cpu]
+        controlledValues: RequestsOnly
+      - containerName: "*"
+        mode: "Off"
