@@ -12,6 +12,7 @@ on:
       - "clusters/**"
       - "infrastructure/**"
       - "docs/external-secrets-scope.md"
+      - "scripts/check_gke_secret_readers.py"
       - "scripts/eso-scope-inventory.sh"
       - "scripts/eso-scope-inventory_test.sh"
       - ".github/workflows/eso_scope_inventory.yaml"
@@ -35,4 +36,9 @@ jobs:
         run: bash scripts/eso-scope-inventory_test.sh
 
       - name: Check the scope document is not stale
+        env:
+          ESO_SCOPE_INVENTORY_DEBUG_DIR: ${{ runner.temp }}/eso
         run: bash scripts/eso-scope-inventory.sh --check
+
+      - name: Check the GKE reader for each rendered consumer namespace
+        run: python3 scripts/check_gke_secret_readers.py "$RUNNER_TEMP/eso/external-secrets.jsonl" > "$RUNNER_TEMP/gke-readers.tsv"

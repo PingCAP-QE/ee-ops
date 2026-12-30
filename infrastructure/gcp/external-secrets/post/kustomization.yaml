@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
   - css-ee-gcp-sm.yaml
   - es-gateway-tls-certs.yaml
+  - gke-readers.yaml
