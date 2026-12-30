@@ -61,6 +61,16 @@ spec:
           path: {type: Exact, value: /webhook/feishu}
         - method: POST
           path: {type: Exact, value: /webhook/feishu/v2}
+        # Public static connector descriptor. No table data.
+        - method: GET
+          path: {type: Exact, value: /webhook/feishu/connector/meta.json}
+      timeouts:
+        request: 60s
+      backendRefs:
+        - name: tirelease-webhook
+          port: 80
+    # Connector metadata performs a synchronous database lookup.
+    - matches:
         - method: POST
           path: {type: Exact, value: /webhook/feishu/connector/table/meta}
           headers: &connector
@@ -69,14 +79,18 @@ spec:
               value: '^[0-9a-fA-F]{40}$'
             - {name: X-Base-Request-Timestamp, type: RegularExpression, value: '.+'}
             - {name: X-Base-Request-Nonce, type: RegularExpression, value: '.+'}
+      timeouts:
+        request: 120s
+      backendRefs:
+        - name: tirelease-webhook
+          port: 80
+    # Records includes the metadata lookup and a paginated table read.
+    - matches:
         - method: POST
           path: {type: Exact, value: /webhook/feishu/connector/table/records}
           headers: *connector
-        # Public static connector descriptor. No table data.
-        - method: GET
-          path: {type: Exact, value: /webhook/feishu/connector/meta.json}
       timeouts:
-        request: 60s
+        request: 300s
       backendRefs:
         - name: tirelease-webhook
           port: 80
