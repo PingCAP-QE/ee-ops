@@ -52,3 +52,11 @@ results:
     kind: Pod
     resources: [deliver, no-task, wrong-task, no-owner]
     result: fail
+  - policy: bind-tekton-pipeline-identities
+    kind: PipelineRun
+    resources: [ga]
+    result: fail
+  - policy: bind-tekton-task-identities
+    kind: TaskRun
+    resources: [ga-tag, ga-compose]
+    result: fail

@@ -22,20 +22,51 @@ spec:
     - name: bindings
       expression: |
         has(object.spec.taskRunSpecs) ? object.spec.taskRunSpecs : []
+    - name: ga
+      expression: object.spec.?pipelineRef.?name.orValue('') == 'pingcap-release-ga'
+    - name: gaAccounts
+      expression: |
+        {
+          'ga-tag-oci-artifacts': 'oci-writer',
+          'compose-offline-pkgs-amd64-community': 'oci-writer',
+          'compose-offline-pkgs-amd64-enterprise': 'oci-writer',
+          'compose-offline-pkgs-amd64-dm': 'oci-writer',
+          'compose-offline-pkgs-arm64-community': 'oci-writer',
+          'compose-offline-pkgs-arm64-enterprise': 'oci-writer',
+          'compose-offline-pkgs-arm64-dm': 'oci-writer',
+          'deliver-binaries': 'tibuild-publisher',
+          'deliver-images': 'tibuild-publisher'
+        }
   validations:
     - expression: |
         !has(object.spec.taskRunTemplate) ||
         !has(object.spec.taskRunTemplate.serviceAccountName) ||
         !(object.spec.taskRunTemplate.serviceAccountName in variables.protectedAccounts)
       message: Assign build and publication identities per task only.
+    # ee-cd-ga-release checks the caller's update permission at CREATE.
+    # Freeze the spec afterwards, including attempts to remove every binding.
     - expression: |
+        request.operation != 'UPDATE' ||
+        (!variables.ga && oldObject.spec.?pipelineRef.?name.orValue('') != 'pingcap-release-ga' &&
+          !variables.bindings.exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts) &&
+          !oldObject.spec.?taskRunSpecs.orValue([]).exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts)) ||
+        (oldObject.spec.all(k, k in ['status', 'statusMessage'] || k in object.spec) &&
+         object.spec.all(k, k in ['status', 'statusMessage'] ||
+           (k in oldObject.spec && oldObject.spec[k] == object.spec[k])))
+      message: Only status changes are allowed on protected runs.
+    - expression: |
+        !variables.ga || request.operation != 'CREATE' ||
+        (!request.userInfo.username.startsWith('system:') &&
+          !has(object.spec.pipelineSpec) && !has(object.spec.pipelineRef.resolver) &&
+          variables.bindings.size() == variables.gaAccounts.size() &&
+          variables.gaAccounts.all(name, variables.bindings.exists(t,
+            t.pipelineTaskName == name && t.?serviceAccountName.orValue('') == variables.gaAccounts[name])))
+      message: Manual GA requires oci-writer for tagging and packaging and tibuild-publisher for both delivery tasks.
+    - expression: |
+        variables.ga ||
         !variables.bindings.exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts) ||
         (
-          ((request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:ee-cd:tekton-trigger-eventlistener') ||
-           (request.operation == 'UPDATE' &&
-             oldObject.spec.all(k, k in ['status', 'statusMessage'] || k in object.spec) &&
-             object.spec.all(k, k in ['status', 'statusMessage'] ||
-             (k in oldObject.spec && oldObject.spec[k] == object.spec[k])))) &&
+          (request.operation == 'UPDATE' || request.userInfo.username == 'system:serviceaccount:ee-cd:tekton-trigger-eventlistener') &&
           has(object.spec.pipelineRef) && !has(object.spec.pipelineSpec) &&
           !has(object.spec.pipelineRef.resolver) &&
           variables.bindings.all(t, !has(t.serviceAccountName) ||
@@ -83,7 +114,8 @@ spec:
           (object.spec.serviceAccountName == 'github-bot' && object.spec.taskRef.name == 'pingcap-git-clone') ||
           (object.spec.serviceAccountName == 'build-reader' && object.spec.taskRef.name == 'pingcap-build-binaries-linux') ||
           (object.spec.serviceAccountName == 'oci-writer' &&
-            object.spec.taskRef.name in ['pingcap-build-images', 'multi-arch-image-collect'])
+            object.spec.taskRef.name in ['pingcap-build-images', 'multi-arch-image-collect',
+              'tag-rc2ga-on-oci-artifacts', 'pingcap-compose-offline-pkgs'])
         )
       message: The protected identity requires the matching local Task.
     - expression: |
