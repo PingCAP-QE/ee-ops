@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  # Unmodified upstream definitions, pinned with the two component images.
+  # https://github.com/kubernetes/autoscaler/blob/vertical-pod-autoscaler-1.8.1/vertical-pod-autoscaler/deploy/vpa-v1-crd-gen.yaml
+  - vpa-v1-crd-gen.yaml
+  - pull-secret.yaml
+  - reader.yaml
+
+# Removing the controllers must never cascade-delete other namespaces' VPA objects.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      - op: add
+        path: /metadata/annotations/kustomize.toolkit.fluxcd.io~1prune
+        value: disabled

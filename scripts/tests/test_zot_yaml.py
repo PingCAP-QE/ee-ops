@@ -48,6 +48,21 @@ class Prod2MirrorTests(unittest.TestCase):
         self.assertTrue(any(r["onDemand"] for r in sync["registries"]))
 
 
+class TencentRedisTests(unittest.TestCase):
+    def test_redis_mirror_retains_upstream_digest(self):
+        """Keep chart validation enabled and pin mirrored Redis content."""
+        release = ROOT / "apps/tencentcloud/zot/pre/redis-release.yaml"
+        spec = json.loads(subprocess.check_output(
+            [os.environ.get("YQ_BINARY", "yq"), "-o=json", ".spec", str(release)], text=True))
+        values = spec["values"]
+        self.assertFalse(values["global"].get("security", {}).get("allowInsecureImages"))
+        self.assertRegex(values["image"]["digest"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(spec["postRenderers"], [{"kustomize": {"images": [{
+            "name": "registry-1.docker.io/bitnami/redis",
+            "newName": "mirror.ccs.tencentyun.com/bitnami/redis",
+        }]}}])
+
+
 class YamlMergeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

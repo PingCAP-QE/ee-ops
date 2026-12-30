@@ -5,21 +5,15 @@ metadata:
 spec:
   dependsOn:
     - name: jenkins-release
+    - name: vpa-recommender-staging
+      namespace: infra
+    - name: vpa-updater
+      namespace: infra
   interval: 5m
   retryInterval: 1m
-  timeout: 5m
   sourceRef:
     kind: GitRepository
     name: flux-system
     namespace: flux-system
   path: ./apps/tencentcloud/jenkins/staging-vpa
   prune: true
-  healthChecks:
-    - apiVersion: apps/v1
-      kind: Deployment
-      name: jenkins-staging-vpa-recommender
-      namespace: jenkins
-    - apiVersion: apps/v1
-      kind: Deployment
-      name: jenkins-staging-vpa-updater
-      namespace: jenkins

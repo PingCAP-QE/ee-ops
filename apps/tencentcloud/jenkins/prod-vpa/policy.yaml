@@ -8,7 +8,7 @@ spec:
     kind: StatefulSet
     name: jenkins
   recommenders:
-    - name: jenkins-staging-vpa
+    - name: jenkins-prod-vpa
   # Collect uncapped CPU recommendations across peak and idle periods.
   # Enabling writes requires a separate review of placement, limits and RBAC.
   updatePolicy:

@@ -3,9 +3,10 @@ kind: Kustomization
 metadata:
   name: jenkins-prod-vpa
 spec:
-  # Wait for the shared CRDs and named recommender before creating the policy.
   dependsOn:
-    - name: jenkins-staging-vpa
+    - name: jenkins-release
+    - name: vpa-recommender-prod
+      namespace: infra
   interval: 5m
   retryInterval: 1m
   sourceRef:

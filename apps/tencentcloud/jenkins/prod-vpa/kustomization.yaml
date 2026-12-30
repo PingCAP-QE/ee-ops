@@ -3,4 +3,3 @@ kind: Kustomization
 namespace: jenkins
 resources:
   - policy.yaml
-  - rbac.yaml
