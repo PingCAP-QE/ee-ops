@@ -23,14 +23,8 @@ BackendTLSPolicy verifies the broker with the internal CA. The dedicated
 `apps/gcp/github-token-broker/networkpolicy-arc-https.yaml` **declares** target
 port 8443 for `arc-runners`; gateway access is declared separately.
 
-Read that NetworkPolicy as intent, not as an enforced boundary: the GCP cluster
-runs with `addonsConfig.networkPolicyConfig.disabled: true` and no Calico or
-anetd daemon, so none of these policies filter traffic today. Measured
-2026-11-25: a pod in `arc-runners` reached the broker's plaintext 8080 as well,
-which the policy does not grant. The control that actually keeps unauthorized
-callers out is the projected ServiceAccount token plus TokenReview and the
-caller policy — it always was. See
-[NetworkPolicy enforcement is off on both clusters](#networkpolicy-enforcement-is-off-on-both-clusters).
+GKE now enforces the policy with Calico. Verify the actual source and port
+after changes using the [cluster rollout checks](#networkpolicy-enforcement).
 
 It is server authentication only, not mutual TLS: callers prove identity with a
 projected ServiceAccount token, which the broker validates with TokenReview plus
@@ -372,9 +366,8 @@ Also verify the two negative cases fail before any credential is sent: the same
 `/healthz` request with a different `cafile` (the GitHub bundle, or an empty file),
 and with the hostname replaced by another namespace. Inspect the rendered Service
 443 -> 8443, the TLS-enabled Deployment and its certificate mount, plus the
-NetworkPolicy objects. The ARC rule declares 8443 and does not declare 8080, but
-do not read that as isolation — see
-[NetworkPolicy enforcement is off on both clusters](#networkpolicy-enforcement-is-off-on-both-clusters).
+NetworkPolicy objects. Test the ARC and unrelated namespace paths separately.
+See [NetworkPolicy enforcement](#networkpolicy-enforcement).
 A successful `/healthz` does not verify caller authorization either: the scoped ARC
 policy onboarding above is a separate prerequisite. Do not weaken TLS verification,
 TokenReview or authorization grants to work around a TLS failure.
@@ -384,41 +377,35 @@ checks, verify token outputs remain masked and the crawl succeeds, and attach
 the run/commit evidence to Helix. Never use the real SA JWT in diagnostic curl
 arguments or copy token values into review comments.
 
-## NetworkPolicy enforcement is off on both clusters
+## NetworkPolicy enforcement
 
-Every `NetworkPolicy` in this document is declarative, not enforced:
+The November 2026 observations of cross-namespace HTTP access predate the
+loopback-only listener and the [GKE Calico rollout](gcp-network-policy-enablement.md).
+Use new TCP connections to the HTTPS Service for negative tests. A refused
+connection to the retired HTTP listener does not demonstrate isolation.
 
-- GCP: `gcloud container clusters describe prow --zone us-central1-c` reports
-  `addonsConfig.networkPolicyConfig.disabled: true`, and no `calico-node` or
-  `anetd` DaemonSet runs there. Measured 2026-11-25 after activation: a pod in
-  `arc-runners` reached the broker's plaintext port 8080 with `200`, although
-  `NetworkPolicy/github-token-broker-arc-https` grants it only 8443 and the
-  chart's own policy lists seven other namespaces for 8080.
-- TencentCloud: `DataPlaneV2` is off and only `tke-cni-agent` runs (no
-  calico/cilium DaemonSet). Measured 2026-11-25 during the chart upgrade: a pod
-  in `default` — a namespace the chart's policy does not list — reached 8080 with
-  `200`.
+### TKE rollout order
 
-So today:
-
-- Any pod in either cluster can reach the broker's listeners. The policies
-  describe the intended topology and are ready for the day enforcement is
-  switched on; they are not the control that protects the credentials.
-- Caller authorization is the real boundary: a request without a valid projected
-  ServiceAccount token for a policy entry gets `403` regardless of source
-  address. Keep that policy narrow; do not treat network reachability as
-  authorization.
-- Verifying "only ARC can reach 8443" is not possible on these clusters yet. The
-  HTTPS migration evidence is the handshake itself (trusted CA, expected SAN,
-  every replica), not the source namespace. That is also why an activated
-  listener with `tlsIngressNamespaces` empty is not isolation. CA distribution
-  establishes server trust; caller policy establishes permission to mint tokens.
-
-Turning enforcement on is a separate, cluster-wide change: it applies every
-existing policy at once, so workloads that rely on today's implicit allow-all
-start being denied. Audit and fix the whole estate, announce a maintenance
-window, then enable it (GKE Dataplane V2 or the `networkPolicy` add-on on GCP;
-the VPC-CNI policy path on TKE); do not flip it as part of a TLS rollout.
+1. Sync the broker HelmRelease and gateway policy first. The broker chart
+   restricts egress and the separate policy admits only the internal Envoy
+   Pods in `infra` on TCP 8443. Check the effective NetworkPolicies, not just
+   the Helm values. Check the live Gateway Pod labels against the selector.
+2. Verify DNS targets, the Kubernetes Service and its EndpointSlice and the
+   private DNS result for `api.github.com` against the broker egress rules.
+   Recheck these addresses whenever the cluster or SNI egress changes.
+   TokenReview must reach the translated API port as well as the Service.
+3. Install the managed `networkpolicy` add-on through the
+   [TKE stack](https://github.com/PingCAP-QE/ee-infra/tree/main/terraform/tencentcloud/tidb-cicd)
+   only after reviewing all namespaces. The add-on enables existing policies
+   cluster-wide. Supernodes are outside its coverage. Keep the broker and
+   untrusted jobs on regular nodes.
+4. Require the controller DaemonSet to cover all eligible nodes. Check both
+   broker replicas remain Ready. From `default`, confirm DNS and API access
+   work but a fresh TCP connection to `github-token-broker.github-token-broker.svc:443`
+   fails. Confirm the internal gateway can still reach the broker and
+   observe normal authorized Jenkins traffic. Check Kafka, Redis and Flux
+   health before declaring the rollout complete. Keep TokenReview and the
+   caller allowlist enabled throughout.
 
 ## Rotation and rollback
 

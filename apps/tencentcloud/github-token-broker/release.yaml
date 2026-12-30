@@ -77,21 +77,34 @@ spec:
       tlsIngressNamespaces: []
       ingressNamespaces: []
       egress:
-        # DNS.
+        # IPVS may expose either the Service or the endpoint to the policy.
         - to:
             - namespaceSelector:
                 matchLabels:
                   kubernetes.io/metadata.name: kube-system
+              podSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+            - ipBlock:
+                cidr: 10.32.0.207/32 # kube-dns Service
+            - ipBlock:
+                cidr: 169.254.20.10/32 # NodeLocal DNSCache
           ports:
             - protocol: UDP
               port: 53
             - protocol: TCP
               port: 53
-        # Kubernetes API (TokenReview/readiness) and GitHub API.
         - to:
             - ipBlock:
-                # Cluster service CIDR.
-                cidr: 10.32.0.0/16
+                cidr: 169.254.128.15/32 # default/kubernetes EndpointSlice
+          ports:
+            - protocol: TCP
+              port: 60002
+        - to:
+            - ipBlock:
+                cidr: 10.32.0.1/32 # default/kubernetes Service
+            - ipBlock:
+                cidr: 10.0.20.2/32 # api.github.com via the CI SNI egress CLB
             - ipBlock:
                 # GitHub API ranges from https://api.github.com/meta.
                 cidr: 140.82.112.0/20
