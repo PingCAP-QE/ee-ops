@@ -1,5 +1,5 @@
-# Stage this boundary before an image opens the optional port. The existing
-# credential listener retains its original reachability and TokenReview.
+# The broker relays requests from authorized callers. TokenReview still
+# verifies both the relay and the original caller on the credential port.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -9,7 +9,14 @@ spec:
     matchLabels: {app.kubernetes.io/name: gsa-onboarding}
   policyTypes: [Ingress]
   ingress:
-    - ports: [{protocol: TCP, port: 8443}]
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: github-token-broker}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: github-token-broker
+              app.kubernetes.io/instance: github-token-broker
+      ports: [{protocol: TCP, port: 8443}]
     - from:
         - namespaceSelector:
             matchLabels: {kubernetes.io/metadata.name: infra}

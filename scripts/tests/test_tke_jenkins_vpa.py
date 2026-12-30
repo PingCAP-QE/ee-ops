@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path("apps/tencentcloud/jenkins")
 INFRA = Path("infrastructure/tencentcloud/vpa")
-ENVIRONMENTS = ("staging",)
+ENVIRONMENTS = ("staging", "prod")
 PINS = {
     "recommender": "edf874b830984d1df9d60f839874eba42de3465051922b929754edc42ea0f69b",
     "updater": "b4a03d56131cc6f6c44cd91982b6db5961496f18b9bc24abe1c4b6160aefe04a",
@@ -160,5 +160,16 @@ class JenkinsVPATest(unittest.TestCase):
             {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
              "controlledValues": "RequestsAndLimits", "minAllowed": {"cpu": "500m"},
              "maxAllowed": {"cpu": "1"}},
+            {"containerName": "*", "mode": "Off"},
+        ])
+
+    def test_production_recommendations_only(self):
+        spec = self.policy("prod")
+        self.assertEqual(spec["targetRef"], {
+            "apiVersion": "apps/v1", "kind": "StatefulSet", "name": "jenkins"})
+        self.assertEqual(spec["updatePolicy"], {"updateMode": "Off"})
+        self.assertEqual(spec["resourcePolicy"]["containerPolicies"], [
+            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
+             "controlledValues": "RequestsOnly"},
             {"containerName": "*", "mode": "Off"},
         ])

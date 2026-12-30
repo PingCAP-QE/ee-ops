@@ -1,0 +1,28 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: vpa-recommender-prod
+spec:
+  dependsOn:
+    - name: vpa-common
+  interval: 5m
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  path: ./infrastructure/tencentcloud/vpa/recommender
+  prune: true
+  postBuild:
+    substitute:
+      VPA_ENV: prod
+      VPA_NAME: jenkins-prod-vpa
+      VPA_INTERVAL: 1m
+      VPA_CPU_PERCENTILE: "0.9"
+      VPA_CPU_HALF_LIFE: 24h
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: vpa-recommender-prod
+      namespace: infra
