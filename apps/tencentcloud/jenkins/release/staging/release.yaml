@@ -60,6 +60,13 @@ spec:
       namespace: "${AGENT_NAMESPACE}"
 
     controller:
+      # Keep this override local to staging until the controller move is verified.
+      updateStrategy:
+        type: OnDelete
+        rollingUpdate: null
+      podAnnotations:
+        karpenter.sh/do-not-evict: null
+        karpenter.sh/do-not-disrupt: "true"
       servicePort: 8080
       targetPort: 8080
       jenkinsUriPrefix: "${INGRESS_PATH}-staging"
