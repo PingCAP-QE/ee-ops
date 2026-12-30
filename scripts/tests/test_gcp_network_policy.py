@@ -191,7 +191,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         self.assertTrue(allows(self.rules, 'Egress', edge, self.broker, 9443))
         self.assertFalse(allows(self.rules, 'Egress', edge, self.broker, 8443))
 
-    def test_gsa_management_is_gateway_only(self):
+    def test_gsa_ingress_separates_relay_and_gateway(self):
         worker = endpoint('tibuild', {'app.kubernetes.io/name': 'gsa-onboarding'})
         proxy = {'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
                  'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'}
@@ -203,9 +203,16 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             peer = endpoint(namespace, labels)
             with self.subTest(namespace=namespace, labels=labels):
                 self.assertEqual(allows(self.rules, 'Ingress', worker, peer, 9443), expected)
-                # Preserve existing connectivity and TokenReview enforcement.
-                self.assertTrue(allows(self.rules, 'Ingress', worker, peer, 8443))
+                self.assertEqual(allows(self.rules, 'Ingress', worker, peer, 8444), expected)
+                self.assertFalse(allows(self.rules, 'Ingress', worker, peer, 8443))
                 self.assertFalse(allows(self.rules, 'Ingress', worker, peer, 8080))
+
+        for port in (8443, 8444, 9443):
+            self.assertEqual(allows(self.rules, 'Ingress', worker, self.broker, port), port == 8443)
+        for peer in (endpoint('default', self.broker['labels']),
+                     endpoint('github-token-broker', {'app.kubernetes.io/name': 'github-token-broker'}),
+                     endpoint('github-token-broker', {'app.kubernetes.io/instance': 'github-token-broker'})):
+            self.assertFalse(allows(self.rules, 'Ingress', worker, peer, 8443))
 
     def test_tibuild_api_ingress(self):
         target = endpoint('tibuild', {'app.kubernetes.io/name': 'tibuild-v2',
