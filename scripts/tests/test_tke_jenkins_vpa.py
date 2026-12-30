@@ -35,7 +35,11 @@ class JenkinsVPATest(unittest.TestCase):
     def setUpClass(cls):
         cls.apps = render(ROOT)
         cls.infra = render(INFRA)
-        cls.common = render(cls.infra["Kustomization", "vpa-common"]["spec"]["path"])
+        cls.bundles = {}
+        for (_, name), obj in cls.infra.items():
+            spec = obj["spec"]
+            cls.bundles[name] = render(spec["path"], spec.get("postBuild", {}).get("substitute"))
+        cls.common = cls.bundles["vpa-common"]
 
     def test_flux_ownership(self):
         names = {"vpa-common", "vpa-updater"} | {"vpa-recommender-" + env for env in ENVIRONMENTS}
@@ -43,18 +47,20 @@ class JenkinsVPATest(unittest.TestCase):
         for (_, name), obj in self.infra.items():
             self.assertEqual(obj["metadata"]["namespace"], "infra")
             spec = obj["spec"]
-            common = name == "vpa-common"
             self.assertTrue(spec["prune"])
-            self.assertEqual(spec["dependsOn"], [{"name": "external-secrets-post" if common else "vpa-common"}])
+            if name == "vpa-common":
+                self.assertNotIn("dependsOn", spec)
+                self.assertNotIn("healthChecks", spec)
+                continue
+            self.assertEqual(spec["dependsOn"], [{"name": "vpa-common"}])
             check, = spec["healthChecks"]
             self.assertEqual(check["namespace"], "infra")
-            self.assertEqual((check["kind"], check["name"]),
-                             ("ExternalSecret", "vpa-pull") if common else ("Deployment", name))
+            self.assertEqual((check["kind"], check["name"]), ("Deployment", name))
 
     def test_shared_resources(self):
         crds = {("CustomResourceDefinition", name + ".autoscaling.k8s.io")
                 for name in ("verticalpodautoscalers", "verticalpodautoscalercheckpoints")}
-        self.assertEqual(set(self.common), crds | {("ExternalSecret", "vpa-pull"), ("Role", "vpa-reader")})
+        self.assertEqual(set(self.common), crds | {("Role", "vpa-reader")})
         for key in crds:
             annotations = self.common[key]["metadata"]["annotations"]
             self.assertEqual(annotations["kustomize.toolkit.fluxcd.io/prune"], "disabled")
@@ -64,22 +70,24 @@ class JenkinsVPATest(unittest.TestCase):
         reader = self.common["Role", "vpa-reader"]
         self.assertEqual(reader["metadata"]["namespace"], "jenkins")
         self.assertEqual(writes(reader), {("events", v, ()) for v in ("create", "patch", "update")})
-        self.assertEqual(self.common["ExternalSecret", "vpa-pull"]["metadata"]["namespace"], "infra")
 
-    def test_pull_secret_only_projects_zot(self):
-        spec = self.common["ExternalSecret", "vpa-pull"]["spec"]
-        self.assertEqual(spec["data"], [{"secretKey": "data", "remoteRef": {
-            "key": "ci_registry_auth_dockerconfig_json"}}])
-        template = spec["target"]["template"]
-        self.assertEqual(template["type"], "kubernetes.io/dockerconfigjson")
-        self.assertEqual(template["data"], {".dockerconfigjson":
-            '{{- $cfg := .data | fromJson -}} {{ dict "auths" (pick $cfg.auths "cr.pingcap.net") | toJson }}'})
+    def test_anonymous_tencent_pulls_with_upstream_digests(self):
+        for name, resources in self.bundles.items():
+            if name == "vpa-common":
+                continue
+            with self.subTest(component=name):
+                pod = resources["Deployment", name]["spec"]["template"]["spec"]
+                self.assertNotIn("imagePullSecrets", pod)
+                self.assertNotIn("imagePullSecrets", resources["ServiceAccount", pod["serviceAccountName"]])
+                container, = pod["containers"]
+                part = "updater" if name == "vpa-updater" else "recommender"
+                self.assertEqual(container["image"],
+                                 f"k8s.tencentcloudcr.com/autoscaling/vpa-{part}:1.8.1@sha256:{PINS[part]}")
 
     def check_component(self, name, part):
         flux = self.infra["Kustomization", name]["spec"]
         self.assertEqual(flux["path"], f"./{INFRA}/{part}")
-        variables = flux.get("postBuild", {}).get("substitute")
-        resources = render(flux["path"], variables)
+        resources = self.bundles[name]
         self.assertEqual(set(resources), {("Deployment", name), ("ServiceAccount", name), ("Role", name),
                                           ("RoleBinding", name), ("RoleBinding", name + "-reader")})
         for (kind, _), obj in resources.items():
@@ -98,11 +106,7 @@ class JenkinsVPATest(unittest.TestCase):
         self.assertEqual(deployment["strategy"]["type"], "Recreate")
         pod = deployment["template"]["spec"]
         self.assertEqual(pod["serviceAccountName"], name)
-        secret = self.common["ExternalSecret", "vpa-pull"]["spec"]["target"]["name"]
-        self.assertEqual(pod["imagePullSecrets"], [{"name": secret}])
         container, = pod["containers"]
-        self.assertEqual(container["image"],
-                         f"cr.pingcap.net/infra/kubernetes/autoscaling/vpa-{part}:1.8.1@sha256:{PINS[part]}")
         args = container["args"]
         self.assertIn("--vpa-object-namespace=jenkins", args)
         self.assertIn("--feature-gates=InPlace=true", args)

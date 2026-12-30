@@ -16,8 +16,6 @@ spec:
         app.kubernetes.io/name: vpa-updater
     spec:
       serviceAccountName: vpa-updater
-      imagePullSecrets:
-        - name: vpa-pull
       nodeSelector:
         compute-class: ee-application
       securityContext:
@@ -27,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: updater
-          image: cr.pingcap.net/infra/kubernetes/autoscaling/vpa-updater:1.8.1@sha256:b4a03d56131cc6f6c44cd91982b6db5961496f18b9bc24abe1c4b6160aefe04a
+          image: k8s.tencentcloudcr.com/autoscaling/vpa-updater:1.8.1@sha256:b4a03d56131cc6f6c44cd91982b6db5961496f18b9bc24abe1c4b6160aefe04a
           args:
             - --vpa-object-namespace=jenkins
             - --feature-gates=InPlace=true
