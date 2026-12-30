@@ -49,6 +49,8 @@ spec:
         ((request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:prow:prow-pcm') ||
          (request.operation == 'UPDATE' && oldObject.metadata.labels['prow.k8s.io/job'] == variables.job &&
           oldObject.spec.initContainers == object.spec.initContainers))
+    # The release jobs need this exact daemon to put nested containers in
+    # the Pod cgroup. Split the dollar sign so Flux leaves POD_UID to the shell.
     - name: dind
       expression: |
         variables.operatorJob && object.spec.?initContainers.orValue([]).exists(c,
@@ -73,6 +75,7 @@ spec:
         variables.containers.all(c, !c.?securityContext.?privileged.orValue(false) ||
           (variables.dind && c.name == 'dind-daemon'))
       message: Only the approved TiDB Operator DinD init container may run privileged.
+    # The newer pull-e2e job also needs DinD but no node mounts.
     - expression: |
         variables.hostVolumes.size() == 0 ||
         (variables.dind && variables.job in variables.kindJobs &&

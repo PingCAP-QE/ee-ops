@@ -4,6 +4,8 @@ metadata:
   name: prow-test-pods
   labels:
     localdns-injector: enabled
+    # No DinD exceptions on this worker. Report restricted violations while
+    # enforcing baseline for every job.
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted
