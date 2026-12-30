@@ -1,7 +1,7 @@
 # please see: https://github.com/jenkinsci/helm-charts/blob/main/charts/jenkins/VALUES.md
 controller:
   # Stage template changes without rolling the singleton. An intentional
-  # replacement must use the latest template. See docs/tke-jenkins-move.md.
+  # replacement must use the latest template.
   updateStrategy:
     type: OnDelete
 
