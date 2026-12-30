@@ -21,7 +21,7 @@ class Prod2MirrorTests(unittest.TestCase):
         path = ROOT / "apps/prod2/zot/pre/external-secrets.yaml"
         template = subprocess.check_output(
             [os.environ.get("YQ_BINARY", "yq"),
-             'select(.metadata.name == "zot-mirror-config") | .spec.target.template.data."config.json"',
+             'select(.metadata.name == "zot-mirror-allowlist") | .spec.target.template.data."config.json"',
              str(path)],
             text=True,
         )
@@ -35,17 +35,44 @@ class Prod2MirrorTests(unittest.TestCase):
         self.assertIs(type(threshold), int)
         self.assertEqual(threshold, 0)
 
-    def test_anonymous_reads_only_under_mirrors(self):
+    def test_anonymous_reads_only_for_approved_mirrors(self):
         # Mixed policies can trigger a Basic challenge on Docker's /v2/ ping.
         config = self.config
         self.assertNotIn("auth", config["http"])
         self.assertEqual(config["http"]["accessControl"], {
-            "repositories": {"mirrors/**": {"anonymousPolicy": ["read"]}},
+            "repositories": {f"mirrors/{name}/**": {"anonymousPolicy": ["read"]}
+                             for name in ("hub", "tidbx")},
         })
         sync = config["extensions"]["sync"]
         self.assertTrue(sync["enable"])
         self.assertEqual(sync["credentialsFile"], "/secret/sync_auth.json")
-        self.assertTrue(any(r["onDemand"] for r in sync["registries"]))
+        registry, = sync["registries"]
+        self.assertTrue(registry["onDemand"])
+        self.assertTrue(registry["tlsVerify"])
+        self.assertEqual(registry["urls"], ["https://us-docker.pkg.dev"])
+        self.assertCountEqual(registry["content"], [
+            {"prefix": f"/pingcap-testing-account/{name}/**",
+             "destination": f"/mirrors/{name}", "stripPrefix": True}
+            for name in ("hub", "tidbx")])
+
+    def test_mounts_scoped_config_on_rollout(self):
+        release = ROOT / "apps/prod2/zot/release.yaml"
+        volumes = json.loads(subprocess.check_output(
+            [os.environ.get("YQ_BINARY", "yq"), "-o=json", ".spec.values.extraVolumes", str(release)],
+            text=True))
+        self.assertIn({"name": "zot-config", "secret": {"secretName": "zot-mirror-allowlist"}}, volumes)
+
+    def test_redis_mirror_retains_upstream_digest(self):
+        release = ROOT / "apps/tencentcloud/zot/pre/redis-release.yaml"
+        spec = json.loads(subprocess.check_output(
+            [os.environ.get("YQ_BINARY", "yq"), "-o=json", ".spec", str(release)], text=True))
+        values = spec["values"]
+        self.assertFalse(values["global"].get("security", {}).get("allowInsecureImages"))
+        self.assertRegex(values["image"]["digest"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(spec["postRenderers"], [{"kustomize": {"images": [{
+            "name": "registry-1.docker.io/bitnami/redis",
+            "newName": "mirror.ccs.tencentyun.com/bitnami/redis",
+        }]}}])
 
 
 class YamlMergeTests(unittest.TestCase):
