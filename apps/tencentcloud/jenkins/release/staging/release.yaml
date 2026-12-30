@@ -72,6 +72,14 @@ spec:
       jenkinsUriPrefix: "${INGRESS_PATH}-staging"
       jenkinsUrl: "https://${INGRESS_HOST}${INGRESS_PATH}-staging"
       jenkinsAdminEmail: "${ADMIN_EMAIL}"
+      # Size the plugin installer independently of the running controller.
+      initContainerResources:
+        requests:
+          cpu: "500m"
+          memory: 4Gi
+        limits:
+          cpu: "2"
+          memory: 4Gi
 
     persistence:
       enabled: true

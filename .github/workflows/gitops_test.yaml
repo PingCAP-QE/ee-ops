@@ -35,6 +35,9 @@ jobs:
           sh -n apps/tencentcloud/zot/config/merge-config.sh
           YQ_BINARY="$RUNNER_TEMP/yq-zot" \
             python3 -m unittest discover -s scripts/tests -p test_zot_yaml.py -v
+      - name: Check TKE Jenkins installer resources
+        if: matrix.path == 'apps'
+        run: python3 -m unittest discover -s scripts/tests -p test_tke_jenkins_init.py -v
       - name: Verify static Portal and operator report
         if: matrix.path == 'apps'
         run: |
