@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-gcp-sm
+  namespace: infra
+  annotations:
+    iam.gke.io/gcp-service-account: external-secrets-sa@pingcap-testing-account.iam.gserviceaccount.com
+# ESO requests a short-lived token for this identity. No Pod runs as it.
+automountServiceAccountToken: false
