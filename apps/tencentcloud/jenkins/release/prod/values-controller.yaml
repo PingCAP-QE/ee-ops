@@ -55,6 +55,16 @@ controller:
   # stay at 16Gi so node scheduling is unchanged; the pod stays Burstable
   # because the cpu request (4) is already below the limit (8).
   # Reducing the retained builds is the real fix; this headroom is the stop-gap.
+  # Set the installer CPU independently so it cannot pin a scaled-down Pod
+  # to the controller's startup request. Keep the existing memory budget.
+  initContainerResources:
+    requests:
+      cpu: "1"
+      memory: 16Gi
+    limits:
+      cpu: "2"
+      memory: 22Gi
+
   resources:
     requests:
       cpu: "4"
