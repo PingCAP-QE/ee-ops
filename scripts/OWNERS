@@ -1,2 +1,7 @@
-labels:
-  - area/scripts
+filters:
+  '^tests/test_tirelease_webhook\.py$':
+    approvers:
+      - timzxz
+  '.*':
+    labels:
+      - area/scripts
