@@ -1,0 +1,75 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import tke_jenkins_capacity as capacity
+
+
+def load(path):
+    return json.loads(subprocess.check_output(["yq", "eval", "-j", ".", path]))
+
+
+def healthy(name):
+    return {"metadata": {"name": name}, "spec": {},
+            "status": {"conditions": [{"type": "Ready", "status": "True"}]}}
+
+
+class CapacityTest(unittest.TestCase):
+    def setUp(self):
+        self.pod = healthy("reserve")
+        self.node = healthy("landing")
+        self.node["metadata"]["labels"] = {**capacity.SELECTOR, capacity.ZONE: "here"}
+        self.claim = healthy("claim")
+        self.claim["status"]["nodeName"] = "landing"
+        self.claim["spec"]["expireAfter"] = "Never"
+
+    def check(self):
+        capacity.verify(self.pod, self.node, [self.claim], "here")
+
+    def test_release_contract(self):
+        pool = load("infrastructure/tencentcloud/node-pools/ee-application.yaml")
+        self.assertEqual(pool["spec"]["template"]["spec"]["expireAfter"], "Never")
+        for env in ("prod", "staging"):
+            cfg = load(f"apps/tencentcloud/jenkins/release/{env}/values-controller.yaml")["controller"]
+            self.assertEqual(cfg["updateStrategy"], {"type": "OnDelete"})
+            self.assertEqual(cfg["nodeSelector"], capacity.SELECTOR)
+            self.assertEqual(cfg["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
+            self.assertTrue(cfg["podDisruptionBudget"]["enabled"])
+            self.assertEqual(str(cfg["podDisruptionBudget"]["maxUnavailable"]), "0")
+
+    def test_placement(self):
+        self.check()
+        for obj in (self.pod, self.node, self.claim):
+            obj["metadata"]["deletionTimestamp"] = "now"
+            with self.assertRaises(SystemExit):
+                self.check()
+            del obj["metadata"]["deletionTimestamp"]
+        self.claim["spec"]["expireAfter"] = "168h"
+        with self.assertRaises(SystemExit):
+            self.check()
+
+    def test_reject_disruption_and_wrong_zone(self):
+        self.node["spec"]["taints"] = [{"key": "karpenter.sh/disrupted", "effect": "NoSchedule"}]
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.node["spec"].clear()
+        self.node["metadata"]["labels"][capacity.ZONE] = "elsewhere"
+        with self.assertRaises(SystemExit):
+            self.check()
+
+    def test_pv_and_reservation(self):
+        expr = {"key": capacity.ZONE, "operator": "In", "values": ["here"]}
+        terms = [{"matchExpressions": [expr]}]
+        pv = {"spec": {"nodeAffinity": {"required": {"nodeSelectorTerms": terms}}}}
+        for name, cpu, mem in (("jenkins", "8", "16Gi"), ("jenkins-staging", "1", "4Gi")):
+            spec = capacity.reserve(name, capacity.volume_zone(pv))["spec"]
+            self.assertEqual(spec["nodeSelector"][capacity.ZONE], "here")
+            self.assertNotIn("volumes", spec)
+            self.assertFalse(spec["automountServiceAccountToken"])
+            self.assertEqual(spec["containers"][0]["resources"]["requests"], {"cpu": cpu, "memory": mem})
+        expr["values"].append("elsewhere")
+        with self.assertRaises(SystemExit):
+            capacity.volume_zone(pv)
