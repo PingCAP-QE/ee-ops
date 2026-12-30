@@ -1,118 +1,164 @@
-"""Exercise the Flux entry point and the rendered staging VPA, including effective RBAC."""
+"""Exercise the Flux entry point and the rendered VPA components, including effective RBAC."""
 import hashlib
 import json
 from pathlib import Path
+from string import Template
 import subprocess
 import unittest
 
 
 ROOT = Path("apps/tencentcloud/jenkins")
-NAME = "jenkins-staging-vpa"
+INFRA = Path("infrastructure/tencentcloud/vpa")
+ENVIRONMENTS = ("staging",)
 PINS = {
     "recommender": "edf874b830984d1df9d60f839874eba42de3465051922b929754edc42ea0f69b",
     "updater": "b4a03d56131cc6f6c44cd91982b6db5961496f18b9bc24abe1c4b6160aefe04a",
 }
 
 
-def render(path):
+def render(path, variables=None):
     data = subprocess.check_output(["kustomize", "build", path])
+    if variables:
+        data = Template(data.decode()).substitute(variables).encode()
     docs = subprocess.check_output(["yq", "eval-all", "-j", "[.]", "-"], input=data)
     return {(o["kind"], o["metadata"]["name"]): o for o in json.loads(docs)}
 
 
-class StagingVPATest(unittest.TestCase):
+def writes(role):
+    return {(resource, verb, tuple(rule.get("resourceNames", [])))
+            for rule in role["rules"] for resource in rule["resources"]
+            for verb in set(rule["verbs"]) - {"get", "list", "watch"}}
+
+
+class JenkinsVPATest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.flux = render(ROOT)["Kustomization", NAME]["spec"]
-        cls.resources = render(cls.flux["path"])
+        cls.apps = render(ROOT)
+        cls.infra = render(INFRA)
+        cls.bundles = {}
+        for (_, name), obj in cls.infra.items():
+            spec = obj["spec"]
+            cls.bundles[name] = render(spec["path"], spec.get("postBuild", {}).get("substitute"))
+        cls.common = cls.bundles["vpa-common"]
 
-    def test_flux_isolation_and_crds(self):
-        self.assertEqual(self.flux["path"], "./apps/tencentcloud/jenkins/staging-vpa")
-        self.assertEqual(self.flux["dependsOn"], [{"name": "jenkins-release"}])
-        self.assertTrue(self.flux["prune"])
-        crds = set()
-        for (kind, name), obj in self.resources.items():
-            if kind == "CustomResourceDefinition":
-                crds.add(name)
-                self.assertEqual(obj["metadata"]["annotations"]["kustomize.toolkit.fluxcd.io/prune"], "disabled")
+    def test_flux_ownership(self):
+        names = {"vpa-common", "vpa-updater"} | {"vpa-recommender-" + env for env in ENVIRONMENTS}
+        self.assertEqual(set(self.infra), {("Kustomization", n) for n in names})
+        for (_, name), obj in self.infra.items():
+            self.assertEqual(obj["metadata"]["namespace"], "infra")
+            spec = obj["spec"]
+            self.assertTrue(spec["prune"])
+            if name == "vpa-common":
+                self.assertNotIn("dependsOn", spec)
+                self.assertNotIn("healthChecks", spec)
                 continue
-            self.assertEqual(obj["metadata"]["namespace"], "jenkins")
-            self.assertIn(kind, {"VerticalPodAutoscaler", "ServiceAccount", "Role", "RoleBinding",
-                                 "Deployment", "ExternalSecret"})
-            self.assertTrue(name == NAME or name.startswith(NAME + "-"))
-        self.assertEqual(crds, {"verticalpodautoscalers.autoscaling.k8s.io",
-                                "verticalpodautoscalercheckpoints.autoscaling.k8s.io"})
-        raw = (ROOT / "staging-vpa/vpa-v1-crd-gen.yaml").read_bytes()
+            self.assertEqual(spec["dependsOn"], [{"name": "vpa-common"}])
+            check, = spec["healthChecks"]
+            self.assertEqual(check["namespace"], "infra")
+            self.assertEqual((check["kind"], check["name"]), ("Deployment", name))
+
+    def test_shared_resources(self):
+        crds = {("CustomResourceDefinition", name + ".autoscaling.k8s.io")
+                for name in ("verticalpodautoscalers", "verticalpodautoscalercheckpoints")}
+        self.assertEqual(set(self.common), crds | {("Role", "vpa-reader")})
+        for key in crds:
+            annotations = self.common[key]["metadata"]["annotations"]
+            self.assertEqual(annotations["kustomize.toolkit.fluxcd.io/prune"], "disabled")
+        raw = (INFRA / "common/vpa-v1-crd-gen.yaml").read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
                          "2916e9b8e0699375ed8eca8af81e00c5a8cf9d68a70b4796e24d43794838d623")
+        reader = self.common["Role", "vpa-reader"]
+        self.assertEqual(reader["metadata"]["namespace"], "jenkins")
+        self.assertEqual(writes(reader), {("events", v, ()) for v in ("create", "patch", "update")})
 
-    def test_singleton_cpu_only(self):
-        self.assertEqual([n for k, n in self.resources if k == "VerticalPodAutoscaler"], [NAME])
-        spec = self.resources["VerticalPodAutoscaler", NAME]["spec"]
+    def test_anonymous_tencent_pulls_with_upstream_digests(self):
+        for name, resources in self.bundles.items():
+            if name == "vpa-common":
+                continue
+            with self.subTest(component=name):
+                pod = resources["Deployment", name]["spec"]["template"]["spec"]
+                self.assertNotIn("imagePullSecrets", pod)
+                self.assertNotIn("imagePullSecrets", resources["ServiceAccount", pod["serviceAccountName"]])
+                container, = pod["containers"]
+                part = "updater" if name == "vpa-updater" else "recommender"
+                self.assertEqual(container["image"],
+                                 f"k8s.tencentcloudcr.com/autoscaling/vpa-{part}:1.8.1@sha256:{PINS[part]}")
+
+    def check_component(self, name, part):
+        flux = self.infra["Kustomization", name]["spec"]
+        self.assertEqual(flux["path"], f"./{INFRA}/{part}")
+        resources = self.bundles[name]
+        self.assertEqual(set(resources), {("Deployment", name), ("ServiceAccount", name), ("Role", name),
+                                          ("RoleBinding", name), ("RoleBinding", name + "-reader")})
+        for (kind, _), obj in resources.items():
+            expected = "jenkins" if kind in ("Role", "RoleBinding") else "infra"
+            self.assertEqual(obj["metadata"]["namespace"], expected)
+            if kind == "Role":
+                for rule in obj["rules"]:
+                    self.assertFalse({"*", "secrets"}.intersection(rule["resources"]))
+        for suffix, role in [("", name), ("-reader", "vpa-reader")]:
+            binding = resources["RoleBinding", name + suffix]
+            self.assertEqual(binding["roleRef"]["kind"], "Role")
+            self.assertEqual(binding["roleRef"]["name"], role)
+            self.assertEqual(binding["subjects"], [{"kind": "ServiceAccount", "name": name, "namespace": "infra"}])
+        deployment = resources["Deployment", name]["spec"]
+        self.assertEqual(deployment["replicas"], 1)
+        self.assertEqual(deployment["strategy"]["type"], "Recreate")
+        pod = deployment["template"]["spec"]
+        self.assertEqual(pod["serviceAccountName"], name)
+        container, = pod["containers"]
+        args = container["args"]
+        self.assertIn("--vpa-object-namespace=jenkins", args)
+        self.assertIn("--feature-gates=InPlace=true", args)
+        self.assertIn("--leader-elect=false", args)
+        return args, writes(resources["Role", name])
+
+    def test_updater_only_patches_staging(self):
+        args, grants = self.check_component("vpa-updater", "updater")
+        self.assertIn("--use-admission-controller-status=false", args)
+        self.assertIn("--in-place-skip-disruption-budget=true", args)
+        self.assertEqual(grants, {(r, "patch", ("jenkins-staging-0",)) for r in ("pods", "pods/resize")})
+
+    def test_named_recommenders(self):
+        for env in ENVIRONMENTS:
+            with self.subTest(env=env):
+                name = "vpa-recommender-" + env
+                policy = f"jenkins-{env}-vpa"
+                args, grants = self.check_component(name, "recommender")
+                self.assertIn("--recommender-name=" + policy, args)
+                params = self.infra["Kustomization", name]["spec"]["postBuild"]["substitute"]
+                self.assertIn("--recommender-interval=" + params["VPA_INTERVAL"], args)
+                self.assertIn("--target-cpu-percentile=" + params["VPA_CPU_PERCENTILE"], args)
+                self.assertIn("--cpu-histogram-decay-half-life=" + params["VPA_CPU_HALF_LIFE"], args)
+                cp = "verticalpodautoscalercheckpoints"
+                keys = (policy + "-jenkins", policy + "-config-reload")
+                self.assertEqual(grants, {("verticalpodautoscalers/status", "patch", (policy,)),
+                                          (cp, "create", ()), (cp, "patch", keys), (cp, "delete", keys)})
+
+    def policy(self, env):
+        name = f"jenkins-{env}-vpa"
+        flux = self.apps["Kustomization", name]["spec"]
+        self.assertTrue(flux["prune"])
+        self.assertEqual(flux["path"], f"./{ROOT}/{env}-vpa")
+        deps = [{"name": "jenkins-release"}, {"namespace": "infra", "name": "vpa-recommender-" + env}]
+        if env == "staging":
+            deps.append({"namespace": "infra", "name": "vpa-updater"})
+        self.assertCountEqual(flux["dependsOn"], deps)
+        resources = render(flux["path"])
+        self.assertEqual(set(resources), {("VerticalPodAutoscaler", name)})
+        policy = resources["VerticalPodAutoscaler", name]
+        self.assertEqual(policy["metadata"]["namespace"], "jenkins")
+        self.assertEqual(policy["spec"]["recommenders"], [{"name": name}])
+        return policy["spec"]
+
+    def test_staging_cpu_only(self):
+        spec = self.policy("staging")
         self.assertEqual(spec["targetRef"], {"kind": "StatefulSet", "apiVersion": "apps/v1",
                                              "name": "jenkins-staging"})
         self.assertEqual(spec["updatePolicy"], {"updateMode": "InPlace", "minReplicas": 1})
-        self.assertEqual(spec["recommenders"], [{"name": NAME}])
         self.assertEqual(spec["resourcePolicy"]["containerPolicies"], [
             {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
              "controlledValues": "RequestsAndLimits", "minAllowed": {"cpu": "500m"},
              "maxAllowed": {"cpu": "1"}},
             {"containerName": "*", "mode": "Off"},
         ])
-
-    def test_pull_secret_only_projects_zot(self):
-        spec = self.resources["ExternalSecret", NAME + "-pull"]["spec"]
-        self.assertEqual(spec["data"], [{"secretKey": "data", "remoteRef": {
-            "key": "ci_registry_auth_dockerconfig_json"}}])
-        template = spec["target"]["template"]
-        self.assertEqual(template["type"], "kubernetes.io/dockerconfigjson")
-        self.assertEqual(template["data"], {".dockerconfigjson":
-            '{{- $cfg := .data | fromJson -}} {{ dict "auths" (pick $cfg.auths "cr.pingcap.net") | toJson }}'})
-
-    def test_pinned_mirrors_and_flags(self):
-        secret = self.resources["ExternalSecret", NAME + "-pull"]["spec"]["target"]
-        for part, digest in PINS.items():
-            name = NAME + "-" + part
-            deployment = self.resources["Deployment", name]["spec"]
-            self.assertEqual(deployment["replicas"], 1)
-            self.assertEqual(deployment["strategy"]["type"], "Recreate")
-            pod = deployment["template"]["spec"]
-            self.assertEqual(pod["serviceAccountName"], name)
-            self.assertEqual(pod["imagePullSecrets"], [{"name": secret["name"]}])
-            container, = pod["containers"]
-            self.assertEqual(container["image"],
-                             f"cr.pingcap.net/infra/kubernetes/autoscaling/vpa-{part}:1.8.1@sha256:{digest}")
-            args = container["args"]
-            self.assertIn("--vpa-object-namespace=jenkins", args)
-            self.assertIn("--feature-gates=InPlace=true", args)
-            if part == "updater":
-                self.assertIn("--use-admission-controller-status=false", args)
-                self.assertIn("--in-place-skip-disruption-budget=true", args)
-            else:
-                self.assertIn("--recommender-name=" + NAME, args)
-
-    def test_writes_are_scoped(self):
-        bindings = [obj for (k, _), obj in self.resources.items() if k == "RoleBinding"]
-        self.assertEqual({b["metadata"]["name"] for b in bindings},
-                         {NAME + "-reader", NAME + "-updater", NAME + "-recommender"})
-        for b in bindings:
-            role = b["metadata"]["name"]
-            self.assertEqual(b["roleRef"]["kind"], "Role")
-            self.assertEqual(b["roleRef"]["name"], role)
-            accounts = [NAME + "-" + p for p in PINS] if role.endswith("-reader") else [role]
-            self.assertCountEqual(b["subjects"], [{"kind": "ServiceAccount", "name": sa,
-                                                   "namespace": "jenkins"} for sa in accounts])
-            writes = set()
-            for rule in self.resources["Role", role]["rules"]:
-                for verb in set(rule["verbs"]) - {"get", "list", "watch"}:
-                    for resource in rule["resources"]:
-                        writes.add((resource, verb, tuple(rule.get("resourceNames", []))))
-            if role.endswith("-updater"):
-                self.assertEqual(writes, {(r, "patch", ("jenkins-staging-0",)) for r in ("pods", "pods/resize")})
-            elif role.endswith("-reader"):
-                self.assertEqual(writes, {("events", v, ()) for v in ("create", "patch", "update")})
-            else:
-                cp = "verticalpodautoscalercheckpoints"
-                keys = (NAME + "-jenkins", NAME + "-config-reload")
-                self.assertEqual(writes, {("verticalpodautoscalers/status", "patch", (NAME,)),
-                                          (cp, "create", ()), (cp, "patch", keys), (cp, "delete", keys)})

@@ -11,3 +11,4 @@ resources:
   - gateways
   - operators
   - storage-classes
+  - vpa
