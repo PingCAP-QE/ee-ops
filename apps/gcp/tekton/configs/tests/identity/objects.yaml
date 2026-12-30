@@ -601,3 +601,82 @@ spec:
   containers:
     - name: step
       image: busybox
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: ga-tag
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: tag-rc2ga-on-oci-artifacts
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: TaskRun
+metadata:
+  name: ga-compose
+  namespace: ee-cd
+  ownerReferences:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      name: parent
+      uid: test
+      controller: true
+spec:
+  taskRef:
+    name: pingcap-compose-offline-pkgs
+  serviceAccountName: oci-writer
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: ga
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-release-ga
+  taskRunSpecs:
+    - { pipelineTaskName: compose-offline-pkgs-amd64-community, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-amd64-dm, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-amd64-enterprise, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-community, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-dm, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-enterprise, serviceAccountName: oci-writer }
+    - { pipelineTaskName: deliver-binaries, serviceAccountName: tibuild-publisher }
+    - { pipelineTaskName: deliver-images, serviceAccountName: tibuild-publisher }
+    - { pipelineTaskName: ga-tag-oci-artifacts, serviceAccountName: oci-writer }
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: ga-missing
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-release-ga
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: ga-swapped
+  namespace: ee-cd
+spec:
+  pipelineRef:
+    name: pingcap-release-ga
+  taskRunSpecs:
+    - { pipelineTaskName: compose-offline-pkgs-amd64-community, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-amd64-dm, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-amd64-enterprise, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-community, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-dm, serviceAccountName: oci-writer }
+    - { pipelineTaskName: compose-offline-pkgs-arm64-enterprise, serviceAccountName: oci-writer }
+    - { pipelineTaskName: deliver-binaries, serviceAccountName: tibuild-publisher }
+    - { pipelineTaskName: deliver-images, serviceAccountName: tibuild-publisher }
+    - { pipelineTaskName: ga-tag-oci-artifacts, serviceAccountName: tibuild-publisher }

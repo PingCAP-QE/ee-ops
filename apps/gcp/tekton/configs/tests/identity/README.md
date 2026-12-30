@@ -17,7 +17,7 @@ task and the corresponding `pingcap-publish-binaries` TaskRun.
 
 The direct multi-arch-image-collect TaskRun comes from the listener with
 `oci-writer`. Other protected TaskRuns require a controller
-owner and the pipelines controller principal. Run creation from a CLI with
+owner and the pipelines controller principal. Build run creation from a CLI with
 these accounts is intentionally denied. Use the trusted trigger for reruns.
 Keep Task, Pipeline, Trigger and admission configuration changes restricted
 to deployment administrators. The listener SA is shared across listeners.
@@ -46,3 +46,37 @@ The account needs its projected token to authenticate to TiBuild.
 Deploy the TiBuild API with `authorization.allow_routes` support before
 applying the scoped grant. Check both delivery tasks and both notification
 tasks against the four POST routes in the GCP TiBuild configuration.
+
+## Manual GA releases
+
+Install the `ee-cd-ga-release` ValidatingAdmissionPolicy and binding in
+`tekton-setup` before reconciling `tekton-configs`. The API server checks
+the caller can update the named `ee-cd/pingcap-release-ga` Pipeline as well
+as create PipelineRuns. No new RBAC grant is needed. System identities,
+including the build listener, cannot start GA.
+
+Kyverno checks the local pipeline reference and all nine task assignments
+at creation. Only the tagger and six offline package writers get `oci-writer`.
+Only the two existing delivery Tasks get `tibuild-publisher`. The controller
+may still update metadata and cancel runs without repeating the caller check.
+
+Check both permissions in the release operator's own GCP context. Both
+commands must return `yes` before starting a run.
+
+```sh
+kubectl auth can-i create pipelineruns.tekton.dev -n ee-cd
+kubectl auth can-i update pipelines.tekton.dev/pingcap-release-ga -n ee-cd
+```
+
+If `ee-cd-ga-release` denies a run, check the active context and the
+operator's existing permissions. For a `bind-tekton-pipeline-identities`
+denial, check the task names and accounts against the synced Pipeline.
+
+After both repositories sync, use the manual launch instructions in
+`PingCAP-QE/ci/tekton/README.md`. With the same generated run, check
+`kubectl create --dry-run=server -f ga.yaml` succeeds for a release manager
+and fails for a user who can only create PipelineRuns. Remove a delivery
+binding and verify even the manager is denied. Kyverno CLI tests cover the
+task assignments only. The named permission check requires an API server.
+On rollback, restore the restrictive Kyverno policy before removing the
+API server policy or its binding.
