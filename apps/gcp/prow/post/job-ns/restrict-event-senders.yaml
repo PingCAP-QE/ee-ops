@@ -1,0 +1,47 @@
+# cloudevents-ingress trusts these labels. Reserve the complete selector on
+# creation and prevent another Pod from acquiring it later via a label patch.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-event-senders
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Deny]
+  matchConstraints:
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: labels
+      expression: "object.metadata.?labels.orValue({})"
+    - name: job
+      expression: "variables.labels[?'prow.k8s.io/job'].orValue('')"
+    - name: collector
+      expression: "variables.job == 'periodic-collect-case-runs-cse' && variables.labels[?'prow.k8s.io/type'].orValue('') == 'periodic'"
+    - name: pd
+      expression: |
+        variables.job in ['pull-unit-test-next-gen-1', 'pull-unit-test-next-gen-2', 'pull-unit-test-next-gen-3'] &&
+        variables.labels[?'prow.k8s.io/type'].orValue('') in ['presubmit', 'batch'] &&
+        variables.labels[?'prow.k8s.io/refs.org'].orValue('') == 'tikv' &&
+        variables.labels[?'prow.k8s.io/refs.repo'].orValue('') == 'pd'
+  validations:
+    - expression: |
+        variables.labels[?'created-by-prow'].orValue('') != 'true' ||
+        !(variables.collector || variables.pd) ||
+        (request.operation == 'CREATE' &&
+          request.userInfo.username == 'system:serviceaccount:prow:prow-pcm' &&
+          object.spec.?serviceAccountName.orValue('default') == (variables.collector ? 'prow-collect-cse' : 'default')) ||
+        (request.operation == 'UPDATE' &&
+          ['created-by-prow', 'prow.k8s.io/job', 'prow.k8s.io/type', 'prow.k8s.io/refs.org', 'prow.k8s.io/refs.repo'].all(k,
+            variables.labels[?k].orValue('') == oldObject.metadata.?labels.orValue({})[?k].orValue('')))
+      message: Only Prow may assign a CloudEvents sender identity to a test Pod.

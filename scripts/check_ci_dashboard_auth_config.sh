@@ -28,7 +28,7 @@ def require(condition, message):
 resources = load("kustomization.yaml").get("resources", [])
 for name in ("release.yaml", "security-policy.yaml", "external-secret.yaml",
              "flaky-read-route.yaml", "api-clients-secret.yaml",
-             "api-key-read-route.yaml", "api-key-pages-route.yaml"):
+             "api-key-read-route.yaml", "api-key-pages-route.yaml", "api-key-policy.yaml"):
     require(name in resources, "kustomization.yaml must include " + name)
 
 cookie_filters = [
@@ -85,9 +85,7 @@ for filename, name, paths in (
             and route.get("metadata", {}).get("name") == name
             and route["metadata"].get("namespace") == "apps",
             "retain the exact API-key route identity: " + filename)
-    require(route["metadata"].get("annotations") == {
-        "authz.pingcap.net/exempt": "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access",
-    }, "retain the reviewed API-key route exemption: " + name)
+    require(not route["metadata"].get("annotations"), "no API-key policy exemption: " + name)
     require(route["spec"] == {
         "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
         "hostnames": ["prow.pingcap.net"],
@@ -264,8 +262,8 @@ for kind, namespace, name in [("Gateway", "infra", "eg-internal")] + [
     protected.append(matches[0])
     if kind == "HTTPRoute":
         require(matches[0]["spec"] == routes[name]["spec"]
-                and matches[0]["metadata"].get("annotations") == routes[name]["metadata"]["annotations"],
-                "effective API-key route must retain its exact GET/header/exemption contract: " + name)
+                and not matches[0]["metadata"].get("annotations"),
+                "effective API-key route must retain its exact GET/header contract: " + name)
 
 # The machine routes have literal hostnames and a fixed Gateway parent. Only
 # listeners capable of serving them can inherit a listener-scoped policy.
@@ -324,12 +322,26 @@ def granted(policy, target):
                 and ref.get("name", target["metadata"]["name"]) == target["metadata"]["name"]
                 for ref in grant["spec"].get("to", [])) for grant in objects)
 
+# Only the explicit key-format guard may attach. No OIDC fallback,
+# credential pass-through, selectors, or inherited retry policies.
+key_policy = {
+    "targetRefs": [{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "name": name}
+                   for name in routes],
+    "authorization": {"defaultAction": "Deny", "rules": [{
+        "name": "dashboard-key-read", "action": "Allow", "operation": {"methods": ["GET"]},
+        "cel": "size(request.headers['x-ci-dashboard-api-key']) == 43 && request.headers['x-ci-dashboard-api-key'].matches('^[A-Za-z0-9_-]+$')",
+    }]},
+}
 for obj in objects:
     if (obj.get("kind") not in ("SecurityPolicy", "BackendTrafficPolicy")
             or not obj.get("apiVersion", "").startswith("gateway.envoyproxy.io/")):
         continue
     namespace = obj.get("metadata", {}).get("namespace", "default")
     spec = obj.get("spec", {})
+    if (obj["kind"] == "SecurityPolicy" and namespace == "apps"
+            and obj["metadata"]["name"] == "ci-dashboard-api-key"):
+        require(spec == key_policy, "retain the exact Dashboard API key guard")
+        continue
     refs = spec.get("targetRefs", []) + ([spec["targetRef"]] if "targetRef" in spec else [])
     for target in protected:
         same_namespace = target["metadata"]["namespace"] == namespace
@@ -360,6 +372,8 @@ def effective(kind, name):
     require(len(matches) == 1, "expected one effective apps/" + name)
     return matches[0]
 
+require(effective("SecurityPolicy", "ci-dashboard-api-key")["spec"] == key_policy,
+        "retain the effective Dashboard API key guard")
 require(effective("ExternalSecret", "ci-dashboard-oidc")["spec"] == external["spec"],
         "retain the effective OIDC Secret projection")
 require(effective("ExternalSecret", "ci-dashboard-api-clients")["spec"] == api_external["spec"],

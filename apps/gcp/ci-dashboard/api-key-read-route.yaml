@@ -5,8 +5,6 @@ kind: HTTPRoute
 metadata:
   name: ci-dashboard-key-read
   namespace: apps
-  annotations:
-    authz.pingcap.net/exempt: "backend independently verifies per-client API keys and exact GET permissions; no anonymous application access"
 spec:
   parentRefs:
     - kind: Gateway

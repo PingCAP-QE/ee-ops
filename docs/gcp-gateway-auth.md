@@ -167,17 +167,17 @@ permission is implied. The rejected `/dashboard-api/` prefix is not used. Endpoi
 access is not repo/team row isolation.
 
 Header matching selects routing, **not authentication**. Missing Header retains
-Google; present invalid/empty/whitespace/repeated Key values reach backend denial,
-never Google fallback. Do not change `.*` to `.+`: empty headers must not fall
+Google. The `ci-dashboard-api-key` policy requires a 43-character base64url
+key on GET. Dashboard still checks credentials and rejects duplicate keys.
+Invalid keys never fall back to Google. Do not change `.*` to `.+`: empty headers must not fall
 through. Exact path and GET/Header specificity win over both the old browser prefix
 and the three old Exact GET matches, independent of creation order. A valid Key
 uses existing backend hash, expiry and exact permission verification, including
 direct Service/Pod access; it does not manufacture employee identity.
 
-Only those two new routes have `authz.pingcap.net/exempt`, documenting backend
-independent per-client authentication and exact GET authorization, not anonymous
-access. They must inherit no SecurityPolicy/BackendTrafficPolicy: no gateway Key
-store, Google OIDC/CSRF, `passThroughAuthHeader` or retry attachment. Existing
+Only the explicit key guard may attach to these routes. Do not add exemptions,
+other SecurityPolicies, BackendTrafficPolicies, a gateway key store, Google
+OIDC/CSRF, `passThroughAuthHeader` or retries. Existing
 browser OIDC/CSRF targets, signed ID-token forwarding in
 `X-CI-Dashboard-ID-Token`, separate OIDC session-token encryption, alias host and
 Utilization email authorization remain unchanged. Session encryption does not

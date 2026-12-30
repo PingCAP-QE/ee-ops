@@ -60,3 +60,11 @@ results:
     kind: TaskRun
     resources: [ga-tag, ga-compose]
     result: pass
+  - policy: bind-delivery-senders
+    kind: Pod
+    resources: [deliver, agent]
+    result: pass
+  - policy: bind-delivery-senders
+    kind: Pod
+    resources: [fake-delivery]
+    result: fail

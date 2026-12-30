@@ -115,7 +115,7 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             'apps/gcp/dl/app',
             'apps/gcp/dl-approval/prereq', 'apps/gcp/tibuild/v2', 'apps/gcp/tibuild/gsa-onboarding',
             'apps/gcp/authzd', 'apps/gcp/openfga', 'apps/gcp/github-token-broker',
-            'apps/gcp/mac-builder-operator',
+            'apps/gcp/mac-builder-operator', 'apps/gcp/cloudevents-server',
             'clusters/gcp/flux-system'
         ) for policy in render(path)]
         # The chart-owned broker policy consumes these exact egress values.
@@ -294,6 +294,30 @@ class GCPNetworkPolicyTest(unittest.TestCase):
                 self.assertFalse(allows(rules, 'Ingress', target, endpoint('untrusted'), 8080))
                 self.assertFalse(allows(rules, 'Ingress', endpoint('ee-cd'), source, 8080))
 
+    def test_cloudevents_ingress(self):
+        server = endpoint('cs', {'app.kubernetes.io/name': 'cloudevents-server',
+                                 'app.kubernetes.io/instance': 'cloudevents-server'})
+        sources = [
+            ('tekton-pipelines', {'app': 'tekton-pipelines-controller',
+                                  'app.kubernetes.io/part-of': 'tekton-pipelines'}),
+            ('prow-test-pods', {'created-by-prow': 'true', 'prow.k8s.io/type': 'periodic',
+                                'prow.k8s.io/job': 'periodic-collect-case-runs-cse'}),
+        ]
+        for shard in range(1, 4):
+            sources.append(('prow-test-pods', {
+                'created-by-prow': 'true', 'prow.k8s.io/type': 'presubmit',
+                'prow.k8s.io/refs.org': 'tikv', 'prow.k8s.io/refs.repo': 'pd',
+                'prow.k8s.io/job': f'pull-unit-test-next-gen-{shard}'}))
+            sources.append(('prow-test-pods', {**sources[-1][1], 'prow.k8s.io/type': 'batch'}))
+        for ns, labels in sources:
+            with self.subTest(ns=ns, labels=labels):
+                self.assertTrue(allows(self.rules, 'Ingress', server, endpoint(ns, labels), 80))
+                self.assertFalse(allows(self.rules, 'Ingress', server, endpoint(ns, labels), 81))
+                self.assertFalse(allows(self.rules, 'Ingress', server, endpoint('other', labels), 80))
+                for key in labels:
+                    changed = endpoint(ns, {**labels, key: 'other'})
+                    self.assertFalse(allows(self.rules, 'Ingress', server, changed, 80))
+
     def test_delivery_callbacks_preserve_task_and_namespace_boundaries(self):
         for task, listener in (
             ('pingcap-deliver-images', 'notify'),
@@ -303,6 +327,10 @@ class GCPNetworkPolicyTest(unittest.TestCase):
             for namespace, source_task, port, expected in (
                 ('ee-cd', task, 8080, True),
                 ('ee-cd', task, 9000, False),
+                ('prow', task, 8080, False),
+                ('infra', task, 8080, False),
+                ('tibuild', task, 8080, False),
+                ('ee-cd', 'pingcap-deliver-images' if listener == 'harbor' else 'pingcap-deliver-binaries', 8080, False),
                 ('ee-cd', 'pingcap-build-images', 8080, False),
                 ('untrusted', task, 8080, False),
             ):

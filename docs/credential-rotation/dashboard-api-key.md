@@ -118,16 +118,11 @@ The previously proposed `/dashboard-api/` prefix is not used.
 
 Every match is Exact GET **and** `X-CI-Dashboard-API-Key` with RegularExpression
 `.*`. This selects a present Header, including an empty value; it does not validate
-or authorize it. Missing Header keeps the original Google route. Invalid, empty,
-whitespace or repeated values reaching the Key branch are rejected by the existing
-backend, not retried as Google identity. Method matching plus the additional Header
-wins the tie with the existing Exact GET browser reads; Exact wins over the browser
-prefix. Do not replace `.*` with `.+`, which would exclude empty values.
-
-Only the two new Key routes are exempt from gateway Google policy: the annotation
-records **backend independent per-client authentication and exact GET authorization**,
-not anonymous access. They must inherit no SecurityPolicy/BackendTrafficPolicy,
-OIDC/CSRF, retry or auth-header pass-through. Existing browser policies and their
+or authorize it. Missing Header keeps the original Google route. The `ci-dashboard-api-key`
+SecurityPolicy rejects malformed values on the machine branch. Keep `.*`
+so an empty key cannot fall back to Google. The backend verifies the key
+hash, expiry, exact path and duplicate headers. No raw keys are stored in
+the gateway. No additional policy may attach to the machine routes. Existing browser policies and their
 targets are unchanged; the alias remains Google-protected. No wildcard, prefix
 fallback, gateway raw-key list or extra backend is introduced; see the
 [gateway model](../gcp-gateway-auth.md).
@@ -211,7 +206,7 @@ needed for this sequence.
    generation Accepted/ResolvedRefs, no inherited OIDC/CSRF/retry policy, exact
    query-preserving rewrites and real business success without Google for valid
    Keys. On all 17 primary URLs, absent Header must retain Google and invalid/empty
-   Header must return 401 without Google fallback. Check Header case/repetition
+   Header must return 403 at the gateway or 401 at the backend without Google fallback. Check Header case/repetition
    across the actual outer ingress, error cache controls and unchanged browser/
    alias/Utilization behavior. The two-path isolated probe is not this acceptance.
 6. **Delivery.** Deliver to `flaky` only after checks pass, using its approved

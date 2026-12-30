@@ -14,7 +14,12 @@ spec:
           params:
             - name: filter
               value: >-
-                body.type == 'PUSH_ARTIFACT' && ! body.event_data.resources[0].tag.startsWith('sha256:')
+                body.type == 'PUSH_ARTIFACT' &&
+                body.event_data.repository.repo_full_name != '' &&
+                size(body.event_data.resources) == 1 &&
+                body.event_data.resources[0].resource_url != '' &&
+                body.event_data.resources[0].tag != '' &&
+                !body.event_data.resources[0].tag.startsWith('sha256:')
       triggerSelector:
         labelSelector:
           matchLabels:

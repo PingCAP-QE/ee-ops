@@ -3,6 +3,7 @@ kind: Test
 metadata:
   name: broker-impostor
 policies:
+  - ../../restrict-event-senders.yaml
   - ../../restrict-prow-broker-writers.yaml
 resources:
   - ../broker-writers/pods.yaml
@@ -20,3 +21,11 @@ results:
     resources: [review-wrong-org, review-wrong-repo, review-wrong-job, review-wrong-type, review-no-marker, review-unlabeled]
     kind: Pod
     result: fail
+  - policy: restrict-event-senders
+    kind: Pod
+    resources: [pd-report, prow-collect-cse]
+    result: fail
+  - policy: restrict-event-senders
+    kind: Pod
+    resources: [ordinary]
+    result: pass

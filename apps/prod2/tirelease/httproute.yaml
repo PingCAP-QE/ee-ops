@@ -32,12 +32,51 @@ spec:
   hostnames:
     - webhook-tirelease.pingcap.net
   rules:
+    # TiRelease authenticates payloads and credentials. Admit only the
+    # reviewed callbacks. Keep table discovery on the internal hostname.
     - matches:
-        - path:
-            type: PathPrefix
-            value: /webhook
+        - method: POST
+          path: {type: Exact, value: /webhook}
+          headers:
+            - name: X-Hub-Signature-256
+              type: RegularExpression
+              value: '^sha256=[0-9a-fA-F]+$'
+        - method: POST
+          path: {type: Exact, value: /webhook/jira/cb/create}
+          headers: &jira
+            - name: Authorization
+              type: RegularExpression
+              value: '(?i)^Bearer +[^[:space:],]+$'
+        - method: POST
+          path: {type: Exact, value: /webhook/jira/tidbx/branch/create}
+          headers: *jira
+        - method: GET
+          path: {type: Exact, value: /webhook/jira/tidbx/git/tag}
+          headers: *jira
+        - method: GET
+          path: {type: Exact, value: /webhook/jira/cb/customers}
+          headers: *jira
+        # Feishu verifies the token in the body or a signed card callback.
+        - method: POST
+          path: {type: Exact, value: /webhook/feishu}
+        - method: POST
+          path: {type: Exact, value: /webhook/feishu/v2}
+        - method: POST
+          path: {type: Exact, value: /webhook/feishu/connector/table/meta}
+          headers: &connector
+            - name: X-Base-Signature
+              type: RegularExpression
+              value: '^[0-9a-fA-F]{40}$'
+            - {name: X-Base-Request-Timestamp, type: RegularExpression, value: '.+'}
+            - {name: X-Base-Request-Nonce, type: RegularExpression, value: '.+'}
+        - method: POST
+          path: {type: Exact, value: /webhook/feishu/connector/table/records}
+          headers: *connector
+        # Public static connector descriptor. No table data.
+        - method: GET
+          path: {type: Exact, value: /webhook/feishu/connector/meta.json}
       timeouts:
-        request: 0s
+        request: 60s
       backendRefs:
         - name: tirelease-webhook
           port: 80

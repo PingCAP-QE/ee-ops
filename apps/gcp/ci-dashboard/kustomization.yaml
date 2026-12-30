@@ -5,6 +5,7 @@ resources:
   - external-secret.yaml
   - api-clients-secret.yaml
   # Same existing URLs; only Key-bearing exact GETs use backend authentication.
+  - api-key-policy.yaml
   - api-key-read-route.yaml
   - api-key-pages-route.yaml
   - utilization-access-secret.yaml
