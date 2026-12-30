@@ -105,6 +105,9 @@ jobs:
       - name: Verify GCP NetworkPolicy traffic contracts and compatibility removal
         if: matrix.path == 'apps'
         run: python3 scripts/tests/test_gcp_network_policy.py
+      - name: Verify TKE broker traffic contracts
+        if: matrix.path == 'apps'
+        run: python3 scripts/tests/test_tke_network_policy.py
       - name: Verify prod2 TiRelease public callback allowlist
         if: matrix.path == 'apps'
         run: python3 scripts/tests/test_tirelease_webhook.py
