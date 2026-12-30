@@ -60,9 +60,17 @@ class StagingVPATest(unittest.TestCase):
             {"containerName": "*", "mode": "Off"},
         ])
 
+    def test_pull_secret_only_projects_zot(self):
+        spec = self.resources["ExternalSecret", NAME + "-pull"]["spec"]
+        self.assertEqual(spec["data"], [{"secretKey": "data", "remoteRef": {
+            "key": "ci_registry_auth_dockerconfig_json"}}])
+        template = spec["target"]["template"]
+        self.assertEqual(template["type"], "kubernetes.io/dockerconfigjson")
+        self.assertEqual(template["data"], {".dockerconfigjson":
+            '{{- $cfg := .data | fromJson -}} {{ dict "auths" (pick $cfg.auths "cr.pingcap.net") | toJson }}'})
+
     def test_pinned_mirrors_and_flags(self):
         secret = self.resources["ExternalSecret", NAME + "-pull"]["spec"]["target"]
-        self.assertEqual(secret["template"]["type"], "kubernetes.io/dockerconfigjson")
         for part, digest in PINS.items():
             name = NAME + "-" + part
             deployment = self.resources["Deployment", name]["spec"]
