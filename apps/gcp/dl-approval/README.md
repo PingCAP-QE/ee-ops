@@ -27,7 +27,8 @@ app).
 | HelmRelease + HTTPRoute + OIDC policy | `app/release.yaml`, `app/route.yaml`, `app/security-policy.yaml` |
 | Flux Kustomizations | `apps/gcp/dl-approval/flux.yaml` (applied by the cluster-level `apps` Kustomization) |
 
-The `ee-gcp-sm-dl-approval` reader must have the required secret-level grants. These resources are GitOps-managed: merge the Phase 0/6 PR and
+`infrastructure/gcp/external-secrets/post/css-ee-gcp-sm.yaml` must allow the new
+namespace; it does. These resources are GitOps-managed: merge the Phase 0/6 PR and
 let Flux reconcile `infrastructure` and `dl-approval` (or `dl-approval-prereq`
 after the Phase 6 split). Do not keep `kubectl apply` as the owner; a manual apply
 is only a pre-merge dry-run/bootstrap.
@@ -230,7 +231,7 @@ kubectl -n dl get networkpolicy dl-management-delivery -o yaml
 ```
 
 Do not print Secret values. If an ExternalSecret is `SecretSynced=False`, check
-the GSM key name and the `ee-gcp-sm-dl-approval` reader grants first.
+the GSM key name and the `ee-gcp-sm` namespace allowlist first.
 
 ## Decommissioning
 

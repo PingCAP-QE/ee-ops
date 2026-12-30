@@ -7,11 +7,11 @@ GitHub credentials (`github-bot.md`) or GitHub App keys (`github-app.md`).
 
 ## What it is
 
-This rotation applies to TKE and prod2. GKE uses
-[namespace readers](../gke-secret-readers.md) with short-lived tokens.
+`ClusterSecretStore` `ee-gcp-sm` exists in all three clusters:
 
 | Cluster | Manifest | Key Secret |
 |---|---|---|
+| gcp | `infrastructure/gcp/external-secrets/post/css-ee-gcp-sm.yaml` | `infra/gcp-sm-sa-secret` |
 | tencentcloud | `infrastructure/tencentcloud/external-secrets/post/css-ee-gcp-sm.yaml` | `flux-system/gcp-sm-sa-secret` |
 | prod2 | `infrastructure/prod2/external-secrets/post/css-ee-gcp-sm.yaml` | `flux-system/gcp-sm-sa-secret` |
 
@@ -30,12 +30,18 @@ per-store. Consequences:
 
 - Adding a namespace to that list is a security decision, not a plumbing change.
   It needs the owner of the namespace and the security reviewer to agree.
-- TKE includes `prow-test-pods`. Keep the GKE PR-job reader separate from this
-  shared store.
+- `prow-test-pods` is the namespace that runs untrusted PR code and it is in the
+  gcp and tencentcloud lists today. Isolating it onto a narrower, secret-scoped
+  store is tracked separately and is the highest-value fix in this area; do not
+  "simplify" it back into `ee-gcp-sm`.
+- `apps/gcp/chatops-lark` reads only its own `gcp_chatops_lark_json` blob from
+  this store. The ExternalSecret that materialised the org-wide
+  `github-bot-token` there is gone because nothing consumed it; do not add a
+  GitHub PAT back into that namespace.
 
 ## Rotation
 
-Cadence: every 90 days on tencentcloud/prod2 while the static key is in use.
+Cadence: every 90 days on gcp/tencentcloud/prod2 while the static key is in use.
 The key has no expiry of its own, so the trigger is a calendar, and the named
 owner in the security tracking issue is responsible for it.
 
@@ -56,14 +62,16 @@ grant pattern).
 
 ### 2. Replace the Secret
 
-On the selected TKE or prod2 context, replace the Secret in `flux-system`.
+gcp cluster (Secret in `infra`):
 
 ```bash
-kubectl -n flux-system create secret generic gcp-sm-sa-secret \
+kubectl -n infra create secret generic gcp-sm-sa-secret \
   --from-file=secret-access-credentials=./eso-gcp-sm-$(date +%Y%m%d).json \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n infra rollout restart deploy/external-secrets
 ```
+
+tencentcloud / prod2 (Secret in `flux-system`) use `-n flux-system`.
 
 The Secret key name must stay `secret-access-credentials`; the store references
 that key literally.
@@ -77,7 +85,7 @@ kubectl get clustersecretstore ee-gcp-sm \
 
 # A sample consumer on the same cluster.
 kubectl -n <namespace> get externalsecret <name> \
-  -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
+  -o jsonpath='{.status.conditions[?(@.type=="SecretSynced")]}'
 ```
 
 A `Ready=False` store means every `ExternalSecret` on that cluster is stale;
@@ -103,8 +111,16 @@ Secret again. Either way the recovery path is: write a working key into
 `gcp-sm-sa-secret`, restart the ESO controller in `infra`, confirm the store is
 `Ready`.
 
-## GKE retirement
+## Target state
 
-After confirming all GKE readers sync, follow the [retirement and rollback
-checks](../gke-secret-readers.md) for the old GKE copy. Check for shared key
-IDs before revoking a credential still in use outside GKE.
+The gcp cluster should stop using a static key: `gcpsm.auth.workloadIdentity`
+with a KSA in `infra` and a GSA bound through
+`roles/iam.workloadIdentityUser` removes the long-lived key entirely. The keyless
+pattern already exists in this repository in
+`infrastructure/gcp/github-actions-secrets/` (`SecretStore` +
+`workloadIdentity` ServiceAccount). The switch is tracked separately and is not
+part of a rotation.
+
+tencentcloud and prod2 have no GKE metadata server, so `workloadIdentity` cannot
+be used there; they keep a static key with the 90-day cadence above and a named
+rotation owner.

@@ -15,7 +15,7 @@ metadata:
 spec:
   refreshInterval: 1m
   secretStoreRef:
-    name: ee-gcp-sm-dl
+    name: ee-gcp-sm
     kind: ClusterSecretStore
   target:
     name: dl-delivery-policy

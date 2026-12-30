@@ -18,7 +18,7 @@ spec:
   # without waiting an hour; the Secret is a handful of bytes.
   refreshInterval: 1m
   secretStoreRef:
-    name: ee-gcp-sm-dl
+    name: ee-gcp-sm
     kind: ClusterSecretStore
   target:
     name: dl-delivery-tidb

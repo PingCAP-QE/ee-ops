@@ -74,7 +74,7 @@ each need explicit authorization; keep both schedules suspended through steps 1â
    the release, plus UID 1000, read-only-root, amd64, executable and dependencies.
 2. Secret owner provisions a **new independently random** GSM value at
    `gcp_cost_insight_azure_utilization_daily_kafka_password`; never copy another user's
-   password. Existing `ee-gcp-sm-apps` access must suffice; missing permission needs separate
+   password. Existing `ee-gcp-sm` access must suffice; missing permission needs separate
    approval. Two ExternalSecrets render `azure-dev-utilization-daily-v1-kafka` locally
    in `kafka` and `apps` from this same key.
 3. Verify store and both ExternalSecrets Ready, then KafkaUser/Topic Ready, topology

@@ -49,7 +49,7 @@ kustomize build apps/gcp | yq eval -j -I=0 -N '
   require($grant == {
     from:[{group:"gateway.networking.k8s.io",kind:"HTTPRoute",namespace:"apps"}],
     to:[{group:"",kind:"Service",name:"ee-portal"}]} and
-    $secret.secretStoreRef == {name:"ee-gcp-sm-apps",kind:"ClusterSecretStore"} and
+    $secret.secretStoreRef == {name:"ee-gcp-sm",kind:"ClusterSecretStore"} and
     $secret.target == {name:"ee-portal-oidc",creationPolicy:"Owner"} and
     $secret.dataFrom == [{extract:{key:"google-oauth2-client-ee-apps"}}];
     "invalid Portal service grant or OAuth secret source") |

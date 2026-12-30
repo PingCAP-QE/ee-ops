@@ -4,7 +4,7 @@ metadata:
   name: image-release-cred
 spec:
   secretStoreRef:
-    name: ee-gcp-sm-tibuild
+    name: ee-gcp-sm
     kind: ClusterSecretStore
   target:
     name: image-release-cred

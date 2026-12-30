@@ -12,9 +12,3 @@ configMapGenerator:
     files:
       - files/bazel
       - files/bazel-prepare-in-container.sh
-patches:
-  - target: {kind: ExternalSecret, name: ci-registry-auth}
-    patch: |-
-      - op: replace
-        path: /spec/secretStoreRef/name
-        value: ee-gcp-sm-jenkins-tidb

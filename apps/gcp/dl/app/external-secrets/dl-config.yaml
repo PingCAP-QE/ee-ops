@@ -4,7 +4,7 @@ metadata:
   name: dl-config
 spec:
   secretStoreRef:
-    name: ee-gcp-sm-dl
+    name: ee-gcp-sm
     kind: ClusterSecretStore
   refreshInterval: 1h
   target:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Inventory of every namespace that can read GCP Secret Manager through the
-# ee-gcp-sm stores, by cluster and consumer namespace.
+# `ee-gcp-sm` ClusterSecretStore, per cluster and per planned trust domain.
 #
 # The store's own credential decides what is readable, so the blast radius of a
 # namespace that may use the store equals *every* secret the store's GCP service
@@ -227,8 +227,6 @@ with open(es_out, "a", encoding="utf-8") as es, \
                 "store_name": reference.get("name") or "",
                 "keys": secret_keys(spec),
                 "find": 1 if uses_metadata_query(spec) else 0,
-                "source_override": any(e.get("sourceRef") for field in ("data", "dataFrom")
-                                       for e in spec.get(field) or []),
             }, sort_keys=True) + "\n")
             continue
 
@@ -236,9 +234,6 @@ with open(es_out, "a", encoding="utf-8") as es, \
             namespaces = []
             unsupported = []
             for condition in spec.get("conditions") or []:
-                namespaces.extend((condition or {}).get("namespaces") or [])
-                if (condition or {}).get("namespaceRegexes"):
-                    unsupported.append("namespaceRegexes")
                 selector = dig(condition or {}, "namespaceSelector") or {}
                 if selector.get("matchLabels"):
                     unsupported.append("matchLabels")
@@ -423,35 +418,14 @@ findings = []
 fatal_reasons = []
 
 
-def in_scope(cluster, record):
-    name = record["store_name"]
-    return record["store_kind"] == "ClusterSecretStore" and (
-        name == store_name or (cluster == "gcp" and name.startswith(store_name + "-"))
-    )
-
-
 def scoped_records(cluster):
     return [
         record for record in external_secrets[cluster]
-        if in_scope(cluster, record)
+        if record["store_kind"] == "ClusterSecretStore" and record["store_name"] == store_name
     ]
 
 
-def split_gke(cluster):
-    return cluster == "gcp" and any(store["name"].startswith(store_name + "-") for store in stores[cluster])
-
-
 def store_allowlist(cluster):
-    if split_gke(cluster):
-        readers = [s for s in stores[cluster] if s["name"].startswith(store_name + "-")]
-        for reader in readers:
-            ns = reader["name"][len(store_name) + 1:]
-            if reader["unsupported"] or reader["namespaces"] != [ns]:
-                fatal_reasons.append("gcp: invalid namespace boundary for " + reader["name"])
-        for record in scoped_records(cluster):
-            if record["store_name"] != store_name + "-" + record["namespace"]:
-                fatal_reasons.append("gcp: wrong store for " + record["namespace"] + "/" + record["name"])
-        return {ns for reader in readers for ns in reader["namespaces"]}
     matches = [store for store in stores[cluster] if store["name"] == store_name]
     if not matches:
         findings.append("%s: no `ClusterSecretStore/%s` is rendered for this cluster" % (cluster, store_name))
@@ -566,11 +540,6 @@ for cluster in clusters:
 write("### Planned trust domains")
 write("")
 for cluster in clusters:
-    if split_gke(cluster):
-        write("`gcp` uses one `ee-gcp-sm-<namespace>` store per consumer namespace. "
-              "The trust domain labels above do not confer shared access.")
-        write("")
-        continue
     if cluster in SINGLE_STORE_CLUSTERS:
         namespaces = sorted({record["namespace"] for record in scoped_records(cluster)})
         write("`%s` keeps a single store; %d namespaces, %d distinct secret names." % (
@@ -633,10 +602,10 @@ write("")
 other = defaultdict(int)
 for cluster in clusters:
     for record in external_secrets[cluster]:
-        if not in_scope(cluster, record):
+        if not (record["store_kind"] == "ClusterSecretStore" and record["store_name"] == store_name):
             other[(cluster, record["store_kind"], record["store_name"])] += 1
 if other:
-    write("These consumers use stores outside the `%s` inventory:" % store_name)
+    write("Outside this inventory because they do not go through `%s`:" % store_name)
     write("")
     for (cluster, store_kind, name), count in sorted(other.items()):
         write("- `%s`: `%s/%s` × %d" % (cluster, store_kind, name, count))

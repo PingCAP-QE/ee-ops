@@ -1,5 +1,5 @@
 # Deployment prerequisite: provision this independent random password in GSM and
-# authorize the ee-gcp-sm-kafka reader. Do not reuse another KafkaUser's value.
+# authorize the existing ee-gcp-sm reader. Do not reuse another KafkaUser's value.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -8,7 +8,7 @@ metadata:
 spec:
   secretStoreRef:
     kind: ClusterSecretStore
-    name: ee-gcp-sm-kafka
+    name: ee-gcp-sm
   target:
     name: azure-dev-utilization-daily-v1-kafka
     creationPolicy: Owner
