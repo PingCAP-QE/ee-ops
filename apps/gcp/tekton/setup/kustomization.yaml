@@ -17,9 +17,9 @@ resources:
   - dashboard-security-policy.yaml
   - dashboard-networkpolicy.yaml
   - cm-config-events.yaml
-  # renovate: datasource=github-releases depName=tektoncd/operator versioning=semver
-  - https://github.com/tektoncd/pipeline/raw/refs/tags/v1.3.1/optional_config/enable-log-access-to-controller/clusterrole.yaml
-  - https://github.com/tektoncd/pipeline/raw/refs/tags/v1.3.1/optional_config/enable-log-access-to-controller/clusterrolebinding.yaml
+  # Tekton Pipelines v1.3.1. Pin both cluster RBAC resources to the same commit.
+  - https://raw.githubusercontent.com/tektoncd/pipeline/a53cdad1636e62dc6aa6df68c22ee48af64effd2/optional_config/enable-log-access-to-controller/clusterrole.yaml
+  - https://raw.githubusercontent.com/tektoncd/pipeline/a53cdad1636e62dc6aa6df68c22ee48af64effd2/optional_config/enable-log-access-to-controller/clusterrolebinding.yaml
   # - https://storage.googleapis.com/tekton-releases-nightly/pipelines-in-pipelines/latest/release.yaml
 patches:
   # The operator release binds these read-only ClusterRoles to every
