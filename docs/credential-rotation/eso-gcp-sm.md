@@ -1,17 +1,15 @@
 # `ee-gcp-sm` credential rotation (External Secrets → GCP Secret Manager)
 
-This document covers the credential that lets External Secrets Operator (ESO)
-read from GCP Secret Manager in project `pingcap-testing-account`: the service
-account key stored in the `gcp-sm-sa-secret` Kubernetes Secret. It does not cover
-GitHub credentials (`github-bot.md`) or GitHub App keys (`github-app.md`).
+This procedure covers the static Google service account keys used by External
+Secrets Operator (ESO) on tencentcloud and prod2 in project `pingcap-testing-account`.
+For GKE, see [Workload Identity setup and rollback](../gke-eso-workload-identity.md).
 
 ## What it is
 
-`ClusterSecretStore` `ee-gcp-sm` exists in all three clusters:
+The following clusters use a static key for the `ee-gcp-sm` ClusterSecretStore.
 
 | Cluster | Manifest | Key Secret |
 |---|---|---|
-| gcp | `infrastructure/gcp/external-secrets/post/css-ee-gcp-sm.yaml` | `infra/gcp-sm-sa-secret` |
 | tencentcloud | `infrastructure/tencentcloud/external-secrets/post/css-ee-gcp-sm.yaml` | `flux-system/gcp-sm-sa-secret` |
 | prod2 | `infrastructure/prod2/external-secrets/post/css-ee-gcp-sm.yaml` | `flux-system/gcp-sm-sa-secret` |
 
@@ -23,10 +21,10 @@ manages it. ESO itself runs in the `infra` namespace
 
 ## Blast radius
 
-The key decides what *everything* pointed at this store can read. A namespace
-listed in `spec.conditions[].namespaceSelector` can create an `ExternalSecret`
-for **any secret of the GCP project** — the permission is not per-secret, it is
-per-store. Consequences:
+The Google service account determines what the shared store can read.
+In any allowed namespace, a principal with permission to create or modify
+an `ExternalSecret` can request **any secret of the GCP project** through
+this store. This includes GKE after switching to Workload Identity.
 
 - Adding a namespace to that list is a security decision, not a plumbing change.
   It needs the owner of the namespace and the security reviewer to agree.
@@ -41,7 +39,7 @@ per-store. Consequences:
 
 ## Rotation
 
-Cadence: every 90 days on gcp/tencentcloud/prod2 while the static key is in use.
+Rotate static keys every 90 days on tencentcloud and prod2.
 The key has no expiry of its own, so the trigger is a calendar, and the named
 owner in the security tracking issue is responsible for it.
 
@@ -62,16 +60,14 @@ grant pattern).
 
 ### 2. Replace the Secret
 
-gcp cluster (Secret in `infra`):
+On tencentcloud and prod2 the Secret lives in `flux-system`.
 
 ```bash
-kubectl -n infra create secret generic gcp-sm-sa-secret \
+kubectl -n flux-system create secret generic gcp-sm-sa-secret \
   --from-file=secret-access-credentials=./eso-gcp-sm-$(date +%Y%m%d).json \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n infra rollout restart deploy/external-secrets
 ```
-
-tencentcloud / prod2 (Secret in `flux-system`) use `-n flux-system`.
 
 The Secret key name must stay `secret-access-credentials`; the store references
 that key literally.
@@ -85,13 +81,16 @@ kubectl get clustersecretstore ee-gcp-sm \
 
 # A sample consumer on the same cluster.
 kubectl -n <namespace> get externalsecret <name> \
-  -o jsonpath='{.status.conditions[?(@.type=="SecretSynced")]}'
+  -o jsonpath='{.status.conditions[?(@.type=="Ready")]}'
 ```
 
 A `Ready=False` store means every `ExternalSecret` on that cluster is stale;
 roll back by writing the previous key back (see below) before continuing.
 
 ### 4. Retire the old key
+
+Check the key ID against all remaining clients and any GKE rollback copy.
+Only retire it once all users of that key have migrated.
 
 ```bash
 gcloud iam service-accounts keys list --iam-account="${SA_EMAIL}" \
@@ -110,17 +109,3 @@ Key Secrets are not versioned. Keep the previous JSON outside the repository
 Secret again. Either way the recovery path is: write a working key into
 `gcp-sm-sa-secret`, restart the ESO controller in `infra`, confirm the store is
 `Ready`.
-
-## Target state
-
-The gcp cluster should stop using a static key: `gcpsm.auth.workloadIdentity`
-with a KSA in `infra` and a GSA bound through
-`roles/iam.workloadIdentityUser` removes the long-lived key entirely. The keyless
-pattern already exists in this repository in
-`infrastructure/gcp/github-actions-secrets/` (`SecretStore` +
-`workloadIdentity` ServiceAccount). The switch is tracked separately and is not
-part of a rotation.
-
-tencentcloud and prod2 have no GKE metadata server, so `workloadIdentity` cannot
-be used there; they keep a static key with the 90-day cadence above and a named
-rotation owner.

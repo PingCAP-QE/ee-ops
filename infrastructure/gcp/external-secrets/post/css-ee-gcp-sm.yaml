@@ -39,10 +39,11 @@ spec:
   provider:
     gcpsm:
       auth:
-        secretRef:
-          # you should prepare the secret manually.
-          secretAccessKeySecretRef:
+        workloadIdentity:
+          clusterProjectID: pingcap-testing-account
+          clusterName: prow
+          clusterLocation: us-central1-c
+          serviceAccountRef:
+            name: eso-gcp-sm
             namespace: infra
-            name: gcp-sm-sa-secret
-            key: secret-access-credentials
       projectID: pingcap-testing-account
