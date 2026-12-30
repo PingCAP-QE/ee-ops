@@ -60,6 +60,18 @@ at creation. Only the tagger and six offline package writers get `oci-writer`.
 Only the two existing delivery Tasks get `tibuild-publisher`. The controller
 may still update metadata and cancel runs without repeating the caller check.
 
+Check both permissions in the release operator's own GCP context. Both
+commands must return `yes` before starting a run.
+
+```sh
+kubectl auth can-i create pipelineruns.tekton.dev -n ee-cd
+kubectl auth can-i update pipelines.tekton.dev/pingcap-release-ga -n ee-cd
+```
+
+If `ee-cd-ga-release` denies a run, check the active context and the
+operator's existing permissions. For a `bind-tekton-pipeline-identities`
+denial, check the task names and accounts against the synced Pipeline.
+
 After both repositories sync, use the manual launch instructions in
 `PingCAP-QE/ci/tekton/README.md`. With the same generated run, check
 `kubectl create --dry-run=server -f ga.yaml` succeeds for a release manager

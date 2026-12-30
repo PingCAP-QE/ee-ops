@@ -13,6 +13,8 @@ results:
     kind: PipelineRun
     resources: [ga]
     result: pass
+  # Reject missing bindings and a publisher on the tagger. Manual release
+  # access also cannot select the build pipelines' or global identities.
   - policy: bind-tekton-pipeline-identities
     kind: PipelineRun
     resources: [ga-missing, ga-swapped, linux, deliver-mac, publisher-global]

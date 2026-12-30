@@ -24,6 +24,16 @@ spec:
         has(object.spec.taskRunSpecs) ? object.spec.taskRunSpecs : []
     - name: ga
       expression: object.spec.?pipelineRef.?name.orValue('') == 'pingcap-release-ga'
+    - name: usesProtectedAccount
+      expression: |
+        variables.bindings.exists(t,
+          t.?serviceAccountName.orValue('') in variables.protectedAccounts)
+    - name: wasProtected
+      expression: |
+        request.operation == 'UPDATE' && (
+          oldObject.spec.?pipelineRef.?name.orValue('') == 'pingcap-release-ga' ||
+          oldObject.spec.?taskRunSpecs.orValue([]).exists(t,
+            t.?serviceAccountName.orValue('') in variables.protectedAccounts))
     - name: gaAccounts
       expression: |
         {
@@ -47,9 +57,7 @@ spec:
     # Freeze the spec afterwards, including attempts to remove every binding.
     - expression: |
         request.operation != 'UPDATE' ||
-        (!variables.ga && oldObject.spec.?pipelineRef.?name.orValue('') != 'pingcap-release-ga' &&
-          !variables.bindings.exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts) &&
-          !oldObject.spec.?taskRunSpecs.orValue([]).exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts)) ||
+        !(variables.ga || variables.usesProtectedAccount || variables.wasProtected) ||
         (oldObject.spec.all(k, k in ['status', 'statusMessage'] || k in object.spec) &&
          object.spec.all(k, k in ['status', 'statusMessage'] ||
            (k in oldObject.spec && oldObject.spec[k] == object.spec[k])))
@@ -63,8 +71,7 @@ spec:
             t.pipelineTaskName == name && t.?serviceAccountName.orValue('') == variables.gaAccounts[name])))
       message: Manual GA requires oci-writer for tagging and packaging and tibuild-publisher for both delivery tasks.
     - expression: |
-        variables.ga ||
-        !variables.bindings.exists(t, has(t.serviceAccountName) && t.serviceAccountName in variables.protectedAccounts) ||
+        variables.ga || !variables.usesProtectedAccount ||
         (
           (request.operation == 'UPDATE' || request.userInfo.username == 'system:serviceaccount:ee-cd:tekton-trigger-eventlistener') &&
           has(object.spec.pipelineRef) && !has(object.spec.pipelineSpec) &&
