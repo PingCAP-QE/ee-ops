@@ -101,15 +101,19 @@ def check_workspace_read(spec, name, header, targets):
             and oidc.get("forwardIDToken") == {"header": header}
             and spec.get("jwt") == {"optional": False, "providers": [provider]},
             f"{name}: require the Google ID token from this OIDC session")
+    check_workspace_grant(spec, provider["name"], targets[0] + "-workspace-read", ["GET", "HEAD"])
+
+
+def check_workspace_grant(spec, provider_name, rule_name, methods):
     require(spec.get("authorization") == {
         "defaultAction": "Deny",
         "rules": [{
-            "name": targets[0] + "-workspace-read", "action": "Allow",
-            "operation": {"methods": ["GET", "HEAD"]},
-            "principal": {"jwt": {"provider": provider["name"],
+            "name": rule_name, "action": "Allow",
+            "operation": {"methods": methods},
+            "principal": {"jwt": {"provider": provider_name,
                                   "claims": [{"name": "hd", "values": ["pingcap.com"]}]}},
         }],
-    }, f"{name}: only verified Workspace reads are allowed")
+    }, f"{rule_name}: require a verified Workspace identity and methods {methods}")
 
 
 def check_build_authorization(spec, objects):
@@ -280,6 +284,10 @@ def check(objects, stage):
         ] and (key != BUILD or route.get("enabled") is True), f"{key}: unreviewed host or gateway")
 
         if key == APPROVAL:
+            provider = google_provider("google-approval", "X-Approval-Id-Token")
+            require(policies[key].get("jwt") == {"optional": False, "providers": [provider]},
+                    "approval requires the ID token from this OIDC session")
+            check_workspace_grant(policies[key], provider["name"], "approval-workspace", ["GET", "HEAD", "POST"])
             rules = route.get("rules", [])
             require(len(rules) == 1 and rules[0].get("matches") == [
                 {"path": {"type": "PathPrefix", "value": "/dl/grants"}}

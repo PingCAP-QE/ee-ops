@@ -193,22 +193,15 @@ EOF
 reject_browser_policy "$dashboard" "JWT without authorization"
 rm "$dashboard"
 
-# Only the approval API delegates authorization to the backend.
+# Even the approval backend must have an explicit Gateway decision.
 approval_path=apps/gcp/dl-approval/app/security-policy.yaml
 approval="$fixture/$approval_path"
 mkdir -p "$(dirname "$approval")"
 cp "$repo_root/$approval_path" "$approval"
 AUTHZ_REPO_ROOT="$fixture" "$security" >"$tmp/approval.log" 2>&1
-for field in dl-approval-oidc dl-approval-grants X-Approval-Id-Token; do
-  sed "s/$field/other/" "$repo_root/$approval_path" >"$approval"
-  reject_browser_policy "$approval" "changed approval policy field $field"
-done
-sed '/^spec:$/a\
-  targetSelectors: []
-' "$repo_root/$approval_path" >"$approval"
-reject_browser_policy "$approval" "approval policy with an extra target selector"
-cp "$repo_root/$approval_path" "$dashboard"
-rm "$approval"
-reject_browser_policy "$dashboard" "approval exception outside its owning file"
+"${YQ_BIN:-yq}" eval 'del(.spec.authorization)' "$repo_root/$approval_path" >"$approval"
+reject_browser_policy "$approval" "approval OIDC and JWT without authorization"
+"${YQ_BIN:-yq}" eval 'del(.spec.jwt) | del(.spec.authorization)' "$repo_root/$approval_path" >"$approval"
+reject_browser_policy "$approval" "approval OIDC alone"
 
 echo "PASS: authorization inventory fixture cases"

@@ -161,9 +161,18 @@ authorized domain for the consent screen.
 
 The `/dl/grants` policy shares the `ee-apps-v1` session with EE Portal and
 TiBuild only on `prow.pingcap.net`. Signing out through any member ends the
-session for all three. The parent download route stays independent. Keep
-ID token validation, role checks, account matching and API CSRF
-checks in the service. Retain the duplicate cookie rejection route.
+session for all three. The parent download route stays independent.
+The gateway verifies the forwarded Google ID token against the shared client
+ID and requires the signed `hd=pingcap.com` claim for GET, HEAD and POST.
+POST is required for approval actions. Keep ID token validation, role checks,
+account matching and API CSRF checks in the service. Retain the duplicate
+cookie rejection route.
+
+When rotating the OAuth client ID, register the callbacks on the new client
+first. Coordinate the Secret Manager update with the JWT audience change
+in all shared-client policies and the `google_provider` check in
+`scripts/check_gcp_oidc_sessions.py`. A mismatch blocks requests. Verify a
+fresh login and the approval page before retiring the old client.
 
 To withdraw, first restore the independent Portal build and then set a fresh
 Approval suffix and the `delivery-withdrawn` guard in the same change. Never

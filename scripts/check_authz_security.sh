@@ -23,7 +23,7 @@ while IFS= read -r -d '' file; do
   while IFS= read -r policy; do
     [[ -n "$policy" ]] || continue
     policy_count=$((policy_count + 1))
-    if ! jq -e --arg source "${file#"$repo_root/"}" '
+    if ! jq -e '
       def nonempty_string: type == "string" and length > 0;
       def valid_oidc:
         (.spec.oidc.provider.issuer? | nonempty_string) and
@@ -46,14 +46,6 @@ while IFS= read -r -d '' file; do
         (.spec.extAuth.failOpen? == false) and
         (.spec.extAuth.grpc.backendRefs? | type == "array" and length > 0) and
         ([.spec.extAuth.contextExtensions[]? | select(.name == "identity_mode")] | length > 0);
-      # The approval service verifies ownership, roles and CSRF itself.
-      # Keep this exception tied to exactly one file, policy and route.
-      def approval_service:
-        $source == "apps/gcp/dl-approval/app/security-policy.yaml" and
-        .metadata.name == "dl-approval-oidc" and
-        (.spec | has("targetRef") or has("targetSelectors") | not) and
-        .spec.targetRefs == [{group:"gateway.networking.k8s.io",kind:"HTTPRoute",name:"dl-approval-grants"}] and
-        .spec.oidc.forwardIDToken.header == "X-Approval-Id-Token";
       def browser_grant:
         valid_jwt and valid_authorization and .spec.authorization.defaultAction == "Deny" and
         .spec.jwt.optional == false and .spec.jwt.failOpen != true and
@@ -68,7 +60,7 @@ while IFS= read -r -d '' file; do
         any(.spec.extAuth.contextExtensions[]; .name == "route_id" and (.value | nonempty_string));
       def valid_browser_policy:
         valid_oidc and (.spec.oidc | has("passThroughAuthHeader") | not) and
-        (browser_grant or browser_extauth or approval_service);
+        (browser_grant or browser_extauth);
       if (.spec | has("oidc")) then
         valid_browser_policy
       else

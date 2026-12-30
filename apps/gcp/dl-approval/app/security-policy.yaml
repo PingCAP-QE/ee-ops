@@ -1,6 +1,5 @@
-# Google OIDC for the approval API. The Gateway owns interactive login and
-# forwards the ID token; the service verifies the token and enforces all
-# authorization (domain, approver, ownership, state) in code.
+# Require a signed Workspace identity before forwarding the ID token.
+# The service revalidates it and checks ownership, approver roles and state.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -35,3 +34,28 @@ spec:
       - openid
       - email
       - profile
+  jwt:
+    optional: false
+    providers:
+      - name: google-approval
+        issuer: https://accounts.google.com
+        remoteJWKS:
+          uri: https://www.googleapis.com/oauth2/v3/certs
+        audiences:
+          - 890604261603-al13mf4uv3g891tctf31pebp5ohavifk.apps.googleusercontent.com
+        extractFrom:
+          headers:
+            - name: X-Approval-Id-Token
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: approval-workspace
+        action: Allow
+        operation:
+          methods: [GET, HEAD, POST]
+        principal:
+          jwt:
+            provider: google-approval
+            claims:
+              - name: hd
+                values: [pingcap.com]
