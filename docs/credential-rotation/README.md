@@ -15,7 +15,7 @@ same PR.
 | GitHub bot machine user: classic PAT + SSH key | [`github-bot.md`](github-bot.md) | GCP Secret Manager `pingcap-testing-account` | yearly / at token expiry |
 | CI Dashboard per-client machine API keys | [`dashboard-api-key.md`](dashboard-api-key.md) | planned caller-only raw-key Secret/IAM; dedicated GCP `ci-dashboard-api-clients` config contains only hashes/expiry/permissions | owner-approved UTC expiry; manual rotation/revoke; current PR is Phase A ExternalSecret-only, no consumers/routes or credential issuance |
 | GitHub App private keys (App `214286`) | [`github-app.md`](github-app.md) | GCP Secret Manager `pingcap-testing-account` | yearly or on exposure |
-| GCP service account key behind the `ee-gcp-sm` ClusterSecretStore | [`eso-gcp-sm.md`](eso-gcp-sm.md) | manual Secret `gcp-sm-sa-secret`, key issued in `pingcap-testing-account` | 90 days |
+| GCP service account key behind the `ee-gcp-sm` ClusterSecretStore on tencentcloud and prod2 | [`eso-gcp-sm.md`](eso-gcp-sm.md) | manual Secret `gcp-sm-sa-secret`, key issued in `pingcap-testing-account` | 90 days |
 | In-cluster generated secrets (CLA MongoDB password, session secret) | this page, [below](#in-cluster-generated-secrets) | the Kubernetes Secret itself | install-time; rotate deliberately |
 
 Dashboard's supporting 1.10.5 backend is already deployed; primary-domain
