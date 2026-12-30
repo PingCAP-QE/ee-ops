@@ -6,6 +6,7 @@ resources:
   - prod/http-routes.yaml
   - staging/release.yaml
   - staging/http-routes.yaml
+  - cpu-scaler/staging
 secretGenerator:
   - name: jenkins-release-values
     files:

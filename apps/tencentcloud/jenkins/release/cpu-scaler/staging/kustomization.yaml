@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: jenkins
+namePrefix: jenkins-staging-
+labels:
+  - includeSelectors: true
+    pairs:
+      app.kubernetes.io/instance: jenkins-staging-cpu-scaler
+resources:
+  - ../base
+  - role.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: cpu-scaler
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args
+        value: ["jenkins-staging"]

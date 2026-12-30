@@ -99,6 +99,9 @@ jobs:
       - name: Verify GCP NetworkPolicy traffic contracts and compatibility removal
         if: matrix.path == 'apps'
         run: python3 scripts/tests/test_gcp_network_policy.py
+      - name: Test TKE Jenkins CPU scaling and permissions
+        if: matrix.path == 'apps'
+        run: python3 -m unittest discover -s scripts/tests -p test_tke_jenkins_scaler.py -v
       - name: Verify Dashboard backend identity configuration
         if: matrix.path == 'apps'
         run: |

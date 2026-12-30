@@ -1,0 +1,13 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cpu-scaler
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: ["jenkins-0"]
+    verbs: ["get"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    resourceNames: ["jenkins-0"]
+    verbs: ["get"]
