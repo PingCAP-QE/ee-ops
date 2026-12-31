@@ -177,9 +177,6 @@ class YamlMergeTests(unittest.TestCase):
         self.assertEqual(condition["expression"],
                          "req.repository.split('/').size() >= 3 && "
                          "req.user.username.lowerAscii() == req.repository.split('/')[1] + '@pingcap.com'")
-        # Normalize the intentional owner check change for the baseline comparison below.
-        condition["expression"] = (
-            "req.repository.startsWith('personal/' + req.user.username.split('@')[0].lowerAscii() + '/')")
         owner_policy["users"] = [f"alice@{domain}"]
         personal.update(anonymousPolicy=[], defaultPolicy=["read"])
         general = acl["repositories"]["**"]
@@ -195,7 +192,7 @@ class YamlMergeTests(unittest.TestCase):
         general.update(anonymousPolicy=[], defaultPolicy=["read"])
         canonical = json.dumps(config, sort_keys=True, separators=(",", ":"))
         self.assertEqual(hashlib.sha256(canonical.encode()).hexdigest(),
-                         "cbfd50961c0a1469aae65b8bccef339f872261f27490be112beaf59fea146703")
+                         "cdfce73607174f6b03a7c89d5e416f373eeba0314437f8162c170c25b229b468")
         for name in CONFIG_PARTS:
             source = (self.inputs / name).read_text()
             self.assertNotIn("{{", source)
