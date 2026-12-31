@@ -173,6 +173,13 @@ class YamlMergeTests(unittest.TestCase):
         owner_policy, = personal["policies"]
         self.assertNotIn("users", owner_policy)
         self.assertEqual(owner_policy.pop("groups"), [domain])
+        condition, = owner_policy["conditions"]
+        self.assertEqual(condition["expression"],
+                         "req.repository.split('/').size() >= 3 && "
+                         "req.user.username.lowerAscii() == req.repository.split('/')[1] + '@pingcap.com'")
+        # Normalize the intentional owner check change for the baseline comparison below.
+        condition["expression"] = (
+            "req.repository.startsWith('personal/' + req.user.username.split('@')[0].lowerAscii() + '/')")
         owner_policy["users"] = [f"alice@{domain}"]
         personal.update(anonymousPolicy=[], defaultPolicy=["read"])
         general = acl["repositories"]["**"]
