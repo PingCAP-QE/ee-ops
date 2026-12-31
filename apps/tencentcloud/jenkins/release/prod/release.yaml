@@ -40,21 +40,6 @@ spec:
       namespace: "${AGENT_NAMESPACE}"
 
     controller:
-      # Adopt template changes only during a controlled replacement of the singleton.
-      updateStrategy:
-        type: OnDelete
-        rollingUpdate: null
-      podAnnotations:
-        karpenter.sh/do-not-evict: null
-        karpenter.sh/do-not-disrupt: "true"
-      # The installer must not set a 4 CPU scheduling floor after startup.
-      initContainerResources:
-        requests:
-          cpu: "500m"
-          memory: 16Gi
-        limits:
-          cpu: "2"
-          memory: 22Gi
       servicePort: 8080
       targetPort: 8080
       jenkinsUriPrefix: "${INGRESS_PATH}"

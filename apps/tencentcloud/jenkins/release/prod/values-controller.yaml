@@ -1,18 +1,15 @@
 # please see: https://github.com/jenkinsci/helm-charts/blob/main/charts/jenkins/VALUES.md
 controller:
-  # Hold controller updates until builds are drained for the node migration.
-  # Remove the partition after both controller migrations are verified.
+  # Adopt template changes only during a controlled replacement of the singleton.
   updateStrategy:
-    type: RollingUpdate
-    rollingUpdate:
-      partition: 1
+    type: OnDelete
 
   nodeSelector:
     compute-class: ee-application
 
   # Protect the single controller pod from voluntary Karpenter disruption.
   podAnnotations:
-    karpenter.sh/do-not-evict: "true"
+    karpenter.sh/do-not-disrupt: "true"
 
   # Do not voluntarily evict the only controller replica.
   podDisruptionBudget:
@@ -60,6 +57,15 @@ controller:
       memory: 16Gi
     limits:
       cpu: "12"
+      memory: 22Gi
+
+  # The installer must not set a 4 CPU scheduling floor after startup.
+  initContainerResources:
+    requests:
+      cpu: "500m"
+      memory: 16Gi
+    limits:
+      cpu: "2"
       memory: 22Gi
 
   # https://docs.cloudbees.com/docs/admin-resources/latest/jvm-troubleshooting/

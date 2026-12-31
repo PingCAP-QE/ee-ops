@@ -31,12 +31,17 @@ class JenkinsInitTest(unittest.TestCase):
                 self.assertEqual(ref["name"], secret["metadata"]["name"])
                 data = base64.b64decode(secret["data"][ref["valuesKey"]])
                 controller = yaml_json(data).get("controller", {})
-                self.assertNotIn("initContainerResources", controller)
+                if ref["valuesKey"] != "prod-values1.yaml":
+                    self.assertNotIn("initContainerResources", controller)
                 if "resources" in controller:
                     matches.append((ref["valuesKey"], controller))
             (key, cfg), = matches
             self.assertEqual(key, env + "-values1.yaml")
-            init = inline["initContainerResources"]
+            if env == "prod":
+                self.assertNotIn("initContainerResources", inline)
+                init = cfg["initContainerResources"]
+            else:
+                init = inline["initContainerResources"]
             for field, main_cpu, init_cpu, ram in (("requests", request, "500m", memory),
                                                    ("limits", limit, "2", ceiling)):
                 self.assertEqual(cfg["resources"][field], {"cpu": main_cpu, "memory": ram})
