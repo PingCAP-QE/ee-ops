@@ -22,6 +22,20 @@ live in `prow-jobs/` of PingCAP-QE/ci). That alias is a kubeconfig **context**
 name in the `gcp` Prow `prow-kubeconfig` secret, so the credential generated
 below must use `tke-pingcap-cicd` as its context name.
 
+## Private Tidbx images
+
+Use `serviceAccountName: tidbx-puller` for Prow jobs that reference
+`us-docker.pkg.dev/pingcap-testing-account/tidbx/`. The registry mutation
+rewrites these images to the local mirror before validation. The pull Secret
+contains only the mirror auth under the [kubelet path prefix](https://kubernetes.io/docs/concepts/containers/images/#interpretation-of-config-json)
+`cr-qcloud.pingcap.net/mirrors/tidbx/`. Other images in the same Pod receive
+no credentials from this entry. The source in Secret Manager is still shared.
+
+`restrict-prow-registry-auth` checks all Pods, including ephemeral container
+updates. Only mirror pulls can use `ci-registry-auth`. Job code cannot mount
+the Secret or import it through environment variables. When adding an image,
+check both the rewritten Pod and the first pull on a TKE supernode.
+
 ## TKE supernode cost tags
 
 On Pod `CREATE`, `inject-prow-tencent-cost-tags` best-effort adds missing

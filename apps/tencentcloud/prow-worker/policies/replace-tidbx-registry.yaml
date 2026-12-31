@@ -17,6 +17,8 @@ spec:
   matchConditions:
     - name: is-pod
       expression: object.kind == 'Pod'
+    - name: uses-tidbx-puller
+      expression: object.spec.?serviceAccountName.orValue('') == 'tidbx-puller'
     - name: has-tidbx-image
       expression: >-
         object.spec.containers.exists(c,

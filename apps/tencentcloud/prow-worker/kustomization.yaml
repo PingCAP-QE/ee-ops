@@ -14,6 +14,7 @@ resources:
   - policies/inject-prow-tencent-cost-tags.yaml
   # Use the local zot mirror for private Tidbx GAR images and inject pull auth
   - policies/replace-tidbx-registry.yaml
+  - policies/restrict-prow-registry-auth.yaml
   - policies/reserve-gcp-broker-writers.yaml
   - policies/restrict-prow-gcs.yaml
   # Report PR-authored Pods that name this namespace's credentials

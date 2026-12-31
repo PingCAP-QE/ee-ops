@@ -1,0 +1,155 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: volume
+  namespace: prow-test-pods
+  labels: {created-by-prow: "true", prow.k8s.io/type: presubmit}
+spec:
+  containers: [{name: test, image: busybox}]
+  volumes:
+    - name: alias
+      secret: {secretName: ci-registry-auth}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: projected
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  volumes:
+    - name: alias
+      projected: {sources: [{secret: {name: ci-registry-auth}}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: csi
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  volumes:
+    - name: alias
+      csi: {driver: example.test, nodePublishSecretRef: {name: ci-registry-auth}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: env
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: probe
+      image: busybox
+      env:
+        - name: REGISTRY
+          valueFrom:
+            secretKeyRef: {name: ci-registry-auth, key: .dockerconfigjson}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: env-from
+  namespace: prow-test-pods
+spec:
+  containers:
+    - name: probe
+      image: busybox
+      envFrom:
+        - secretRef: {name: ci-registry-auth}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-env
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  initContainers:
+    - name: probe
+      image: busybox
+      env:
+        - name: REGISTRY
+          valueFrom:
+            secretKeyRef: {name: ci-registry-auth, key: .dockerconfigjson}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-env-from
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  initContainers:
+    - name: probe
+      image: busybox
+      envFrom:
+        - secretRef: {name: ci-registry-auth}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug-env
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  ephemeralContainers:
+    - name: probe
+      image: busybox
+      env:
+        - name: REGISTRY
+          valueFrom:
+            secretKeyRef: {name: ci-registry-auth, key: .dockerconfigjson}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug-env-from
+  namespace: prow-test-pods
+spec:
+  containers: [{name: test, image: busybox}]
+  ephemeralContainers:
+    - name: probe
+      image: busybox
+      envFrom:
+        - secretRef: {name: ci-registry-auth}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-account
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: default
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx/example:latest}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wrong-image
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: tidbx-puller
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/internal/example:latest}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: empty-account
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: ""
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx/example:latest}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lookalike-prefix
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: tidbx-puller
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx-extra/example:latest}]

@@ -6,6 +6,7 @@ metadata:
   labels:
     created-by-prow: "true"
 spec:
+  serviceAccountName: tidbx-puller
   initContainers:
     - name: sidecar-pd
       image: cr-qcloud.pingcap.net/mirrors/tidbx/tikv/pd/image:master-nextgen
