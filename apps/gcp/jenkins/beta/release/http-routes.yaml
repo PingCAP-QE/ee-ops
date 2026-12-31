@@ -1,41 +1,40 @@
-# Register https://${INGRESS_HOST}${INGRESS_PATH}/securityRealm/finishLogin with Google OAuth.
-#
-# HealthCheckPolicy to align GKE load balancer health probes with Jenkins' actual health endpoint
-apiVersion: networking.gke.io/v1
-kind: HealthCheckPolicy
+# Reserve the prefix during cold standby. Without this rule the Prow Deck
+# catch-all would receive Jenkins requests and their cookies.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
 metadata:
-  name: jenkins-health-check-policy
+  name: jenkins-standby
+  namespace: jenkins
 spec:
-  targetRef:
-    group: ""
-    kind: Service
-    name: jenkins
-  default:
-    config:
-      type: HTTP
-      httpHealthCheck:
-        requestPath: "${INGRESS_PATH}/login"
-        port: 80
+  directResponse:
+    statusCode: 503
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: controller
-  annotations:
-    authz.pingcap.net/exempt: "Jenkins authenticates its own users; the gateway route only forwards, per the deferred scope"
+  name: jenkins-standby
   namespace: jenkins
+  annotations:
+    authz.pingcap.net/exempt: "Cold standby returns a static 503 without an upstream."
 spec:
   parentRefs:
     - kind: Gateway
-      name: external-https
+      name: eg-internal
       namespace: infra
   hostnames:
     - "${INGRESS_HOST}"
   rules:
-    - backendRefs:
-        - name: jenkins
-          port: 80
-      matches:
+    - matches:
         - path:
             type: PathPrefix
             value: "${INGRESS_PATH}"
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier: {remove: [Cookie]}
+        - type: ResponseHeaderModifier
+          responseHeaderModifier: {remove: [Set-Cookie]}
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: jenkins-standby
