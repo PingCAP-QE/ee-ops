@@ -38,17 +38,32 @@ class CapacityTest(unittest.TestCase):
             self.assertTrue(cfg["podDisruptionBudget"]["enabled"])
             self.assertEqual(str(cfg["podDisruptionBudget"]["maxUnavailable"]), "0")
 
-    def test_only_staging_overrides_rollout(self):
-        for env in ("prod", "staging"):
-            release = load(f"apps/tencentcloud/jenkins/release/{env}/release.yaml")
-            controller = release["spec"]["values"]["controller"]
-            if env == "prod":
-                self.assertNotIn("updateStrategy", controller)
-                self.assertNotIn("podAnnotations", controller)
-                continue
-            self.assertEqual(controller["updateStrategy"], {"type": "OnDelete", "rollingUpdate": None})
-            self.assertEqual(controller["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
-            self.assertIsNone(controller["podAnnotations"]["karpenter.sh/do-not-evict"])
+    def test_production_rollout_in_controller_values(self):
+        root = Path("apps/tencentcloud/jenkins/release/prod")
+        inline = load(root / "release.yaml")["spec"]["values"]["controller"]
+        self.assertNotIn("updateStrategy", inline)
+        self.assertNotIn("podAnnotations", inline)
+        controller = load(root / "values-controller.yaml")["controller"]
+        self.assertEqual(controller["updateStrategy"], {"type": "OnDelete"})
+        annotations = controller["podAnnotations"]
+        self.assertEqual(annotations["karpenter.sh/do-not-disrupt"], "true")
+        self.assertNotIn("karpenter.sh/do-not-evict", annotations)
+
+    def test_staging_rollout_overrides(self):
+        release = load("apps/tencentcloud/jenkins/release/staging/release.yaml")
+        controller = release["spec"]["values"]["controller"]
+        self.assertEqual(controller["updateStrategy"], {"type": "OnDelete", "rollingUpdate": None})
+        self.assertEqual(controller["podAnnotations"]["karpenter.sh/do-not-disrupt"], "true")
+        self.assertIsNone(controller["podAnnotations"]["karpenter.sh/do-not-evict"])
+
+    def test_production_needs_headroom_after_handoff(self):
+        for name in ("jenkins-capacity", "jenkins-0"):
+            self.pod["metadata"]["name"] = name
+            self.node["status"]["allocatable"] = {"cpu": "11999m"}
+            with self.assertRaisesRegex(SystemExit, "CPU"):
+                self.check()
+            self.node["status"]["allocatable"]["cpu"] = "16"
+            self.check()
 
     def test_placement(self):
         self.check()
@@ -92,7 +107,7 @@ class CapacityTest(unittest.TestCase):
         expr = {"key": capacity.ZONE, "operator": "In", "values": ["here"]}
         terms = [{"matchExpressions": [expr]}]
         pv = {"spec": {"nodeAffinity": {"required": {"nodeSelectorTerms": terms}}}}
-        for name, cpu, mem in (("jenkins", "8", "16Gi"), ("jenkins-staging", "1", "4Gi")):
+        for name, cpu, mem in (("jenkins", "12", "22Gi"), ("jenkins-staging", "1", "4Gi")):
             spec = capacity.reserve(name, capacity.volume_zone(pv))["spec"]
             self.assertEqual(spec["nodeSelector"], {"compute-class": "ee-application", capacity.ZONE: "here"})
             self.assertNotIn("volumes", spec)

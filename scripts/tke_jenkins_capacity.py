@@ -31,8 +31,8 @@ def volume_zone(pv):
 
 
 def reserve(name, zone):
-    # Ask for peak CPU requests. The scheduler checks free memory and CPU.
-    cpu, mem = ("1", "4Gi") if name == "jenkins-staging" else ("8", "16Gi")
+    # Reserve the full production burst budget before handing off to the controller.
+    cpu, mem = ("1", "4Gi") if name == "jenkins-staging" else ("12", "22Gi")
     return {
         "apiVersion": "v1", "kind": "Pod",
         "metadata": {"name": name + "-capacity", "namespace": "jenkins"},
@@ -66,6 +66,11 @@ def verify(pod, node, claims, zone):
                     for t in node["spec"].get("taints", [])), "node tainted")
     require(all(node["metadata"]["labels"].get(k) == v
                 for k, v in {**SELECTOR, ZONE: zone}.items()), "wrong compute class or zone")
+    # The scheduler can place the smaller initial request on another node during handoff.
+    if pod["metadata"]["name"] in ("jenkins-capacity", "jenkins-0"):
+        cpu = node["status"]["allocatable"]["cpu"]
+        millicores = int(cpu[:-1]) if cpu.endswith("m") else int(cpu) * 1000
+        require(millicores >= 12000, "node cannot accommodate production CPU limit")
     matches = [c for c in claims if c.get("status", {}).get("nodeName") == node["metadata"]["name"]]
     require(len(matches) == 1 and ready(matches[0]) and matches[0]["spec"].get("expireAfter") == "Never",
             "missing, expiring, deleting or unhealthy NodeClaim")

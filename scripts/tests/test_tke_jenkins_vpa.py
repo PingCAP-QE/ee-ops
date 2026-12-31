@@ -127,6 +127,10 @@ class JenkinsVPATest(unittest.TestCase):
                 args, grants = self.check_component(name, "recommender")
                 self.assertIn("--recommender-name=" + policy, args)
                 params = self.infra["Kustomization", name]["spec"]["postBuild"]["substitute"]
+                interval, decay = ("30s", "30m") if env == "prod" else ("1m", "24h")
+                self.assertEqual(params["VPA_INTERVAL"], interval)
+                self.assertEqual(params["VPA_CPU_PERCENTILE"], "0.9")
+                self.assertEqual(params["VPA_CPU_HALF_LIFE"], decay)
                 self.assertIn("--recommender-interval=" + params["VPA_INTERVAL"], args)
                 self.assertIn("--target-cpu-percentile=" + params["VPA_CPU_PERCENTILE"], args)
                 self.assertIn("--cpu-histogram-decay-half-life=" + params["VPA_CPU_HALF_LIFE"], args)
@@ -169,10 +173,11 @@ class JenkinsVPATest(unittest.TestCase):
             "apiVersion": "apps/v1", "kind": "StatefulSet", "name": "jenkins"})
         self.assertEqual(spec["updatePolicy"], {"updateMode": "Off"})
 
-    def test_production_observes_cpu_and_memory_only_for_controller(self):
+    def test_production_only_scales_bounded_controller_cpu_requests(self):
         spec = self.policy("prod")
         self.assertEqual(spec["resourcePolicy"]["containerPolicies"], [
-            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu", "memory"],
-             "controlledValues": "RequestsOnly"},
+            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
+             "controlledValues": "RequestsOnly", "minAllowed": {"cpu": "2"},
+             "maxAllowed": {"cpu": "10"}},
             {"containerName": "*", "mode": "Off"},
         ])
