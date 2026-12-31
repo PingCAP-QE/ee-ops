@@ -71,14 +71,14 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
             'matchExpressions': [{
                 'key': 'kubernetes.io/metadata.name',
                 'operator': 'In',
-                'values': ['arc-runners', 'github-token-broker'],
+                'values': ['github-token-broker'],
             }],
         })
 
     def test_trust_manager_is_scoped_to_declared_consumers(self):
         values = load('infrastructure/gcp/cert-manager/release/trust-manager-release.yaml')['spec']['values']
         self.assertEqual(values['app']['targetNamespaces'],
-                         ['arc-runners', 'github-token-broker', 'infra', 'ee-authz'])
+                         ['github-token-broker', 'infra', 'ee-authz'])
         self.assertEqual(values['app']['trust']['namespace'], 'cert-manager')
         self.assertEqual(values['secretTargets'], {'enabled': False})
         # The system trust package is unrelated to this private CA.
@@ -239,8 +239,8 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
                         if doc['kind'] == 'Kustomization')
             self.assertEqual(root['spec']['path'], f'./clusters/{cloud}')
 
-    def test_arc_network_grants_only_https(self):
-        policy = load('apps/gcp/github-token-broker/networkpolicy-arc-https.yaml')['spec']
+    def test_only_gateway_can_reach_issuer(self):
+        policy = load('apps/gcp/github-token-broker/networkpolicy-gateway-https.yaml')['spec']
         self.assertEqual(policy['podSelector']['matchLabels'], {
             'app.kubernetes.io/name': 'github-token-broker',
             'app.kubernetes.io/instance': 'github-token-broker',
@@ -250,46 +250,58 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         for override in ('nameOverride', 'fullnameOverride'):
             self.assertFalse(release['values'].get(override))
         self.assertEqual(policy['ingress'], [{
-            'from': [{'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': 'arc-runners'}}}],
+            'from': [{
+                'namespaceSelector': {'matchLabels': {'kubernetes.io/metadata.name': 'infra'}},
+                'podSelector': {'matchLabels': {
+                    'app.kubernetes.io/name': 'envoy',
+                    'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                    'gateway.envoyproxy.io/owning-gateway-namespace': 'infra',
+                }},
+            }],
             'ports': [{'protocol': 'TCP', 'port': 8443}],
         }])
 
-    def test_arc_network_port_matches_activation_template(self):
+    def test_gateway_network_port_matches_activation_template(self):
         runbook = (ROOT / 'docs/github-token-broker-https.md').read_text()
         activation = yaml.safe_load(runbook.split('```yaml\n', 1)[1].split('```', 1)[0])
         tls_port = activation['spec']['values']['server']['tls']['port']
-        policy = load('apps/gcp/github-token-broker/networkpolicy-arc-https.yaml')['spec']
+        policy = load('apps/gcp/github-token-broker/networkpolicy-gateway-https.yaml')['spec']
         self.assertEqual(policy['ingress'][0]['ports'][0]['port'], tls_port)
 
-    def test_runner_mount_is_public_ca_only_and_readonly(self):
-        pod = load('apps/gcp/acr-runners/release-2-runners-pingcap-qe.yaml')['spec']['values']['template']['spec']
-        volume = next(v for v in pod['volumes'] if v['name'] == 'github-token-broker-ca')
-        self.assertNotIn('secret', volume)
-        self.assertEqual(volume['configMap'], {
-            'name': 'github-token-broker-ca', 'optional': True,
-        })
-        # The mounted ConfigMap must be the one the Bundle distributes.
-        bundle = by_kind(load_all('infrastructure/gcp/cert-manager/post/internal-ca.yaml'), 'Bundle')
-        self.assertEqual(bundle['metadata']['name'], volume['configMap']['name'])
-        recipients = bundle['spec']['target']['namespaceSelector']['matchExpressions']
-        self.assertEqual(len(recipients), 1)
-        self.assertEqual(recipients[0]['key'], 'kubernetes.io/metadata.name')
-        self.assertEqual(recipients[0]['operator'], 'In')
-        self.assertIn('arc-runners', recipients[0]['values'])
-        runner = next(c for c in pod['containers'] if c['name'] == 'runner')
-        mount = next(v for v in runner['volumeMounts'] if v['name'] == volume['name'])
-        self.assertTrue(mount['readOnly'])
-        self.assertNotIn('subPath', mount)
-        env = {e['name']: e['value'] for e in runner['env']}
-        self.assertEqual(env['GITINSIGHT_BROKER_CA_FILE'], mount['mountPath'] + '/ca.crt')
-        self.assertNotIn('SSL_CERT_FILE', env)
-        self.assertNotIn('REQUESTS_CA_BUNDLE', env)
+    def test_only_dedicated_crawl_runner_projects_a_token(self):
+        root = 'apps/gcp/acr-runners/'
+        self.assertIn('release-gitinsight.yaml', load(root + 'kustomization.yaml')['resources'])
+        shared = load(root + 'release-2-runners-pingcap-qe.yaml')['spec']['values']
+        dedicated = load(root + 'release-gitinsight.yaml')
+        self.assertEqual(dedicated['metadata']['name'], 'arc-gitinsight')
+        crawl = dedicated['spec']['values']
+        self.assertEqual(crawl['runnerGroup'], 'EE-GitInsight')
+        self.assertNotEqual(shared['runnerGroup'], crawl['runnerGroup'])
+        for values in (shared, crawl):
+            pod = values['template']['spec']
+            self.assertIs(pod['automountServiceAccountToken'], False)
+            self.assertNotIn('serviceAccountName', pod)  # Separate chart-generated SAs.
+        self.assertFalse(shared['template']['spec'].get('volumes'))
+        template = crawl['template']['spec']
+        self.assertEqual(template['volumes'], [{
+            'name': 'broker-token', 'projected': {'sources': [
+                {'serviceAccountToken': {'path': 'token', 'expirationSeconds': 600}},
+            ]},
+        }])
+        runner, = template['containers']
+        self.assertEqual(runner['volumeMounts'], [{
+            'name': 'broker-token', 'readOnly': True,
+            'mountPath': '/var/run/secrets/kubernetes.io/serviceaccount',
+        }])
+        self.assertEqual(runner['env'], [{
+            'name': 'GITINSIGHT_BROKER_CA_FILE', 'value': '/etc/ssl/certs/ca-certificates.crt',
+        }])
 
     def test_operator_commands_reject_missing_or_empty_inputs(self):
         runbook = (ROOT / 'docs/github-token-broker-https.md').read_text()
         blocks = [part.split('```', 1)[0] for part in runbook.split('```bash\n')[1:]]
         commands = [block for block in blocks if 'kubectl --context' in block]
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 2)
         inputs = {'CONTEXT': 'test-gcp', 'RUNNER_POD': 'test-runner'}
         for index, command in enumerate(commands):
             for variable in inputs:
@@ -356,7 +368,8 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         resources = load('apps/gcp/github-token-broker/kustomization.yaml')['resources']
         self.assertIn('tls.yaml', resources)
         self.assertNotIn('external-secret-tls.yaml', resources)
-        self.assertIn('networkpolicy-arc-https.yaml', resources)
+        self.assertNotIn('networkpolicy-arc-https.yaml', resources)
+        self.assertIn('networkpolicy-gateway-https.yaml', resources)
 
         values = load('apps/gcp/github-token-broker/release.yaml')['spec']['values']
         tls = values['server']['tls']
@@ -370,13 +383,11 @@ class BrokerHTTPSRolloutTest(unittest.TestCase):
         # Service 443 fronts the listener; the legacy HTTP port keeps its default.
         self.assertEqual(values['service'], {'httpsPort': 443})
 
-        # ARC reaches HTTPS through the dedicated policy, never through the
-        # networkPolicy lists. The chart would otherwise add the TLS port to
-        # every namespace it admits on 8080.
+        # The chart must never add a second path to the issuer.
         network_policy = values['networkPolicy']
         self.assertEqual(network_policy['tlsIngressNamespaces'], [])
         self.assertNotIn('arc-runners', network_policy['ingressNamespaces'])
-        policy = load('apps/gcp/github-token-broker/networkpolicy-arc-https.yaml')['spec']
+        policy = load('apps/gcp/github-token-broker/networkpolicy-gateway-https.yaml')['spec']
         self.assertEqual(policy['ingress'][0]['ports'], [{'protocol': 'TCP', 'port': tls['port']}])
 
     def test_no_manual_secret_manager_provisioning_remains(self):
