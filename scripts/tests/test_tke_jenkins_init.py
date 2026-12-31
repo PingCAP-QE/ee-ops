@@ -18,9 +18,9 @@ class JenkinsInitTest(unittest.TestCase):
         objects = [yaml_json(doc) for doc in out.split(b"\n---\n") if doc.strip()]
         secret, = [x for x in objects if x["kind"] == "Secret" and
                    x["metadata"]["name"].startswith("jenkins-release-values-")]
-        for name, env, cpu, request, limit in (
-            ("jenkins-staging", "staging", "500m", "1", "2"),
-            ("jenkins", "prod", None, "4", "8"),
+        for name, env, request, limit, memory, ceiling in (
+            ("jenkins-staging", "staging", "1", "2", "4Gi", "4Gi"),
+            ("jenkins", "prod", "4", "12", "16Gi", "22Gi"),
         ):
             hr, = [x["spec"] for x in objects if x["kind"] == "HelmRelease" and
                    x["metadata"]["name"] == name]
@@ -35,11 +35,9 @@ class JenkinsInitTest(unittest.TestCase):
                     matches.append((ref["valuesKey"], controller))
             (key, cfg), = matches
             self.assertEqual(key, env + "-values1.yaml")
-            if env == "prod":
-                self.assertNotIn("initContainerResources", inline)
-                continue
             init = inline["initContainerResources"]
-            main = cfg["resources"]
-            for field, main_cpu, init_cpu in (("requests", request, cpu), ("limits", limit, "2")):
-                self.assertEqual(main[field]["cpu"], main_cpu)
-                self.assertEqual(init[field], {"cpu": init_cpu, "memory": main[field]["memory"]})
+            for field, main_cpu, init_cpu, ram in (("requests", request, "500m", memory),
+                                                   ("limits", limit, "2", ceiling)):
+                main = {**cfg["resources"][field], **inline.get("resources", {}).get(field, {})}
+                self.assertEqual(main, {"cpu": main_cpu, "memory": ram})
+                self.assertEqual(init[field], {"cpu": init_cpu, "memory": ram})

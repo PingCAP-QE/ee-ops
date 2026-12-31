@@ -18,9 +18,9 @@ spec:
     substitute:
       VPA_ENV: prod
       VPA_NAME: jenkins-prod-vpa
-      VPA_INTERVAL: 1m
+      VPA_INTERVAL: 30s
       VPA_CPU_PERCENTILE: "0.9"
-      VPA_CPU_HALF_LIFE: 24h
+      VPA_CPU_HALF_LIFE: 30m
   healthChecks:
     - apiVersion: apps/v1
       kind: Deployment

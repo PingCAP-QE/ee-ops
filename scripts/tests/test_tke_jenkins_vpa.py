@@ -127,6 +127,10 @@ class JenkinsVPATest(unittest.TestCase):
                 args, grants = self.check_component(name, "recommender")
                 self.assertIn("--recommender-name=" + policy, args)
                 params = self.infra["Kustomization", name]["spec"]["postBuild"]["substitute"]
+                interval, decay = ("30s", "30m") if env == "prod" else ("1m", "24h")
+                self.assertEqual(params["VPA_INTERVAL"], interval)
+                self.assertEqual(params["VPA_CPU_PERCENTILE"], "0.9")
+                self.assertEqual(params["VPA_CPU_HALF_LIFE"], decay)
                 self.assertIn("--recommender-interval=" + params["VPA_INTERVAL"], args)
                 self.assertIn("--target-cpu-percentile=" + params["VPA_CPU_PERCENTILE"], args)
                 self.assertIn("--cpu-histogram-decay-half-life=" + params["VPA_CPU_HALF_LIFE"], args)
