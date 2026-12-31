@@ -45,8 +45,7 @@ results:
     kind: Pod
     result: fail
 
-  # 4. `gcs-credentials` (decorator) and `ci-registry-auth` (image pull) reach
-  #    every Prow Pod, so an ordinary decorated presubmit must not be reported.
+  # 4. A decorated presubmit may use the GCS upload volume.
   - policy: restrict-prow-job-pod-credentials
     resources:
       - prow-presubmit-decorator-gcs

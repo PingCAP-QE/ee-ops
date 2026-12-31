@@ -1,0 +1,52 @@
+# Apply to every Pod, including unlabeled Pods and ephemeral container updates.
+# Prow needs kubelet pulls only. Never grant a container access to the config.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-prow-registry-auth
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  variables:
+    - name: pullSecret
+      expression: "'ci-registry-auth'"
+  validations:
+    - expression: |
+        !object.spec.?imagePullSecrets.orValue([]).exists(s, s.name == variables.pullSecret) ||
+        (object.spec.?serviceAccountName.orValue('') == 'tidbx-puller' &&
+         (object.spec.containers.exists(c, c.image.startsWith('cr-qcloud.pingcap.net/mirrors/tidbx/')) ||
+          object.spec.?initContainers.orValue([]).exists(c, c.image.startsWith('cr-qcloud.pingcap.net/mirrors/tidbx/'))))
+      message: Only tidbx-puller Pods pulling from the Tidbx mirror may use ci-registry-auth.
+    - expression: |
+        !object.spec.?volumes.orValue([]).exists(v,
+          v.?secret.?secretName.orValue('') == variables.pullSecret ||
+          v.?projected.?sources.orValue([]).exists(s, s.?secret.?name.orValue('') == variables.pullSecret) ||
+          v.?csi.?nodePublishSecretRef.?name.orValue('') == variables.pullSecret)
+      message: Never mount ci-registry-auth in a Pod.
+    - expression: |
+        object.spec.?containers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == variables.pullSecret) &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == variables.pullSecret)) &&
+        object.spec.?initContainers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == variables.pullSecret) &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == variables.pullSecret)) &&
+        object.spec.?ephemeralContainers.orValue([]).all(c,
+          !c.?env.orValue([]).exists(e, e.?valueFrom.?secretKeyRef.?name.orValue('') == variables.pullSecret) &&
+          !c.?envFrom.orValue([]).exists(e, e.?secretRef.?name.orValue('') == variables.pullSecret))
+      message: Prow containers must not import ci-registry-auth into their environment.

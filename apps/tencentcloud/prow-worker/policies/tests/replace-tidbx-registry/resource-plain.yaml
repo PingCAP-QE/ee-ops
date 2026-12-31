@@ -6,6 +6,7 @@ metadata:
   labels:
     created-by-prow: "true"
 spec:
+  serviceAccountName: tidbx-puller
   containers:
     - name: test
       image: us-docker.pkg.dev/pingcap-testing-account/tidbx/tikv/pd/image:master-nextgen

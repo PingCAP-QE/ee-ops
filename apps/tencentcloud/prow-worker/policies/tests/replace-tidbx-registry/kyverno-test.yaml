@@ -11,6 +11,7 @@ resources:
   - resource-ci-registry-auth.yaml
   - resource-non-matching.yaml
   - resource-not-prow.yaml
+  - resource-default-sa.yaml
 results:
   - policy: replace-tidbx-registry
     rule: replace-tidbx-registry
@@ -50,5 +51,6 @@ results:
     rule: replace-tidbx-registry
     resources:
       - pod-not-prow
+      - pod-default-sa
     kind: Pod
     result: skip
