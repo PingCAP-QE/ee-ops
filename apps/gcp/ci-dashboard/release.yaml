@@ -66,7 +66,7 @@ spec:
     image:
       repository: ghcr.io/pingcap-qe/ee-apps/ci-dashboard
       # renovate: datasource=docker depName=ghcr.io/pingcap-qe/ee-apps/ci-dashboard versioning=semver
-      tag: v2026.12.27-9.g41b608b7
+      tag: v2026.12.27-18.g339f01bc
     resources:
       requests:
         cpu: "2"
@@ -77,7 +77,7 @@ spec:
     env:
       # Displayed in the dashboard sidebar; update with each dashboard release.
       - name: CI_DASHBOARD_VERSION
-        value: "1.12.2"
+        value: "1.12.3"
       - name: COST_RESOURCE_SERVING_MODE
         value: new
       - name: CI_DASHBOARD_LOG_LEVEL
