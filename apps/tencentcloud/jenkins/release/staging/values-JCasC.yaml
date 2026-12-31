@@ -308,7 +308,7 @@ controller:
                     value: "url.https://git-cdn-qcloud.pingcap.net/.insteadOf"
                   - key: "GIT_CONFIG_VALUE_2"
                     value: "ssh://git@github.com/"
-                  # Legacy TiFlash gitlinks must authenticate as pingcap/ticse.
+                  # Point legacy TiFlash submodules at the public TiCSE repository.
                   - key: "GIT_CONFIG_KEY_3"
                     value: "url.https://git-cdn-qcloud.pingcap.net/pingcap/ticse.git.insteadOf"
                   - key: "GIT_CONFIG_VALUE_3"
