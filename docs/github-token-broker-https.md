@@ -6,22 +6,19 @@ HTTPS client in `PingCAP-QE/gitinsight`.
 
 The listener is **enabled on both clusters** (`apps/gcp/github-token-broker` and
 `apps/tencentcloud/github-token-broker`). Both clusters publish Service HTTPS
-port 443 through internal gateways that re-encrypt to the broker. GCP also
-supports direct ARC access with an explicit CA mount. The GitInsight client
-switch and one authorized HTTPS crawl remain separate verification steps.
+port 443 through internal gateways that re-encrypt to the broker. The issuer accepts connections
+only from the internal gateway Pods. ARC uses the same path as Jenkins.
 
 For the retired public Google-JWT gateway route, see
 [External access to the GitHub token broker](github-token-broker-external.md).
 
 ## What this TLS actually protects
 
-Native HTTPS protects direct ARC-to-broker traffic and the gateway-to-broker
-hop inside each cluster. The certificate carries an in-cluster DNS name
-(`github-token-broker.github-token-broker.svc.cluster.local`). Direct clients
-mount the internal CA; gateway clients use public system roots while the
-BackendTLSPolicy verifies the broker with the internal CA. The dedicated
-`apps/gcp/github-token-broker/networkpolicy-arc-https.yaml` **declares** target
-port 8443 for `arc-runners`; gateway access is declared separately.
+The runner verifies the gateway certificate against its public root bundle.
+BackendTLSPolicy verifies the native broker listener against the internal CA.
+The GCP gateway exposes only POST `/v1/token`. Its fail-closed authzd check
+requires `capability:github.token#invoke` before the broker evaluates the
+caller's repository and permission limits.
 
 GKE now enforces the policy with Calico. Verify the actual source and port
 after changes using the [cluster rollout checks](#networkpolicy-enforcement).
@@ -51,55 +48,58 @@ endpoint. With that, the plaintext Service port is retired here as well: the app
 still listens on `127.0.0.1:8080` for its own probes, but the Service publishes
 `https:443` only and `networkPolicy.ingressNamespaces` is empty.
 
-## Scope and ordering
+## GitInsight cutover
 
-1. The broker/chart implementation is merged in
-   [ee-apps PR 899](https://github.com/PingCAP-QE/ee-apps/pull/899).
-   GCP now prepares chart `0.2.5` and image `v2026.12.13-9-g78724cc7` for optional
-   GSA delegation, with `gsa.url` still empty. TencentCloud retains chart
-   `0.2.4` and image `v2026.11.22-39-g53753c8`. Both releases keep native HTTPS
-   enabled with their existing certificate, port and authorization settings
-   ([activated configuration](#activated-configuration)). Version pins are
-   intentionally independent; this rollout does not upgrade TencentCloud.
-2. Certificate issuance and trust distribution are declarative and need no manual
-   provisioning: `infrastructure/gcp/cert-manager` installs cert-manager and
-   trust-manager, the cluster-internal CA signs
-   `apps/gcp/github-token-broker/tls.yaml`, and a trust-manager `Bundle` writes the
-   public CA into ConfigMap `github-token-broker-ca` in `arc-runners` and
-   `github-token-broker`. See
-   [Certificate issuance (automated)](#certificate-issuance-automated) and
-   [Public CA on ARC](#public-ca-on-arc).
-3. An operator then verifies the **activated** listener from the actual ARC
-   runner network, on every replica, and confirms that wrong CA and wrong
-   hostname fail. See [Verifying the activated
-   listener](#verifying-the-activated-listener). Untested activation is not a
-   completed migration: the change is broker-wide, so observe it.
-4. Confirm the approved ARC caller-policy entry below, then merge/enable the
-   GitInsight client and run one authorized crawl. Only after this succeeds is
-   the deployed Helix finding ready for closure.
+1. Before deploying, restrict the organization runner group `EE-GitInsight`
+   to the private repository `PingCAP-QE/gitinsight` and only
+   `PingCAP-QE/gitinsight/.github/workflows/daily-crawl.yml@refs/heads/main`.
+   Verify the group enforces selected workflows and protect main. Stop if the
+   restrictions cannot be enforced. A runner label alone is insufficient.
+2. Pause scheduled and manual crawls, drain the shared runners and coordinate
+   the GitInsight client change with the scale set rollout. The shared
+   `arc-runner-set-pingcap-qe` also serves gitinsight-data, which needs no SA.
+3. Apply the scale sets and broker policies. Confirm the old ARC ingress policy
+   is pruned, both broker replicas are ready and the two runner sets use
+   distinct chart-generated service accounts. Check the shared template
+   has no token sources and the dedicated one projects a 600-second token.
+   The broker and authzd both use the Kubernetes API audience.
+   After trust-manager sync, check for a stale public CA ConfigMap in
+   arc-runners and retire it once no old runners remain.
 
-Merging code is not permission to mutate production. GitOps activation and the
-authorized workflow run require operator approval. The implementation owner
-should follow the rollout through rather than hand an untested URL change to the
-repository owner as a completed fix.
+```bash
+set -euo pipefail
+: "${CONTEXT:?Set CONTEXT to the approved GCP kubeconfig context}"
+kubectl --context "$CONTEXT" -n arc-runners get autoscalingrunnersets.actions.github.com \
+  arc-runner-set-pingcap-qe arc-gitinsight \
+  -o custom-columns=NAME:.metadata.name,SA:.spec.template.spec.serviceAccountName,AUTO:.spec.template.spec.automountServiceAccountToken
+```
+
+4. Move the external `github-token-broker-policy` rule from
+   `arc-runners/arc-runner-set-pingcap-qe-gha-rs-no-permission` to
+   `arc-runners/arc-gitinsight-gha-rs-no-permission`. Preserve approved crawl
+   reads and restrict contents and pull request writes to
+   `PingCAP-QE/gitinsight-data`. Confirm ESO sync and policy reload on both
+   replicas. Grant only the dedicated caller `invoke` on
+   `capability:github.token` in OpenFGA among ARC callers. Check the old
+   caller is denied by both layers. These grants are managed outside GitOps. The five jobs share this
+   identity, including its data publication grant.
+5. Deploy the paired GitInsight workflow using `arc-gitinsight` and
+   `https://github-token-broker-gcp.pingcap.net`. Verify the runner image
+   provides Python 3 and `/etc/ssl/certs/ca-certificates.crt`. Confirm
+   fresh direct connections to the broker Service fail from ARC, the gateway
+   denies an ungranted identity, and GET /metrics is unrouted. Monitor one
+   approved main crawl through the gateway before resuming schedules.
+   Never print tokens or include them in command arguments.
+
+On failure keep crawls paused, revoke the dedicated grant if necessary and
+repair the group, client or policy before retrying. Keep the shared set
+tokenless and the broker ingress restricted during rollback.
 
 ## Activated configuration
 
-The manifests in this change pin these independently published releases:
-
-| Cluster | Chart | Image tag |
-| :--- | :--- | :--- |
-| GCP | `0.2.5` | `v2026.12.13-9-g78724cc7` |
-| TencentCloud | `0.2.4` | `v2026.11.22-39-g53753c8` |
-
-The GCP release is published by
-[ee-apps#1101](https://github.com/PingCAP-QE/ee-apps/pull/1101); its optional
-GSA URL remains empty in this preparation change. Verify actual running images
-after Flux reconciles; a manifest pin alone does not prove deployment.
-
 `apps/gcp/github-token-broker/release.yaml` and
-`apps/tencentcloud/github-token-broker/release.yaml` share the following TLS
-values. Keep the per-cloud artifact pins from the table above:
+`apps/tencentcloud/github-token-broker/release.yaml` pin their chart and
+image versions independently. Both use the following TLS values.
 
 ```yaml
 spec:
@@ -126,11 +126,11 @@ for probes; the Service exposes only HTTPS. Gateway clients use the public
 hostname and require no private CA mount.
 
 `server.tls.port` must equal the allowed port in
-`apps/gcp/github-token-broker/networkpolicy-arc-https.yaml`; update both together
+`apps/gcp/github-token-broker/networkpolicy-gateway-https.yaml`; update both together
 if changing it. The chart keeps the TLS port out of
 `networkPolicy.ingressNamespaces` (chart `0.2.1`): that list admits the plaintext
 consumers on 8080 only, `networkPolicy.tlsIngressNamespaces` is left empty, and
-`arc-runners` is granted 8443 by its own policy. `scripts/test_github_token_broker_https.py`
+only eg-internal Pods in infra can connect to port 8443. `scripts/test_github_token_broker_https.py`
 asserts the activated values, that `server.tls.existingSecret` is the Secret the
 internal CA issues (`tls.yaml`), that no namespace gets the TLS port through the
 chart's policy, and that the template above still matches the NetworkPolicy:
@@ -198,10 +198,8 @@ The first command must print `True` and the second `kubernetes.io/tls`.
 `infrastructure/tencentcloud/cert-manager` installs the same cert-manager release
 and the same cluster-internal CA, and
 `apps/tencentcloud/github-token-broker/tls.yaml` issues the same leaf Secret name
-from it. TencentCloud retains chart `0.2.4` and image
-`v2026.11.22-39-g53753c8` while GCP prepares its independent GSA upgrade. Both
-keep the same activated listener contract (`server.tls.enabled: true`, port 8443,
-Service 443); parity here refers to HTTPS behavior rather than version pins.
+from it. Both clusters expose the TLS listener on port 8443 via Service
+port 443.
 
 **Jenkins is the first HTTPS client there, and it needs no CA.** The listener is
 published on the cluster's own internal gateway
@@ -223,159 +221,9 @@ rendered Service publishes `https:443` only. The app still listens on `:8080`
 inside the pod for its own probes, which are container-port probes and need no
 Service port.
 
-### Who needs the CA on that cluster
-
-trust-manager **is** installed there now, but only to publish the internal CA to
-the two namespaces whose gateways verify a pod certificate
-(`cache`, `github-token-broker`) — it is not a trust bundle for broker clients.
-A client that wants to talk to the broker's in-cluster name
-(`github-token-broker.github-token-broker.svc:443`) directly is a different
-story and needs its own trust distribution:
-
-1. Extend the `Bundle`'s namespace selector to that client's namespace, and add
-   the namespace to `app.targetNamespaces` of the trust-manager release.
-2. Mount the resulting ConfigMap into the client and pass it to whatever HTTP
-   client it uses. The shared Jenkins library deliberately has no CA option any
-   more, so such a client has to bring its own (the GCP ARC runner does this
-   with `GITINSIGHT_BROKER_CA_FILE`).
-3. Grant that namespace on port 8443 with a NetworkPolicy next to the route it
-   serves.
-4. Verify the handshake on every replica, as in
-   [Verifying the activated listener](#verifying-the-activated-listener), and
-   keep the client's HTTP calls until its HTTPS path is proven.
-
-## Public CA on ARC
-
-Consumers need the CA certificate only, never the broker key, and they must not be
-able to read it from the broker namespace. Distribution is declarative:
-`Bundle/github-token-broker-ca` in
-`infrastructure/gcp/cert-manager/post/internal-ca.yaml` reads `ca.crt` from the
-`internal-ca` Secret in the trust namespace (`cert-manager`) and writes a ConfigMap
-named `github-token-broker-ca` with key `ca.crt` into the namespaces its
-`namespaceSelector` matches, currently `arc-runners` and `github-token-broker`.
-ARC mounts it for direct broker HTTPS; the broker namespace uses it for the gateway BackendTLSPolicy and,
-once activated, outbound GSA broker TLS.
-
-The trust-manager release permits targets in `arc-runners`,
-`github-token-broker` and `infra`. This is its overall permission scope, not the
-recipient list of every Bundle. `Bundle/github-token-broker-ca` selects the first
-two namespaces; the separate `Bundle/eg-internal-backend-ca` in
-`infrastructure/gcp/cert-manager/post/gateway-backend-tls.yaml` targets `infra`.
-Secret access is limited to `authorizedSecrets: [internal-ca]` in the trust
-namespace and permitted target namespaces. Bundles select only public certificate
-keys (`ca.crt` or `tls.crt`); they never distribute `tls.key`. Workloads mount
-ConfigMaps and receive no permission to read the CA Secret.
-
-The runner mounts that ConfigMap at `/etc/github-token-broker/ca` and exports
-`GITINSIGHT_BROKER_CA_FILE` so the GitInsight helper can use the bundle without
-replacing trust for GitHub, Pixi or other tools. An explicit action `ca-file`
-input takes precedence.
-
-The bundle is live in `arc-runners` (checked 2026-11-25: `CN=pingcap-internal-services-ca`,
-SHA256 `03:4F:23:AF:...:BF:1D:0D`), so the listener can be verified from a runner
-pod. The volume is still `optional: true` **only because the HTTPS client is not
-enabled yet**: runners must start while every consumer still uses HTTP, and an ARC
-runner set that never talks to the broker must not fail on a missing ConfigMap. The
-HTTPS client does not silently ignore a configured missing/invalid bundle and does
-not fall back to HTTP, so drop `optional` in the same reviewed change that enables
-the client. Volume mounts are read-only, without `subPath`, so bundle updates
-propagate to pods; explicitly verify the new bundle on active runners before
-completing a rotation.
-
-Verify the distributed bundle and record its fingerprint:
-
-```bash
-set -euo pipefail
-: "${CONTEXT:?Set CONTEXT to the approved GCP kubeconfig context}"
-kubectl --context "$CONTEXT" -n arc-runners get configmap github-token-broker-ca \
-  -o jsonpath='{.data.ca\.crt}' | openssl x509 -noout -subject -fingerprint -sha256
-```
-
-## ARC caller authorization (operator only)
-
-TLS, the CA mount and network access do **not** authorize token issuance. Before
-enabling GitInsight, have the operator verify its existing ARC caller rule in the
-GCP Secret Manager value `github-token-broker-policy`, managed outside GitOps.
-GitInsight's current credentials documentation records an existing ARC rule;
-HTTPS migration must not blindly add or widen it. Only if a necessary grant is
-actually missing should the operator propose and approve a separate policy change.
-`apps/gcp/github-token-broker/external-secret-policy.yaml` syncs its raw policy
-YAML into Secret `github-token-broker-policy`, key `policy.yaml`. Preserve existing
-caller rules; no new Kubernetes RBAC grant is needed.
-
-The policy matches the exact caller `namespace` and `service_account`. Use
-`namespace: arc-runners` and the actual runner pod's `spec.serviceAccountName`:
-
-```bash
-set -euo pipefail
-: "${CONTEXT:?Set CONTEXT to the approved GCP kubeconfig context}"
-: "${RUNNER_POD:?Set RUNNER_POD to the actual ARC runner pod name}"
-kubectl --context "$CONTEXT" -n arc-runners get pod "$RUNNER_POD" \
-  -o jsonpath='{.spec.serviceAccountName}{"\n"}'
-```
-
-The controller-created name is in the `arc-runner-set-pingcap-qe-gha-rs-*` family;
-record the exact name, not that glob, and recheck it after scale-set recreation.
-Verify each `allow` entry against the existing approved use: crawl read scopes
-for the approved owners/repositories, and `contents: write` / `pull_requests: write`
-only for `PingCAP-QE/gitinsight-data` where the existing publisher needs them.
-Do not turn the transport fix into additional owner-wide write access or remove
-required publication grants. Keep repository narrowing and permissions no broader
-than the approved baseline; policy-scope redesign is outside this TLS change.
-The NetworkPolicy admits the
-**whole** `arc-runners` namespace: ephemeral pods can run arbitrary workflow code
-with automounted SA tokens. Every workflow sharing the authorized SA can request
-its grants; this is not a GitInsight-only workflow identity. Review that shared
-access and the precise repository/permission scope as part of activation. Verify
-that runner group `EE-Group` still admits only the approved GitInsight repositories;
-if that audience has expanded, stop for an identity/policy review rather than
-implicitly extending the shared ServiceAccount's privileges.
-
-Wait for External Secrets sync (refresh interval **one hour**), projected-volume
-propagation and broker policy reload before the workflow run. Confirm the broker
-has loaded the approved rule. A missing or mismatched rule yields `403 forbidden`
-even with healthy TLS, trusted CA and a successful unauthenticated `/healthz`.
-
-## Verifying the activated listener
-
-Run these checks from the authorized runner network, before switching the client,
-and repeat the handshake against **every** broker replica rather than one pod: a
-mismatched certificate/key pair or a failed HTTPS bind stops the process from
-serving either listener, so a single healthy pod proves nothing about the rest of
-the rollout.
-
-```bash
-command -v python3
-python3 -c 'import ssl, urllib.request'
-test -r "$GITINSIGHT_BROKER_CA_FILE"
-python3 - <<'PY'
-import os
-import ssl
-import urllib.request
-
-context = ssl.create_default_context(cafile=os.environ['GITINSIGHT_BROKER_CA_FILE'])
-with urllib.request.urlopen(
-    'https://github-token-broker.github-token-broker.svc.cluster.local/healthz',
-    context=context, timeout=10,
-) as response:
-    assert response.status == 200
-PY
-```
-
-Also verify the two negative cases fail before any credential is sent: the same
-`/healthz` request with a different `cafile` (the GitHub bundle, or an empty file),
-and with the hostname replaced by another namespace. Inspect the rendered Service
-443 -> 8443, the TLS-enabled Deployment and its certificate mount, plus the
-NetworkPolicy objects. Test the ARC and unrelated namespace paths separately.
-See [NetworkPolicy enforcement](#networkpolicy-enforcement).
-A successful `/healthz` does not verify caller authorization either: the scoped ARC
-policy onboarding above is a separate prerequisite. Do not weaken TLS verification,
-TokenReview or authorization grants to work around a TLS failure.
-
-Then run the explicitly authorized GitInsight workflow with normal policy
-checks, verify token outputs remain masked and the crawl succeeds, and attach
-the run/commit evidence to Helix. Never use the real SA JWT in diagnostic curl
-arguments or copy token values into review comments.
+The internal CA bundle is for the gateway's BackendTLSPolicy. The runner
+uses the public CA bundle in its image. Test the gateway from the runner
+network and verify certificate rotation on the backend separately.
 
 ## NetworkPolicy enforcement
 

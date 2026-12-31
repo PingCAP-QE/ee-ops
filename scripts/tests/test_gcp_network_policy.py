@@ -571,14 +571,24 @@ class GCPNetworkPolicyTest(unittest.TestCase):
         rules = self.rules
         tls = self.broker_values['server']['tls']
         self.assertTrue(tls['enabled'])
-        # Only the two standalone ingress policies should add peers.
+        # Only the internal gateway may reach the token listener.
         for field in ('ingressNamespaces', 'tlsIngressNamespaces'):
             self.assertEqual(self.broker_values['networkPolicy'][field], [])
-        for ns in ('infra', 'arc-runners', 'ee-cd', 'untrusted'):
-            with self.subTest(namespace=ns):
-                source = endpoint(ns)
-                self.assertEqual(allows(rules, 'Ingress', self.broker, source, tls['port']),
-                                 ns in ('infra', 'arc-runners'))
+        proxy = {'app.kubernetes.io/name': 'envoy',
+                 'gateway.envoyproxy.io/owning-gateway-name': 'eg-internal',
+                 'gateway.envoyproxy.io/owning-gateway-namespace': 'infra'}
+        for ns, labels, allowed in (
+            ('infra', proxy, True),
+            ('infra', {}, False),
+            ('infra', {**proxy, 'gateway.envoyproxy.io/owning-gateway-name': 'other'}, False),
+            ('arc-runners', {}, False),
+            ('arc-runners', proxy, False),
+            ('ee-cd', {}, False),
+            ('untrusted', proxy, False),
+        ):
+            with self.subTest(namespace=ns, labels=labels):
+                source = endpoint(ns, labels)
+                self.assertEqual(allows(rules, 'Ingress', self.broker, source, tls['port']), allowed)
                 self.assertFalse(allows(rules, 'Ingress', self.broker, source, 8080))
         provider = {'app.kubernetes.io/name': 'gsa-onboarding'}
         for ns, labels, port, expected in (

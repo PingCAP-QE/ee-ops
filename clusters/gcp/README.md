@@ -6,7 +6,7 @@
 
 ### Trust distribution
 
-On a fresh cluster, ensure `arc-runners`, `github-token-broker`, `infra` and
+On a fresh cluster, ensure `github-token-broker`, `infra` and
 `ee-authz` exist before trust-manager installs its namespace Roles. The apps
 stage depends on infrastructure, so it cannot create missing target namespaces
 until the trust-manager release is healthy.

@@ -40,33 +40,14 @@ spec:
           runAsNonRoot: true
           # The image declares USER runner. Give kubelet its numeric UID.
           runAsUser: 1001
-        # Runner registration is delivered via JIT config, so the runner itself
-        # does not need the API server. The projected ServiceAccount token is
-        # mounted for the workloads instead: in-cluster services that authenticate
-        # callers with TokenReview (the github-token-broker) need to know which
-        # workload is asking. Keep the chart's no-permission ServiceAccount.
-        automountServiceAccountToken: true
-        volumes:
-          - name: github-token-broker-ca
-            configMap:
-              name: github-token-broker-ca
-              # Keep existing HTTP consumers/runners working during staged rollout.
-              # The HTTPS helper fails closed if this CA file is missing.
-              # Mount all keys so a missing ca.crt cannot block runner startup.
-              optional: true
+        # ARC uses JIT registration. Shared jobs need no Kubernetes credential.
+        automountServiceAccountToken: false
         containers:
           - name: runner
             # Pin the runner tag and digest so upgrades are reviewed through
             # Renovate PRs.
             image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
             command: ["/home/runner/run.sh"]
-            env:
-              - name: GITINSIGHT_BROKER_CA_FILE
-                value: /etc/github-token-broker/ca/ca.crt
-            volumeMounts:
-              - name: github-token-broker-ca
-                mountPath: /etc/github-token-broker/ca
-                readOnly: true
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:

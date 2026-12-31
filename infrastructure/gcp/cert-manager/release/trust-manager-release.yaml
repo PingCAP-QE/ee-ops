@@ -40,7 +40,6 @@ spec:
       # Each namespace gets a ConfigMap Role. Individual Bundle selectors
       # limit delivery to the consumers of that trust anchor.
       targetNamespaces:
-        - arc-runners
         - github-token-broker
         - infra
         - ee-authz

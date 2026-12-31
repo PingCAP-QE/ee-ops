@@ -11,8 +11,15 @@ manual. The rules are scoped to this directory in
 Before merging a chart upgrade, review the upstream release notes and validate
 both charts with the committed values. Keep `upgrade.crds: CreateReplace` on the
 controller HelmRelease so Flux upgrades the chart's CRDs along with the
-controller. After reconciliation, check both HelmReleases and run a workflow
-using the `EE-Group` runner group.
+controller. After reconciliation, check the controller and both scale sets.
+
+## Broker access
+
+Shared `EE-Group` jobs run without Kubernetes tokens. The `arc-gitinsight`
+set is reserved for the daily crawl. Restrict `EE-GitInsight` to the exact
+workflow and ref **before** installing the scale set. Follow the
+[cutover and rollback steps](../../../docs/github-token-broker-https.md#gitinsight-cutover)
+when updating either identity.
 
 ## References
 

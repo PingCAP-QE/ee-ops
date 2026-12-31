@@ -5,8 +5,7 @@
 # in clear text.
 #
 # Envoy verifies the broker certificate against the cluster-internal CA that
-# trust-manager publishes as `github-token-broker/github-token-broker-ca` (the
-# same Bundle the runners mount).
+# trust-manager publishes as `github-token-broker/github-token-broker-ca`.
 apiVersion: gateway.networking.k8s.io/v1
 kind: BackendTLSPolicy
 metadata:

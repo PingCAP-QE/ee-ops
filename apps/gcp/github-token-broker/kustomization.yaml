@@ -10,7 +10,6 @@ resources:
   - security-policy.yaml
   - backendtlspolicy.yaml
   - networkpolicy-gateway-https.yaml
-  - networkpolicy-arc-https.yaml
   - networkpolicy-github-api-egress.yaml
   - release.yaml
   - management-boundary.yaml

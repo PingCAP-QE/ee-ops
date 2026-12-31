@@ -38,7 +38,7 @@ spec:
       address: "127.0.0.1:8080"
       tls:
         # Native HTTPS listener using the cluster-internal CA leaf from tls.yaml.
-        # Gateway and ARC access have separate namespace-scoped policies.
+        # All callers, including ARC, use the internal gateway.
         # HTTP is loopback-only; API clients and kubelet probes use HTTPS.
         enabled: true
         port: 8443
@@ -81,8 +81,7 @@ spec:
       # (`apps`), `tibuild`, `chatops-lark` and the GCP Tekton instance (`ee-cd`)
       # all call the broker through the `infra/eg-internal` gateway over TLS.
       # HTTP binds loopback and the chart publishes only HTTPS. Native TLS
-      # access is granted by `networkpolicy-gateway-https.yaml` and
-      # `networkpolicy-arc-https.yaml`, not from here.
+      # access is restricted to Envoy by networkpolicy-gateway-https.yaml.
       tlsIngressNamespaces: []
       ingressNamespaces: []
         # Not here, on purpose:
