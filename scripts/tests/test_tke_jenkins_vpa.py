@@ -168,8 +168,11 @@ class JenkinsVPATest(unittest.TestCase):
         self.assertEqual(spec["targetRef"], {
             "apiVersion": "apps/v1", "kind": "StatefulSet", "name": "jenkins"})
         self.assertEqual(spec["updatePolicy"], {"updateMode": "Off"})
+
+    def test_production_observes_cpu_and_memory_only_for_controller(self):
+        spec = self.policy("prod")
         self.assertEqual(spec["resourcePolicy"]["containerPolicies"], [
-            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu"],
+            {"containerName": "jenkins", "mode": "Auto", "controlledResources": ["cpu", "memory"],
              "controlledValues": "RequestsOnly"},
             {"containerName": "*", "mode": "Off"},
         ])
