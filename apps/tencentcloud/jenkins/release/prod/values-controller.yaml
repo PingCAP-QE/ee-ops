@@ -52,15 +52,14 @@ controller:
   # was OOMKilled at 2026-12-07T08:29Z.
   # 22Gi is what this controller can safely take on a BF1.2XLARGE32 node
   # (27.4Gi allocatable, ~2.4Gi used by the daemonsets on it). Memory requests
-  # stay at 16Gi so node scheduling is unchanged; the pod stays Burstable
-  # because the cpu request (4) is already below the limit (8).
+  # stay at 16Gi. The controller initially requests 4 CPUs and can use up to 12.
   # Reducing the retained builds is the real fix; this headroom is the stop-gap.
   resources:
     requests:
       cpu: "4"
       memory: 16Gi
     limits:
-      cpu: "8"
+      cpu: "12"
       memory: 22Gi
 
   # https://docs.cloudbees.com/docs/admin-resources/latest/jvm-troubleshooting/

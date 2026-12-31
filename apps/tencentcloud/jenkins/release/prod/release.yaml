@@ -47,9 +47,6 @@ spec:
       podAnnotations:
         karpenter.sh/do-not-evict: null
         karpenter.sh/do-not-disrupt: "true"
-      resources:
-        limits:
-          cpu: "12"
       # The installer must not set a 4 CPU scheduling floor after startup.
       initContainerResources:
         requests:

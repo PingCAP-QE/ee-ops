@@ -1,4 +1,4 @@
-"""Check Jenkins installer resources in the actual Flux values bundle."""
+"""Check Jenkins controller and installer resources in the actual Flux values bundle."""
 import base64
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ def yaml_json(data):
 
 
 class JenkinsInitTest(unittest.TestCase):
-    def test_init_budget(self):
+    def test_controller_and_init_budgets(self):
         out = subprocess.check_output(["kustomize", "build", ROOT])
         objects = [yaml_json(doc) for doc in out.split(b"\n---\n") if doc.strip()]
         secret, = [x for x in objects if x["kind"] == "Secret" and
@@ -25,6 +25,7 @@ class JenkinsInitTest(unittest.TestCase):
             hr, = [x["spec"] for x in objects if x["kind"] == "HelmRelease" and
                    x["metadata"]["name"] == name]
             inline = hr["values"]["controller"]
+            self.assertNotIn("resources", inline)
             matches = []
             for ref in hr["valuesFrom"]:
                 self.assertEqual(ref["name"], secret["metadata"]["name"])
@@ -38,6 +39,5 @@ class JenkinsInitTest(unittest.TestCase):
             init = inline["initContainerResources"]
             for field, main_cpu, init_cpu, ram in (("requests", request, "500m", memory),
                                                    ("limits", limit, "2", ceiling)):
-                main = {**cfg["resources"][field], **inline.get("resources", {}).get(field, {})}
-                self.assertEqual(main, {"cpu": main_cpu, "memory": ram})
+                self.assertEqual(cfg["resources"][field], {"cpu": main_cpu, "memory": ram})
                 self.assertEqual(init[field], {"cpu": init_cpu, "memory": ram})
