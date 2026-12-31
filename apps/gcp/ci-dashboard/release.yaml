@@ -69,7 +69,7 @@ spec:
       tag: v2026.12.27-18.g339f01bc
     resources:
       requests:
-        cpu: "2"
+        cpu: "1"
         memory: 4Gi
       limits:
         cpu: "4"
