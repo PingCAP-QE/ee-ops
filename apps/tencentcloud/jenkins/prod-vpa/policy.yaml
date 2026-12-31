@@ -9,7 +9,7 @@ spec:
     name: jenkins
   recommenders:
     - name: jenkins-prod-vpa
-  # Collect uncapped CPU recommendations across peak and idle periods.
+  # Collect uncapped CPU and memory recommendations across peak and idle periods.
   # Enabling writes requires a separate review of placement, limits and RBAC.
   updatePolicy:
     updateMode: "Off"
@@ -17,7 +17,7 @@ spec:
     containerPolicies:
       - containerName: jenkins
         mode: Auto
-        controlledResources: [cpu]
+        controlledResources: [cpu, memory]
         controlledValues: RequestsOnly
       - containerName: "*"
         mode: "Off"
