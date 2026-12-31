@@ -28,10 +28,8 @@ this store. This includes GKE after switching to Workload Identity.
 
 - Adding a namespace to that list is a security decision, not a plumbing change.
   It needs the owner of the namespace and the security reviewer to agree.
-- `prow-test-pods` is the namespace that runs untrusted PR code and it is in the
-  gcp and tencentcloud lists today. Isolating it onto a narrower, secret-scoped
-  store is tracked separately and is the highest-value fix in this area; do not
-  "simplify" it back into `ee-gcp-sm`.
+- `prow-test-pods` uses [dedicated readers](prow-secret-store.md) on GKE
+  and TKE. Keep it off the shared allowlists.
 - `apps/gcp/chatops-lark` reads only its own `gcp_chatops_lark_json` blob from
   this store. The ExternalSecret that materialised the org-wide
   `github-bot-token` there is gone because nothing consumed it; do not add a

@@ -250,6 +250,7 @@ with open(es_out, "a", encoding="utf-8") as es, \
                 "name": metadata(obj).get("name"),
                 "apiVersion": obj.get("apiVersion") or "",
                 "namespaces": namespaces,
+                "conditions": spec.get("conditions") or [],
                 "unsupported": sorted(set(unsupported)),
             }, sort_keys=True) + "\n")
             continue
@@ -435,6 +436,9 @@ def store_allowlist(cluster):
     # Only `kubernetes.io/metadata.name In [...]` can be evaluated offline. Any
     # other selector would make the allowlist wrong in an unknown direction, so
     # it fails the report instead of being dropped.
+    if any(set(c) != {"namespaceSelector"} or not (c.get("namespaceSelector") or {}).get("matchExpressions")
+           for c in matches[0]["conditions"]):
+        fatal_reasons.append("%s: expected an explicit namespace selector on the shared store" % cluster)
     unsupported = matches[0]["unsupported"]
     if unsupported:
         fatal_reasons.append("%s: store allowlist uses selector expressions the inventory cannot evaluate: %s" % (
@@ -595,6 +599,30 @@ for key in sorted(index):
         if cluster in index[key]:
             write("| `%s` | `%s` | %s |" % (
                 key, cluster, markdown_list(sorted(index[key][cluster]))))
+write("")
+
+write("### Dedicated Prow store (outside the shared totals)")
+write("")
+write("| Cluster | ExternalSecrets | Secret Manager grants for `ee-prow-sm` |")
+write("| :--- | ---: | :--- |")
+for cluster in clusters:
+    readers = [r for r in external_secrets[cluster] if r["namespace"] == "prow-test-pods"]
+    dedicated = [s for s in stores[cluster] if s["name"] == "ee-prow-sm"]
+    consumers = [r for r in external_secrets[cluster] if r["store_kind"] == "ClusterSecretStore"
+                 and r["store_name"] == "ee-prow-sm"]
+    if not readers and not dedicated and not consumers:
+        continue
+    if len(dedicated) != 1 or dedicated[0]["conditions"] != [{"namespaces": ["prow-test-pods"]}]:
+        fatal_reasons.append("%s: ee-prow-sm must allow only prow-test-pods" % cluster)
+    shared = store_allowlist(cluster)
+    if not shared or "prow-test-pods" in shared:
+        fatal_reasons.append("%s: prow-test-pods must not use the shared store" % cluster)
+    if not readers or readers != consumers:
+        fatal_reasons.append("%s: ee-prow-sm consumers must match the ExternalSecrets in prow-test-pods" % cluster)
+    if any(r["find"] or not r["keys"] for r in readers):
+        fatal_reasons.append("%s: Prow jobs require explicit keys from ee-prow-sm" % cluster)
+    keys = {key for r in readers for key in r["keys"]}
+    write("| `%s` | %d | %s |" % (cluster, len(readers), markdown_list(sorted(keys))))
 write("")
 
 write("### ExternalSecrets using other stores")

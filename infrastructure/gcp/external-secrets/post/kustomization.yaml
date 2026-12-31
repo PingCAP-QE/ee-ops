@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - sa-eso-gcp-sm.yaml
   - css-ee-gcp-sm.yaml
+  - css-ee-prow-sm.yaml
   - es-gateway-tls-certs.yaml

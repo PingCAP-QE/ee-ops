@@ -7,11 +7,9 @@ an `ExternalSecret` against it and read **any** secret that service account can
 access. The only fine-grained control point is GCP IAM, which is why the
 namespace allowlist is a security boundary and not a convenience.
 
-This page records who is behind that boundary today, cluster by cluster, and how
-the namespaces are meant to be split into trust domains. It is the inventory
-step of the `ee-gcp-sm` scope reduction that closes Helix finding `4d4abbbe`;
-the store, service-account and IAM changes themselves land in follow-up pull
-requests.
+The shared totals exclude `prow-test-pods` on GKE and TKE. The generated
+Prow table lists the keys required by each [dedicated reader](credential-rotation/prow-secret-store.md).
+It describes the intended grants. Verify actual IAM bindings separately.
 
 The prepared Dashboard `ci-dashboard-api-clients` consumer contains **only
 server-side hashes, UTC expiries and exact permissions**, not raw API keys.
@@ -73,10 +71,10 @@ up as a reviewable diff instead of silently widening the blast radius.
 
 | Cluster | Allowlisted namespaces | Consuming namespaces | Namespaces without consumers | ExternalSecrets | Distinct GCP secrets |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `gcp` | 22 | 22 | 0 | 79 | 59 |
-| `tencentcloud` | 17 | 17 | 0 | 37 | 36 |
+| `gcp` | 21 | 21 | 0 | 70 | 53 |
+| `tencentcloud` | 16 | 16 | 0 | 30 | 30 |
 | `prod2` | 6 | 6 | 0 | 12 | 22 |
-| **Total** | **45** | **45** | **0** | **128** | **91** |
+| **Total** | **43** | **43** | **0** | **112** | **85** |
 
 ### Consumers by namespace
 
@@ -103,7 +101,6 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `jenkins-tikv` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `kafka` | APP | 3 | `gcp_ci_dashboard_kafka_password`, `gcp_cloudevents_kafka_password`, `gcp_cost_insight_azure_utilization_daily_kafka_password` |
 | `prow` | CI | 8 | `gcp_gcs_sa_json`, `gcp_prow_external_clusters_kubeconfig`, `gcp_prow_github_app_json`, `gcp_prow_github_app_oauth_cookie_secret`, `gcp_prow_github_app_webhook_hmac`, `gcp_prow_jenkins_operator_0_auth_json`, `gcp_prow_jenkins_operator_1_auth_json`, `gcp_prow_openai_json`, `github-bot-token` |
-| `prow-test-pods` | CI | 9 | `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `prow-community-lifecycle-repositories`, `prow-flaky-cse-repository`, `tencentcloud_ci_terraform_creds` |
 | `tekton-pipelines` | CI | 1 | `google-oauth2-client-ee-apps` |
 | `tibuild` | APP | 8 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `gcp_tibuild_cloudevent_hmac`, `github-bot-token`, `github__ti_security_bot__pat`, `google-oauth2-client-ee-apps`, `gsa__onboarding__config`, `gsa__onboarding__invitation_pat`, `gsa__onboarding__management_pat`, `tcms_public_api_json`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbcloud_ops_api_dev_json`, `tidbcloud_ops_api_prod_json` |
 
@@ -125,7 +122,6 @@ up as a reviewable diff instead of silently widening the blast radius.
 | `jenkins-tiflow` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `jenkins-tikv` | JENKINS-AGENTS | 1 | `ci_registry_auth_dockerconfig_json` |
 | `kafka` | APP | 1 | `tencentcloud_cloudevents_kafka_password` |
-| `prow-test-pods` | CI | 7 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `prow-flaky-cse-repository` |
 | `tibuild` | APP | 3 | `gcp_dockerconfig_json_ee-releaser`, `gcp_sa_json_ee-releaser`, `github-bot-token`, `tibuild_v2_dsn`, `tibuild_v2_lark_app_id`, `tibuild_v2_lark_app_secret`, `tidbx-ops-client-tibuild-v2-basic-auth` |
 | `zot` | APP | 3 | `google-oauth2-client-zot`, `tencentcloud_common_creds_json`, `tencentcloud_zot_htpasswd`, `tencentcloud_zot_redis_password`, `tencentcloud_zot_s3_json`, `tencentcloud_zot_sessionKeys_json`, `tencentcloud_zot_sync_auth_credentials_json` |
 
@@ -147,7 +143,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
 | CORE | `ee-gcp-sm` | `apps`, `ee-authz`, `flux-system`, `github-token-broker`, `infra` | 14 | 13 |
-| CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `prow-test-pods`, `tekton-pipelines` | 26 | 24 |
+| CI | `ee-gcp-sm-ci` | `ee-cd`, `prow`, `tekton-pipelines` | 17 | 17 |
 | JENKINS | `ee-gcp-sm-jenkins` | `jenkins` | 12 | 7 |
 | JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
 | APP | `ee-gcp-sm-app` | `chatops-lark`, `cs`, `dl`, `dl-approval`, `kafka`, `tibuild` | 21 | 27 |
@@ -159,7 +155,7 @@ up as a reviewable diff instead of silently widening the blast radius.
 | Domain | Target store | Namespaces | ExternalSecrets | Distinct GCP secrets |
 | :--- | :--- | :--- | ---: | ---: |
 | CORE | `ee-gcp-sm` | `github-token-broker`, `infra` | 4 | 4 |
-| CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd`, `prow-test-pods` | 9 | 11 |
+| CI | `ee-gcp-sm-ci-app` | `arc-runners`, `ee-cd` | 2 | 4 |
 | JENKINS | `ee-gcp-sm-ci-app` | `jenkins` | 6 | 5 |
 | JENKINS-AGENTS | `ee-gcp-sm-ci-app` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` | 6 | 1 |
 | APP | `ee-gcp-sm-ci-app` | `cache`, `cs`, `kafka`, `tibuild`, `zot` | 12 | 19 |
@@ -177,19 +173,15 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `ci-dashboard-api-clients` | `gcp` | `apps` |
 | `ci-dashboard-utilization-allowed-emails` | `gcp` | `apps` |
 | `ci_registry_auth_dockerconfig_json` | `gcp` | `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` |
-| `ci_registry_auth_dockerconfig_json` | `tencentcloud` | `cache`, `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv`, `prow-test-pods` |
+| `ci_registry_auth_dockerconfig_json` | `tencentcloud` | `cache`, `jenkins-pd`, `jenkins-ticdc`, `jenkins-tidb`, `jenkins-tiflash`, `jenkins-tiflow`, `jenkins-tikv` |
 | `ee-authzd-config` | `gcp` | `ee-authz` |
 | `ee-openfga-backend` | `gcp` | `ee-authz` |
 | `ga_offline_pkg_s3_json` | `gcp` | `ee-cd` |
 | `gcp_chatops_lark_json` | `gcp` | `chatops-lark` |
 | `gcp_ci_dashboard_kafka_password` | `gcp` | `apps`, `kafka` |
-| `gcp_ci_smtp_config_json` | `gcp` | `prow-test-pods` |
-| `gcp_ci_smtp_config_json` | `tencentcloud` | `prow-test-pods` |
 | `gcp_cloudevents_kafka_password` | `gcp` | `cs`, `kafka` |
 | `gcp_cloudevents_lark_app_secret` | `gcp` | `cs` |
 | `gcp_cloudevents_test_case_run_dsn` | `gcp` | `cs` |
-| `gcp_codecov_tokens_json` | `gcp` | `prow-test-pods` |
-| `gcp_codecov_tokens_json` | `tencentcloud` | `prow-test-pods` |
 | `gcp_cost_insight_azure_utilization_daily_kafka_password` | `gcp` | `apps`, `kafka` |
 | `gcp_dl_approval_config_json` | `gcp` | `dl-approval` |
 | `gcp_dl_approval_tidb_json` | `gcp` | `dl-approval` |
@@ -198,14 +190,9 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `gcp_dl_delivery_tidb_json` | `gcp` | `dl` |
 | `gcp_dockerconfig_json_ee-releaser` | `gcp` | `ee-cd`, `tibuild` |
 | `gcp_dockerconfig_json_ee-releaser` | `tencentcloud` | `tibuild` |
-| `gcp_gcs_sa_json` | `gcp` | `prow`, `prow-test-pods` |
-| `gcp_gcs_sa_json` | `tencentcloud` | `prow-test-pods` |
+| `gcp_gcs_sa_json` | `gcp` | `prow` |
 | `gcp_jenkins_cache_s3_json` | `gcp` | `jenkins` |
 | `gcp_kafka_cluster_ca` | `gcp` | `apps`, `cs` |
-| `gcp_prow_ci_job_params_flattened` | `gcp` | `prow-test-pods` |
-| `gcp_prow_ci_job_params_flattened` | `tencentcloud` | `prow-test-pods` |
-| `gcp_prow_docs_cn_s3_json` | `gcp` | `prow-test-pods` |
-| `gcp_prow_docs_cn_s3_json` | `tencentcloud` | `prow-test-pods` |
 | `gcp_prow_external_clusters_kubeconfig` | `gcp` | `prow` |
 | `gcp_prow_github_app_json` | `gcp` | `prow` |
 | `gcp_prow_github_app_oauth_cookie_secret` | `gcp` | `prow` |
@@ -250,12 +237,9 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `prod2_zot_redis_password` | `prod2` | `zot` |
 | `prod2_zot_s3` | `prod2` | `zot` |
 | `prod2_zot_sync_auth_credentials_json` | `prod2` | `zot` |
-| `prow-community-lifecycle-repositories` | `gcp` | `prow-test-pods` |
-| `prow-flaky-cse-repository` | `gcp` | `prow-test-pods` |
-| `prow-flaky-cse-repository` | `tencentcloud` | `prow-test-pods` |
 | `tcms_public_api_json` | `gcp` | `tibuild` |
 | `tencentcloud_ci_dashboard_db_json` | `tencentcloud` | `ee-cd` |
-| `tencentcloud_ci_terraform_creds` | `gcp` | `flux-system`, `prow-test-pods` |
+| `tencentcloud_ci_terraform_creds` | `gcp` | `flux-system` |
 | `tencentcloud_cloudevents_kafka_password` | `tencentcloud` | `cs`, `kafka` |
 | `tencentcloud_common_creds_json` | `tencentcloud` | `cache`, `jenkins`, `zot` |
 | `tencentcloud_jenkins_artifact_s3_json` | `tencentcloud` | `jenkins` |
@@ -290,11 +274,20 @@ The same store keeps the organisation-wide GitHub App private key (`gha__system_
 | `tiup-staging-mirror-url` | `prod2` | `tibuild` |
 | `tiup-staging-private-key-json` | `prod2` | `tibuild` |
 
+### Dedicated Prow store (outside the shared totals)
+
+| Cluster | ExternalSecrets | Secret Manager grants for `ee-prow-sm` |
+| :--- | ---: | :--- |
+| `gcp` | 9 | `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `prow-community-lifecycle-repositories`, `prow-flaky-cse-repository`, `tencentcloud_ci_terraform_creds` |
+| `tencentcloud` | 7 | `ci_registry_auth_dockerconfig_json`, `gcp_ci_smtp_config_json`, `gcp_codecov_tokens_json`, `gcp_gcs_sa_json`, `gcp_prow_ci_job_params_flattened`, `gcp_prow_docs_cn_s3_json`, `prow-flaky-cse-repository` |
+
 ### ExternalSecrets using other stores
 
 Outside this inventory because they do not go through `ee-gcp-sm`:
 
+- `gcp`: `ClusterSecretStore/ee-prow-sm` × 9
 - `gcp`: `SecretStore/gcp-sm-github-actions` × 8
+- `tencentcloud`: `ClusterSecretStore/ee-prow-sm` × 7
 
 ### Findings
 

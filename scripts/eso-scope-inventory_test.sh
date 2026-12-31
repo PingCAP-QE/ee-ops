@@ -138,7 +138,7 @@ spec:
               - apps
               - jenkins
               - jenkins-pd
-              - prow-test-pods
+              - ee-cd
               - tibuild
               - unused-ns
   provider:
@@ -247,7 +247,7 @@ spec:
     name: flux-system
   postBuild:
     substitute:
-      JOB_NAMESPACE: prow-test-pods
+      JOB_NAMESPACE: ee-cd
 YAML
 
   # Namespace from Flux targetNamespace, no namespace: in kustomize.
@@ -330,7 +330,7 @@ assert_contains "summary counts the store consumers" "${rendered}" \
   '| `gcp` | 6 | 5 | 1 | 5 | 5 |'
 assert_contains "kustomize namespace: is honoured" "${rendered}" '| `apps` | CORE | 1 | `apps_secret` |'
 assert_contains "Flux postBuild.substitute is honoured" "${rendered}" \
-  '| `prow-test-pods` | CI | 1 | `jobs_secret` |'
+  '| `ee-cd` | CI | 1 | `jobs_secret` |'
 assert_not_contains "substitute placeholders do not leak into namespaces" "${rendered}" '${JOB_NAMESPACE}'
 assert_contains "Flux targetNamespace is honoured" "${rendered}" '| `tibuild` | APP | 1 | `targeted_secret` |'
 assert_contains "allowlisted namespace without consumers is reported" "${rendered}" \
@@ -344,6 +344,34 @@ assert_contains "the Jenkins controller keeps its own domain" "${rendered}" \
 assert_contains "jenkins-* agent namespaces move to their own store" "${rendered}" \
   '| JENKINS-AGENTS | `ee-gcp-sm-jenkins-agents` | `jenkins-pd` | 1 | 1 |'
 assert_contains "tencentcloud keeps a single non-CORE store" "${rendered}" '`ee-gcp-sm-ci-app`'
+
+# Prow must have a dedicated store and may not remain on the shared allowlist.
+prow="${workdir}/prow"
+cp -R "${fixture}" "${prow}"
+sed -i.bak 's/JOB_NAMESPACE: ee-cd/JOB_NAMESPACE: prow-test-pods/' "${prow}/apps/gcp/job-ns.yaml"
+sed -i.bak 's/name: ee-gcp-sm/name: ee-prow-sm/' "${prow}/apps/gcp/job-ns/es.yaml"
+shared="${prow}/infrastructure/gcp/external-secrets/post/store.yaml"
+cat >>"${shared}" <<'YAML'
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: ee-prow-sm
+spec:
+  conditions:
+    - namespaces: [prow-test-pods]
+  provider:
+    gcpsm:
+      projectID: example
+YAML
+prow_report=$(bash "${inventory}" --repo "${prow}")
+assert_contains "Prow grants use the rendered key" "${prow_report}" '| `gcp` | 1 | `jobs_secret` |'
+sed -i.bak 's/- ee-cd$/- prow-test-pods/' "${shared}"
+if bash "${inventory}" --repo "${prow}" >"${workdir}/prow.md" 2>"${workdir}/prow.err"; then
+  fail "Prow must not regain access to the shared store"
+fi
+assert_contains "Prow shared store violation" "$(cat "${workdir}/prow.md")" \
+  'prow-test-pods must not use the shared store'
 
 # A consumer outside the allowlist would be rejected by the store: the report
 # must fail instead of quietly listing it.
