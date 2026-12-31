@@ -132,6 +132,14 @@ pusher groups. The existing Basic challenge serves htpasswd and API-key clients.
 Existing Google users need to sign in with Google once after rollout to
 refresh the group used by their browser sessions and API keys.
 
+The personal write policy requires both the `pingcap.com` group and a
+case-insensitive match between the full username and `<owner>@pingcap.com`
+for `personal/<owner>/<image>`. Existing paths and read permissions stay
+unchanged. A bare username or a matching local part at a different domain
+does not qualify for the owner grant. For example, `alice@pingcap.com`
+can push to `personal/alice/tool`. Neither `alice` nor `alice@example.org`
+can write there through this rule.
+
 After rollout, use an allowlisted workflow and branch to verify an image
 pull and denied reads under TTL and `personal/**`.
 
