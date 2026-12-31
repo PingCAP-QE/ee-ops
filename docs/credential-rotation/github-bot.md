@@ -58,8 +58,19 @@ current value is an Ed25519 key. The JSON object must keep the keys
 
 Consumers:
 
-- Tekton `ee-cd/github-ssh-secret` (both clusters)
+- GKE Tekton `ee-cd/github-ssh-secret`
 - GCP Jenkins beta only `github-bot-ssh` and `github-sre-bot-ssh`
+
+GitHub server keys rotate separately from the bot key pair. Verify replacement
+fingerprints against [GitHub's published keys](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+Update Jenkins `approvedHostKeys` and the GKE Tekton ExternalSecret's
+`known_hosts` together. After ESO refreshes, verify the published fingerprints
+with the command below. If a pin was copied incorrectly, correct it in Git
+and wait for sync before retrying jobs. Keep strict checking enabled.
+
+```bash
+kubectl -n ee-cd get secret github-ssh-secret -o jsonpath='{.data.known_hosts}' | base64 -d | ssh-keygen -lf -
+```
 
 Prow uses HTTPS for checkout. For private repositories, use the Token Broker.
 Keep the org SSH key out of `prow-test-pods`.
