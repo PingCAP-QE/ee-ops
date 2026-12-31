@@ -21,3 +21,5 @@ spec:
     - machineFamily: e2
       priorityScore: 60
       spot: false
+    - nodepools: [pool-apps-public]
+      priorityScore: 50
