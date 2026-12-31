@@ -128,7 +128,10 @@ jobs:
           ssh-keygen -lf "$RUNNER_TEMP/known_hosts"
           yq eval -e '.controller.JCasC.security.gitHostKeyVerificationConfiguration.sshHostKeyVerificationStrategy.manuallyProvidedKeyVerificationStrategy.approvedHostKeys' \
             ../jenkins/beta/release/values-JCasC.yaml |
-            diff -u - "$RUNNER_TEMP/known_hosts"
+            diff -u - "$RUNNER_TEMP/known_hosts" || {
+              echo "::error::Rotate GitHub host keys in Jenkins and Tekton together."
+              exit 1
+            }
       - name: Check Tekton identity coverage
         if: matrix.path == 'apps'
         run: |
