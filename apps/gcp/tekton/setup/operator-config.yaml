@@ -15,7 +15,7 @@ spec:
     enable-param-enum: true
     enable-step-actions: true
     enable-tekton-oci-bundles: true
-    require-git-ssh-secret-known-hosts: false
+    require-git-ssh-secret-known-hosts: true
     running-in-environment-with-injected-sidecars: false # set it to `true` when Istio installed and enabled auto sidecar injecting.
     ###### metrics items ########
     metrics.count.enable-reason: true

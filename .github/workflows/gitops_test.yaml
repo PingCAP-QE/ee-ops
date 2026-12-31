@@ -116,6 +116,19 @@ jobs:
         run: |
           bash scripts/check_ci_dashboard_auth_config.sh
           python3 -m unittest discover -s scripts/tests -p test_ci_dashboard_auth_config.py -v
+      - name: Check Tekton GitHub host keys
+        if: matrix.path == 'apps'
+        run: |
+          set -euo pipefail
+          cd apps/gcp/tekton
+          yq eval -e '.spec.pipeline.require-git-ssh-secret-known-hosts == true' setup/operator-config.yaml
+          kustomize build configs/secrets | yq eval -e --no-doc '
+            select(.metadata.name == "github-ssh-secret" and .spec.target.template.mergePolicy == "Merge")
+            | .spec.target.template.data.known_hosts' - > "$RUNNER_TEMP/known_hosts"
+          ssh-keygen -lf "$RUNNER_TEMP/known_hosts"
+          yq eval -e '.controller.JCasC.security.gitHostKeyVerificationConfiguration.sshHostKeyVerificationStrategy.manuallyProvidedKeyVerificationStrategy.approvedHostKeys' \
+            ../jenkins/beta/release/values-JCasC.yaml |
+            diff -u - "$RUNNER_TEMP/known_hosts"
       - name: Check Tekton identity coverage
         if: matrix.path == 'apps'
         run: |
