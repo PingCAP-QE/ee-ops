@@ -44,7 +44,7 @@ spec:
       namespace: "${AGENT_NAMESPACE}"
 
     controller:
-      # Cold standby. Keep the Helm release, Jenkins home PVC and route for rollback.
+      # Cold standby. Keep the release and PVC. See README.md before restoring access.
       replicas: 0
       servicePort: 80
       targetPort: 80

@@ -74,7 +74,7 @@ source registration is not evidence of production activation.
 | `prow.pingcap.net/dashboard/api/v1/...` (17 Exact GETs with Key Header) | Backend API-key verification | `ci-dashboard-key-read` + `ci-dashboard-key-pages`; same existing URLs |
 | `prow.pingcap.net/tekton` | OIDC + CSRF + Workspace GET/HEAD | Read-only Tekton Dashboard |
 | `prow.pingcap.net/dl` | OIDC + CSRF + Workspace GET/HEAD | Internal downloads with backend target allowlist |
-| `prow.pingcap.net/jenkins` | Public allowlist | Community read-only Jenkins |
+| `prow.pingcap.net/jenkins` | Static 503 | Cold standby, no upstream |
 | `cla.pingcap.net/` | Public app auth | CLA signature flow |
 | `prow.tidb.net/*` catch-all | Public allowlist | GKE → Envoy forwarder; host/path routing only |
 | `*/eg-healthz` | Internal | Envoy health check |
@@ -137,7 +137,7 @@ These are intentionally reachable without Gateway authentication:
 - Prow Deck `/`, `/hook`, `/ti-community-owners`, `/tichi` (open-source CI).
 - `/config`, `/prowjobs.js`, `/tide-history.js` (upstream Prow parity; accepted
   risk, no credential values).
-- `/jenkins` (community read-only).
+- `/jenkins` (static standby response).
 - `cla.pingcap.net` signature flow.
 - `eg-healthz`.
 

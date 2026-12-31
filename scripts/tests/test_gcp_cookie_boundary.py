@@ -71,6 +71,37 @@ class CookieBoundary(unittest.TestCase):
         self.assertTrue({("apps", "ee-portal"), ("apps", "ci-dashboard"), ("tibuild", "v2"),
                          ("prow", "prow-integrations"), ("tekton-pipelines", "tekton"), ("dl", "dl")} <= checked)
 
+    def test_jenkins_standby_has_no_upstream(self):
+        base = "apps/gcp/jenkins/beta"
+        config, = [o["spec"] for o in render(base) if o["kind"] == "Kustomization"
+                   and o["metadata"]["name"] == "jenkins-release"]
+        variables = config["postBuild"]["substitute"]
+        self.assertEqual(variables["INGRESS_HOST"], "prow.pingcap.net")
+        self.assertEqual(variables["INGRESS_PATH"], "/jenkins")
+        objects = render(base + "/release")
+        # Include every parent. A direct external-https route would take
+        # precedence over the GKE catch-all, bypassing Envoy entirely.
+        route, = [o for o in objects if o["kind"] == "HTTPRoute"]
+        response, = [o for o in objects if o["kind"] == "HTTPRouteFilter"]
+        self.assertEqual(response["spec"], {"directResponse": {"statusCode": 503}})
+        self.assertEqual(route["metadata"]["namespace"], "jenkins")
+        self.assertEqual(response["metadata"]["namespace"], "jenkins")
+        self.assertEqual(route["spec"], {
+            "parentRefs": [{"kind": "Gateway", "name": "eg-internal", "namespace": "infra"}],
+            "hostnames": ["${INGRESS_HOST}"],
+            "rules": [{
+                "matches": [{"path": {"type": "PathPrefix", "value": "${INGRESS_PATH}"}}],
+                "filters": [
+                    {"type": "RequestHeaderModifier", "requestHeaderModifier": {"remove": ["Cookie"]}},
+                    {"type": "ResponseHeaderModifier", "responseHeaderModifier": {"remove": ["Set-Cookie"]}},
+                    {"type": "ExtensionRef", "extensionRef": {
+                        "group": "gateway.envoyproxy.io", "kind": "HTTPRouteFilter",
+                        "name": response["metadata"]["name"],
+                    }},
+                ],
+            }],
+        })
+
     def test_conflict_routes_never_forward(self):
         config = render("infrastructure/gcp/gateways/config")
         reject = "ee-cookie-conflict"

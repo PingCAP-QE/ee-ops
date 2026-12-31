@@ -15,3 +15,16 @@ Guide for jenkins helm chart value configuration
 ## Checklist
 
 1. values between all `values-*.yaml` should not be conflict.
+
+## Restoring the standby controller
+
+The shared host reserves `/jenkins` with an Envoy 503 response. Scaling the
+controller up restores internal access only. Keep this response in place so
+neither Jenkins nor the Prow fallback receives requests for that prefix.
+
+Before restoring browser access, provision a dedicated hostname and TLS,
+configure Jenkins' public URL and register its Google OAuth callback at
+`/jenkins/securityRealm/finishLogin` on that host. Use a separate route and
+health check. Leave the standby host unchanged. Verify login, logout and
+Jenkins session cookies on the new host and confirm the shared host still
+returns 503 without Set-Cookie.
