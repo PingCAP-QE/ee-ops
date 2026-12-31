@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-prow-sm
+  namespace: infra
+# Direct Workload Identity principal. Do not link the project-wide account.
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: ee-prow-sm
+spec:
+  conditions:
+    - namespaces: [prow-test-pods]
+  provider:
+    gcpsm:
+      projectID: pingcap-testing-account
+      auth:
+        workloadIdentity:
+          clusterProjectID: pingcap-testing-account
+          clusterName: prow
+          clusterLocation: us-central1-c
+          serviceAccountRef:
+            name: eso-prow-sm
+            namespace: infra

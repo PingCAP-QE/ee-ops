@@ -33,7 +33,6 @@ spec:
               - "jenkins-tiflow"
               - "jenkins-tikv"
               - "prow"
-              - "prow-test-pods"
               - "tekton-pipelines"
               - "tibuild"
   provider:

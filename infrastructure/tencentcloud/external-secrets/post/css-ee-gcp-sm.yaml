@@ -28,7 +28,6 @@ spec:
               - "jenkins-tiflash"
               - "jenkins-tiflow"
               - "jenkins-tikv"
-              - "prow-test-pods"
               - "tibuild"
               - "zot"
   provider:

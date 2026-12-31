@@ -1,0 +1,17 @@
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: ee-prow-sm
+spec:
+  conditions:
+    - namespaces: [prow-test-pods]
+  provider:
+    gcpsm:
+      projectID: pingcap-testing-account
+      auth:
+        secretRef:
+          # Dedicated TKE reader. See docs/credential-rotation/prow-secret-store.md.
+          secretAccessKeySecretRef:
+            name: prow-gcp-sm-sa-secret
+            namespace: flux-system
+            key: secret-access-credentials
