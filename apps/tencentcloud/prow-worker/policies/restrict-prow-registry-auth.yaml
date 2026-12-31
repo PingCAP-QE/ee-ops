@@ -27,6 +27,8 @@ spec:
     - name: pullSecret
       expression: "'ci-registry-auth'"
   validations:
+    # Admission sees the rewritten images. ESO scopes the credential to this
+    # path even when a job mixes private and public images.
     - expression: |
         !object.spec.?imagePullSecrets.orValue([]).exists(s, s.name == variables.pullSecret) ||
         (object.spec.?serviceAccountName.orValue('') == 'tidbx-puller' &&

@@ -120,6 +120,7 @@ metadata:
   name: wrong-account
   namespace: prow-test-pods
 spec:
+  serviceAccountName: default
   imagePullSecrets: [{name: ci-registry-auth}]
   containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx/example:latest}]
 ---
@@ -132,3 +133,23 @@ spec:
   serviceAccountName: tidbx-puller
   imagePullSecrets: [{name: ci-registry-auth}]
   containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/internal/example:latest}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: empty-account
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: ""
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx/example:latest}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lookalike-prefix
+  namespace: prow-test-pods
+spec:
+  serviceAccountName: tidbx-puller
+  imagePullSecrets: [{name: ci-registry-auth}]
+  containers: [{name: test, image: cr-qcloud.pingcap.net/mirrors/tidbx-extra/example:latest}]

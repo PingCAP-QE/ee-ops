@@ -16,6 +16,19 @@ results:
     kind: Pod
     result: pass
   - policy: restrict-prow-registry-auth
-    resources: [volume, projected, csi, env, env-from, init-env, init-env-from, debug-env, debug-env-from, wrong-account, wrong-image]
+    resources:
+      - volume
+      - projected
+      - csi
+      - env
+      - env-from
+      - init-env
+      - init-env-from
+      - debug-env
+      - debug-env-from
+    kind: Pod
+    result: fail
+  - policy: restrict-prow-registry-auth
+    resources: [wrong-account, empty-account, wrong-image, lookalike-prefix]
     kind: Pod
     result: fail
