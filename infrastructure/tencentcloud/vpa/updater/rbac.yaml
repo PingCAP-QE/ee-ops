@@ -27,7 +27,7 @@ rules:
   # Upstream patches the vpaInPlaceUpdated annotation as well as the resize subresource.
   - apiGroups: [""]
     resources: [pods, pods/resize]
-    resourceNames: [jenkins-staging-0]
+    resourceNames: [jenkins-staging-0, jenkins-0]
     verbs: [patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

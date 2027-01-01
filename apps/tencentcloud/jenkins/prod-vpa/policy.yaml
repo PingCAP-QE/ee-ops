@@ -11,7 +11,8 @@ spec:
     - name: jenkins-prod-vpa
   # Never fall back to eviction for the singleton controller.
   updatePolicy:
-    updateMode: "Off"
+    updateMode: InPlace
+    minReplicas: 1
   resourcePolicy:
     containerPolicies:
       - containerName: jenkins

@@ -113,11 +113,11 @@ class JenkinsVPATest(unittest.TestCase):
         self.assertIn("--leader-elect=false", args)
         return args, writes(resources["Role", name])
 
-    def test_updater_only_patches_staging(self):
+    def test_updater_only_patches_controller_pods(self):
         args, grants = self.check_component("vpa-updater", "updater")
         self.assertIn("--use-admission-controller-status=false", args)
         self.assertIn("--in-place-skip-disruption-budget=true", args)
-        self.assertEqual(grants, {(r, "patch", ("jenkins-staging-0",)) for r in ("pods", "pods/resize")})
+        self.assertEqual(grants, {(r, "patch", ("jenkins-staging-0", "jenkins-0")) for r in ("pods", "pods/resize")})
 
     def test_named_recommenders(self):
         for env in ENVIRONMENTS:
@@ -145,8 +145,7 @@ class JenkinsVPATest(unittest.TestCase):
         self.assertTrue(flux["prune"])
         self.assertEqual(flux["path"], f"./{ROOT}/{env}-vpa")
         deps = [{"name": "jenkins-release"}, {"namespace": "infra", "name": "vpa-recommender-" + env}]
-        if env == "staging":
-            deps.append({"namespace": "infra", "name": "vpa-updater"})
+        deps.append({"namespace": "infra", "name": "vpa-updater"})
         self.assertCountEqual(flux["dependsOn"], deps)
         resources = render(flux["path"])
         self.assertEqual(set(resources), {("VerticalPodAutoscaler", name)})
@@ -167,11 +166,11 @@ class JenkinsVPATest(unittest.TestCase):
             {"containerName": "*", "mode": "Off"},
         ])
 
-    def test_production_recommendations_only(self):
+    def test_production_in_place_only(self):
         spec = self.policy("prod")
         self.assertEqual(spec["targetRef"], {
             "apiVersion": "apps/v1", "kind": "StatefulSet", "name": "jenkins"})
-        self.assertEqual(spec["updatePolicy"], {"updateMode": "Off"})
+        self.assertEqual(spec["updatePolicy"], {"updateMode": "InPlace", "minReplicas": 1})
 
     def test_production_only_scales_bounded_controller_cpu_requests(self):
         spec = self.policy("prod")
