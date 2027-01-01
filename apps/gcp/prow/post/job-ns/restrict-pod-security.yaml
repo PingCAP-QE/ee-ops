@@ -1,0 +1,126 @@
+# Track the Kubernetes v1.37 baseline controls. Native namespace PSA reports
+# drift independently. Remove the exception when the operator tests leave DinD.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: restrict-prow-pod-security
+  namespace: prow-test-pods
+spec:
+  evaluation:
+    background:
+      enabled: false
+  failurePolicy: Fail
+  validationActions: [Audit, Deny]
+  matchConstraints:
+    matchPolicy: Exact
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prow-test-pods
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  variables:
+    - name: containers
+      expression: |
+        object.spec.containers + object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+    - name: labels
+      expression: object.metadata.?labels.orValue({})
+    - name: job
+      expression: variables.labels[?'prow.k8s.io/job'].orValue('')
+    - name: kindJobs
+      expression: |
+        ['pull-e2e-kind-tidbcluster', 'pull-e2e-kind-dmcluster', 'pull-e2e-kind-basic',
+         'pull-e2e-kind-br', 'pull-e2e-kind-across-kubernetes', 'pull-e2e-kind-scale-simultaneously',
+         'pull-e2e-kind-serial', 'pull-e2e-kind-tngm']
+    # Kubernetes makes host volumes and privilege immutable. On UPDATE
+    # keep the same daemon image and continue checking ephemeral containers.
+    - name: operatorJob
+      expression: |
+        (variables.job == 'pull-e2e' || variables.job in variables.kindJobs) &&
+        variables.labels[?'created-by-prow'].orValue('') == 'true' &&
+        variables.labels[?'prow.k8s.io/type'].orValue('') == 'presubmit' &&
+        variables.labels[?'prow.k8s.io/refs.org'].orValue('') == 'pingcap' &&
+        variables.labels[?'prow.k8s.io/refs.repo'].orValue('') == 'tidb-operator' &&
+        object.spec.?serviceAccountName.orValue('default') == 'default' &&
+        !object.spec.?automountServiceAccountToken.orValue(true) &&
+        ((request.operation == 'CREATE' && request.userInfo.username == 'system:serviceaccount:prow:prow-pcm') ||
+         (request.operation == 'UPDATE' && oldObject.metadata.labels['prow.k8s.io/job'] == variables.job &&
+          oldObject.spec.initContainers == object.spec.initContainers))
+    # The release jobs need this exact daemon to put nested containers in
+    # the Pod cgroup. Split the dollar sign so Flux leaves POD_UID to the shell.
+    - name: dind
+      expression: |
+        variables.operatorJob && object.spec.?initContainers.orValue([]).exists(c,
+          c.name == 'dind-daemon' && c.image.matches('^docker:[0-9]+[.][0-9]+[.][0-9]+-dind$') &&
+          c.?restartPolicy.orValue('') == 'Always' && c.?securityContext.?privileged.orValue(false) &&
+          c.command == ['/bin/sh', '-c', 'dockerd-entrypoint.sh --cgroup-parent /kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod$(echo $' + '{POD_UID} | tr - _).slice'] &&
+          c.?args.orValue([]).size() == 0 && !has(c.lifecycle) &&
+          c.?envFrom.orValue([]).size() == 0 && c.env.size() == 2 &&
+          c.env.exists(e, e.name == 'DOCKER_TLS_CERTDIR' && !has(e.valueFrom) && e.?value.orValue('') == '') &&
+          c.env.exists(e, e.name == 'POD_UID' && e.?valueFrom.?fieldRef.?fieldPath.orValue('') == 'metadata.uid'))
+    - name: hostVolumes
+      expression: object.spec.?volumes.orValue([]).filter(v, has(v.hostPath))
+    - name: annotations
+      expression: object.metadata.?annotations.orValue({})
+  validations:
+    - expression: |
+        !object.spec.?hostPID.orValue(false) && !object.spec.?hostIPC.orValue(false) &&
+        !object.spec.?hostNetwork.orValue(false) &&
+        variables.containers.all(c, c.?ports.orValue([]).all(p, p.?hostPort.orValue(0) == 0))
+      message: Host namespaces and host ports are prohibited.
+    - expression: |
+        variables.containers.all(c, !c.?securityContext.?privileged.orValue(false) ||
+          (variables.dind && c.name == 'dind-daemon'))
+      message: Only the approved TiDB Operator DinD init container may run privileged.
+    # The newer pull-e2e job also needs DinD but no node mounts.
+    - expression: |
+        variables.hostVolumes.size() == 0 ||
+        (variables.dind && variables.job in variables.kindJobs &&
+         variables.hostVolumes.all(v, v.hostPath.type == 'Directory' &&
+           ((v.name == 'modules' && v.hostPath.path == '/lib/modules') ||
+            (v.name == 'cgroup' && v.hostPath.path == '/sys/fs/cgroup'))) &&
+         variables.containers.all(c, c.?volumeMounts.orValue([]).all(m,
+           !variables.hostVolumes.exists(v, v.name == m.name) ||
+           (c.name in ['dind-daemon', 'e2e-runner'] && !has(m.subPath) &&
+            !has(m.subPathExpr) && m.?mountPropagation.orValue('None') == 'None' &&
+            ((m.name == 'modules' && m.mountPath == '/lib/modules' && m.?readOnly.orValue(false)) ||
+             (m.name == 'cgroup' && m.mountPath == '/sys/fs/cgroup'))))))
+      message: Only the legacy operator kind tests may mount modules read-only and the cgroup directory.
+    - expression: |
+        variables.containers.all(c,
+          c.?securityContext.?procMount.orValue('Default') == 'Default' &&
+          c.?securityContext.?capabilities.?add.orValue([]).all(cap, cap in
+            ['AUDIT_WRITE', 'CHOWN', 'DAC_OVERRIDE', 'FOWNER', 'FSETID', 'KILL', 'MKNOD',
+             'NET_BIND_SERVICE', 'SETFCAP', 'SETGID', 'SETPCAP', 'SETUID', 'SYS_CHROOT']))
+      message: Non-default proc mounts and capabilities outside baseline are prohibited.
+    - expression: |
+        ([object.spec] + variables.containers).all(c,
+          !c.?securityContext.?windowsOptions.?hostProcess.orValue(false) &&
+          c.?securityContext.?appArmorProfile.?type.orValue('RuntimeDefault') in ['RuntimeDefault', 'Localhost'] &&
+          c.?securityContext.?seccompProfile.?type.orValue('RuntimeDefault') in ['RuntimeDefault', 'Localhost'] &&
+          c.?securityContext.?seLinuxOptions.?user.orValue('') == '' &&
+          c.?securityContext.?seLinuxOptions.?role.orValue('') == '' &&
+          c.?securityContext.?seLinuxOptions.?type.orValue('') in
+            ['', 'container_t', 'container_init_t', 'container_kvm_t', 'container_engine_t'])
+      message: Pod and container security profiles must meet baseline.
+    - expression: |
+        variables.annotations.all(k, !k.startsWith('container.apparmor.security.beta.kubernetes.io/') ||
+          variables.annotations[k] in ['', 'runtime/default'] || variables.annotations[k].startsWith('localhost/'))
+      message: Unconfined AppArmor annotations are prohibited.
+    - expression: |
+        object.spec.?securityContext.?sysctls.orValue([]).all(s, s.name in
+          ['kernel.shm_rmid_forced', 'net.ipv4.ip_local_port_range', 'net.ipv4.tcp_syncookies',
+           'net.ipv4.ping_group_range', 'net.ipv4.ip_unprivileged_port_start', 'net.ipv4.ip_local_reserved_ports',
+           'net.ipv4.tcp_keepalive_time', 'net.ipv4.tcp_fin_timeout', 'net.ipv4.tcp_keepalive_intvl',
+           'net.ipv4.tcp_keepalive_probes', 'net.ipv4.tcp_rmem', 'net.ipv4.tcp_wmem',
+           'net.ipv4.tcp_slow_start_after_idle', 'net.ipv4.tcp_notsent_lowat'])
+      message: Sysctls outside baseline are prohibited.
+    - expression: |
+        variables.containers.all(c,
+          [c.?livenessProbe.orValue({}), c.?readinessProbe.orValue({}), c.?startupProbe.orValue({}),
+           c.?lifecycle.?postStart.orValue({}), c.?lifecycle.?preStop.orValue({})].all(h,
+            h.?httpGet.?host.orValue('') == '' && h.?tcpSocket.?host.orValue('') == ''))
+      message: Probes and lifecycle hooks cannot specify hosts.

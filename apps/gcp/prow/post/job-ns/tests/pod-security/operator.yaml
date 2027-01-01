@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: operator
+  namespace: prow-test-pods
+  labels:
+    prow.k8s.io/job: pull-e2e-kind-basic
+    prow.k8s.io/refs.org: pingcap
+    prow.k8s.io/refs.repo: tidb-operator
+    prow.k8s.io/type: presubmit
+    created-by-prow: "true"
+spec:
+  automountServiceAccountToken: false
+  initContainers:
+    - command:
+        - /bin/sh
+        - -c
+        - dockerd-entrypoint.sh --cgroup-parent /kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod$(echo ${POD_UID} | tr - _).slice
+      env:
+        - name: DOCKER_TLS_CERTDIR
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+      image: docker:29.9.3-dind
+      name: dind-daemon
+      restartPolicy: Always
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: modules
+          mountPath: /lib/modules
+          readOnly: true
+        - name: cgroup
+          mountPath: /sys/fs/cgroup
+  containers:
+    - name: e2e-runner
+      image: ubuntu:22.04
+  volumes:
+    - hostPath:
+        path: /lib/modules
+        type: Directory
+      name: modules
+    - hostPath:
+        path: /sys/fs/cgroup
+        type: Directory
+      name: cgroup
